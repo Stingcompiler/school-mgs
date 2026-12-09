@@ -7,8 +7,8 @@ export const TRIAL_DAYS = 30;
 // Contact channels shown on the website; leave one empty to hide it.
 // whatsapp: international digits only, e.g. '249912345678'.
 export const PLATFORM_CONTACT = {
-    whatsapp: '',
-    phone: '',
+    whatsapp: '249902929451',
+    phone: '0902929451',
     email: '',
 };
 
