@@ -29,6 +29,11 @@ from .request_views import (
     PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
 )
 
+from .portal import (
+    PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
+    PortalReceiptView, PortalRefreshView, PortalSchoolView, PortalSchoolsView, StudentPortalView,
+)
+
 from .page_views import (
     PublicSchoolMessageView, PublicSchoolPageView, PublicSchoolsView, SchoolPageImageView, SchoolPageView,
 )
@@ -67,6 +72,19 @@ urlpatterns = [
     path('auth/refresh/', RefreshTokenView.as_view(), name='refresh'),
     path('auth/password-reset/', PasswordResetRequestView.as_view(), name='password-reset'),
     path('auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
+
+    # Parent and student portal
+    path('portal/schools/', PortalSchoolsView.as_view(), name='portal-schools'),
+    path('portal/schools/<slug:slug>/', PortalSchoolView.as_view(), name='portal-school'),
+    path('portal/login/', PortalLoginView.as_view(), name='portal-login'),
+    path('portal/activate/', PortalActivateView.as_view(), name='portal-activate'),
+    path('portal/refresh/', PortalRefreshView.as_view(), name='portal-refresh'),
+    path('portal/logout/', PortalLogoutView.as_view(), name='portal-logout'),
+    path('portal/logout-all/', PortalLogoutAllView.as_view(), name='portal-logout-all'),
+    path('portal/me/', PortalMeView.as_view(), name='portal-me'),
+    path('portal/students/<int:student_id>/fees/', PortalFeesView.as_view(), name='portal-fees'),
+    path('portal/receipts/<int:receipt_id>/', PortalReceiptView.as_view(), name='portal-receipt'),
+    path('students/<int:student_id>/portal/', StudentPortalView.as_view(), name='student-portal'),
 
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),

@@ -123,6 +123,7 @@ function Footer() {
                         <li><Link to="/trial" className="hover:text-white">احجز تجربة مجانية</Link></li>
                         <li><Link to="/trial?type=demo" className="hover:text-white">اطلب عرضاً توضيحياً</Link></li>
                         <li><Link to="/track" className="hover:text-white">تتبع طلبك</Link></li>
+                        <li><Link to="/portal" className="hover:text-white">بوابة أولياء الأمور</Link></li>
                         <li><Link to="/contact" className="hover:text-white">تواصل معنا</Link></li>
                     </ul>
                 </div>

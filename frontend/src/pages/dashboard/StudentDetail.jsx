@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import PaymentModal from '../../components/dashboard/PaymentModal';
+import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
@@ -427,6 +428,8 @@ function StudentDetail() {
                             </div>
                         </div>
                     )}
+
+                    {canEditStudent && <PortalAccessCard studentId={student.id} studentName={student.name} />}
 
                     <DeliveryCard icon={Shirt} title="حالة الزي" status={student.uniform_status} />
                     <DeliveryCard icon={BookOpen} title="حالة الكتب" status={student.book_status} />

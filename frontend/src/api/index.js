@@ -206,6 +206,14 @@ class ApiService {
         return this.request(`/receipts/${id}/`);
     }
 
+    getStudentPortal(studentId) {
+        return this.request(`/students/${studentId}/portal/`);
+    }
+
+    studentPortalAction(studentId, kind, action) {
+        return this.request(`/students/${studentId}/portal/`, { method: 'POST', body: JSON.stringify({ kind, action }) });
+    }
+
     voidPayment(paymentId, reason) {
         return this.request(`/payments/${paymentId}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
     }
