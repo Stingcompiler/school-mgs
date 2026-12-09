@@ -30,10 +30,11 @@ import TrackRequest from './site/TrackRequest'
 import SchoolsDirectory from './site/SchoolsDirectory'
 import SchoolPublicPage from './site/SchoolPublicPage'
 import NotFound from './site/NotFound';
-import { PortalActivate, PortalFees, PortalFrame, PortalHome, PortalReceipt, PortalResults, PortalSchools, PortalSession, PortalSignIn } from './portal/PortalPages';
+import { PortalActivate, PortalConversation, PortalFees, PortalFrame, PortalHome, PortalMessages, PortalNewMessage, PortalReceipt, PortalResults, PortalSchools, PortalSession, PortalSignIn } from './portal/PortalPages';
 import SchoolPageEditor from './pages/dashboard/SchoolPageEditor'
 import PlatformRequests from './pages/dashboard/PlatformRequests'
 import Messages from './pages/dashboard/Messages'
+import { FamilyConversation, FamilyMessages } from './pages/dashboard/FamilyMessages';
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
 import RequireAuth from './components/RequireAuth'
@@ -65,6 +66,9 @@ function App() {
                             <Route path="home" element={<PortalHome />} />
                             <Route path="students/:studentId" element={<PortalFees />} />
                             <Route path="students/:studentId/results" element={<PortalResults />} />
+                            <Route path="messages" element={<PortalMessages />} />
+                            <Route path="messages/new" element={<PortalNewMessage />} />
+                            <Route path="messages/:conversationId" element={<PortalConversation />} />
                             <Route path="receipts/:receiptId" element={<PortalReceipt />} />
                         </Route>
                     </Route>
@@ -93,6 +97,8 @@ function App() {
                         <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />
                         <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />
                         <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
+                        <Route path="family-messages" element={<RequireAuth roles={['admin', 'finance', 'academic', 'registrar']}><FamilyMessages /></RequireAuth>} />
+                        <Route path="family-messages/:id" element={<RequireAuth roles={['admin', 'finance', 'academic', 'registrar']}><FamilyConversation /></RequireAuth>} />
                         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
                         <Route path="school-page" element={<RequireAuth roles={['admin']}><SchoolPageEditor /></RequireAuth>} />
                         <Route path="schools" element={<Schools />} />

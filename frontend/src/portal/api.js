@@ -34,16 +34,18 @@ function errorFrom(data, status) {
     return error;
 }
 
-async function request(path, { method = 'GET', body, retry = true } = {}) {
+async function request(path, { method = 'GET', body, retry = true, blob = false } = {}) {
+    const form = body instanceof FormData;
     const response = await fetch(`${BASE}${path}`, {
         method,
         credentials: 'include',
-        headers: body ? { 'Content-Type': 'application/json' } : {},
-        body: body ? JSON.stringify(body) : undefined,
+        headers: body && !form ? { 'Content-Type': 'application/json' } : {},
+        body: form ? body : body ? JSON.stringify(body) : undefined,
     });
     if (response.status === 401 && retry && !path.startsWith('/login') && !path.startsWith('/activate')) {
-        if (await refresh()) return request(path, { method, body, retry: false });
+        if (await refresh()) return request(path, { method, body, retry: false, blob });
     }
+    if (blob && response.ok) return response.blob();
     let data = null;
     try { data = await response.json(); } catch { /* empty body */ }
     if (!response.ok) throw errorFrom(data, response.status);
@@ -61,6 +63,12 @@ const portalApi = {
     fees: (studentId, enrollmentId) =>
         request(`/students/${studentId}/fees/${enrollmentId ? `?enrollment=${enrollmentId}` : ''}`),
     receipt: (id) => request(`/receipts/${id}/`),
+    conversations: () => request('/conversations/'),
+    conversation: (id) => request(`/conversations/${id}/`),
+    startConversation: (form) => request('/conversations/', { method: 'POST', body: form }),
+    reply: (id, form) => request(`/conversations/${id}/reply/`, { method: 'POST', body: form }),
+    /** url as given by the API, e.g. /api/portal/attachments/5/ */
+    attachment: (url) => request(url.replace(BASE, ''), { blob: true }),
     results: (studentId, yearId) =>
         request(`/students/${studentId}/results/${yearId ? `?year=${yearId}` : ''}`),
 };

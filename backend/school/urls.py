@@ -65,6 +65,7 @@ router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
 
+from . import family_messages as fm
 urlpatterns = [
     # Auth endpoints
     path('auth/login/', LoginView.as_view(), name='login'),
@@ -87,6 +88,16 @@ urlpatterns = [
     path('portal/receipts/<int:receipt_id>/', PortalReceiptView.as_view(), name='portal-receipt'),
     path('portal/students/<int:student_id>/results/', PortalResultsView.as_view(), name='portal-results'),
     path('portal-settings/', PortalSettingsView.as_view(), name='portal-settings'),
+    path('portal/conversations/', fm.PortalConversationsView.as_view(), name='portal-conversations'),
+    path('portal/conversations/<int:pk>/', fm.PortalConversationView.as_view(), name='portal-conversation'),
+    path('portal/conversations/<int:pk>/reply/', fm.PortalReplyView.as_view(), name='portal-conversation-reply'),
+    path('portal/attachments/<int:pk>/', fm.PortalAttachmentView.as_view(), name='portal-attachment'),
+    path('family-messages/', fm.FamilyMessagesView.as_view(), name='family-messages'),
+    path('family-messages/summary/', fm.FamilyMessagesSummaryView.as_view(), name='family-messages-summary'),
+    path('family-messages/attachments/<int:pk>/', fm.FamilyAttachmentView.as_view(), name='family-attachment'),
+    path('family-messages/<int:pk>/', fm.FamilyMessageView.as_view(), name='family-message'),
+    path('family-messages/<int:pk>/<str:action>/', fm.FamilyMessageActionView.as_view(), name='family-message-action'),
+    path('canned-replies/', fm.CannedRepliesView.as_view(), name='canned-replies'),
     path('students/<int:student_id>/portal/', StudentPortalView.as_view(), name='student-portal'),
 
     # Reports

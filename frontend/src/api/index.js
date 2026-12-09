@@ -206,6 +206,47 @@ class ApiService {
         return this.request(`/receipts/${id}/`);
     }
 
+    familyMessages(params = {}) {
+        const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/family-messages/${q ? `?${q}` : ''}`);
+    }
+
+    familyMessagesSummary() {
+        return this.request('/family-messages/summary/');
+    }
+
+    familyMessage(id) {
+        return this.request(`/family-messages/${id}/`);
+    }
+
+    familyMessageAction(id, action, data) {
+        const form = data instanceof FormData;
+        return this.request(`/family-messages/${id}/${action}/`, {
+            method: 'POST',
+            body: form ? data : JSON.stringify(data || {}),
+            ...(form ? { headers: { 'Content-Type': undefined } } : {}),
+        });
+    }
+
+    async familyAttachment(url) {
+        const school = localStorage.getItem(SCHOOL_KEY);
+        const res = await fetch(url, { credentials: 'include', headers: school ? { 'X-School': school } : {} });
+        if (!res.ok) throw new Error('تعذر فتح المرفق');
+        return res.blob();
+    }
+
+    getCannedReplies() {
+        return this.request('/canned-replies/');
+    }
+
+    addCannedReply(data) {
+        return this.request('/canned-replies/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    deleteCannedReply(id) {
+        return this.request(`/canned-replies/?id=${id}`, { method: 'DELETE' });
+    }
+
     getPortalSettings() {
         return this.request('/portal-settings/');
     }

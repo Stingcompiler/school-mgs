@@ -36,7 +36,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import subscriptions
 from .models import (
-    AcademicYear, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
+    AcademicYear, Conversation, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
 )
 from .exam_views import report_card
 from .permissions import ADMIN, REGISTRAR, RolePermission
@@ -247,6 +247,8 @@ def me_payload(account):
         'school': _school_info(account.school),
         'read_only': subscriptions.is_read_only(account.school),
         'can_see_fees': _can_see_fees(account),
+        'unread_messages': Conversation.objects.filter(school=account.school, account=account,
+                                                       unread_by_family=True).count(),
         'students': [_student_summary(s, today, _can_see_fees(account)) for s in account_students(account)],
     }
 
@@ -523,11 +525,12 @@ class PortalSettingsView(views.APIView):
     """The school's portal choices; GET for admin and registrar, PATCH for admin."""
     permission_classes = [RolePermission]
     role_map = {'get': (ADMIN, REGISTRAR), 'patch': (ADMIN,)}
-    FIELDS = ('portal_student_fees', 'portal_show_rank')
+    FIELDS = ('portal_student_fees', 'portal_show_rank', 'portal_messages', 'portal_notify_email')
+    TEXT_FIELDS = {'portal_messages_notice': 300}
 
     def _payload(self, school):
         return {
-            **{f: getattr(school, f) for f in self.FIELDS},
+            **{f: getattr(school, f) for f in (*self.FIELDS, *self.TEXT_FIELDS)},
             'enabled': subscriptions.portal_enabled(school),
             'slug': school.slug,
             'accounts': PortalAccount.objects.filter(activated_at__isnull=False).count(),
@@ -541,6 +544,10 @@ class PortalSettingsView(views.APIView):
         changed = [f for f in self.FIELDS if f in request.data]
         for f in changed:
             setattr(school, f, bool(request.data[f]))
+        for f, limit in self.TEXT_FIELDS.items():
+            if f in request.data:
+                setattr(school, f, str(request.data[f] or '').strip()[:limit])
+                changed.append(f)
         if changed:
             school.save(update_fields=changed)
         return Response(self._payload(school))

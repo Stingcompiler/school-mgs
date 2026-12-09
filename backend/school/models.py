@@ -25,6 +25,9 @@ class School(models.Model):
     # Parent portal choices, set by the school's admin.
     portal_student_fees = models.BooleanField(default=True)  # students see fees, not only parents
     portal_show_rank = models.BooleanField(default=False)  # class rank shown with results
+    portal_messages = models.BooleanField(default=True)  # families may write to the school
+    portal_messages_notice = models.CharField(max_length=300, blank=True)  # shown while messages are off
+    portal_notify_email = models.BooleanField(default=False)  # email admins on each new conversation
 
     class Meta:
         ordering = ['name']
@@ -1169,3 +1172,84 @@ class PortalEvent(SchoolOwned):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+# ------------------------------------------------------------- family messages
+
+def _private_storage():
+    from django.core.files.storage import FileSystemStorage
+    # Files go under MEDIA_ROOT/private with random names and are only sent
+    # through the API after a permission check; the model never builds a URL.
+    return FileSystemStorage()
+
+
+def _attachment_path(instance, filename):
+    ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'bin'
+    return f'private/messages/{instance.conversation.school_id}/{uuid.uuid4().hex}.{ext}'
+
+
+class Conversation(SchoolOwned):
+    """A thread between a family (portal account) and the school, about one student."""
+
+    TOPIC_FEES = 'fees'
+    TOPIC_RESULTS = 'results'
+    TOPIC_REGISTRATION = 'registration'
+    TOPIC_GENERAL = 'general'
+    TOPICS = [
+        (TOPIC_FEES, 'الرسوم'),
+        (TOPIC_RESULTS, 'النتائج'),
+        (TOPIC_REGISTRATION, 'التسجيل والبيانات'),
+        (TOPIC_GENERAL, 'عام'),
+    ]
+    STATUS_OPEN = 'open'
+    STATUS_ANSWERED = 'answered'
+    STATUS_CLOSED = 'closed'
+    STATUSES = [
+        (STATUS_OPEN, 'بانتظار الرد'),
+        (STATUS_ANSWERED, 'تم الرد'),
+        (STATUS_CLOSED, 'مغلقة'),
+    ]
+
+    student = models.ForeignKey('Student', on_delete=models.CASCADE, related_name='conversations')
+    account = models.ForeignKey(PortalAccount, null=True, on_delete=models.SET_NULL, related_name='conversations')
+    topic = models.CharField(max_length=20, choices=TOPICS, default=TOPIC_GENERAL)
+    subject = models.CharField(max_length=150)
+    status = models.CharField(max_length=10, choices=STATUSES, default=STATUS_OPEN)
+    unread_by_school = models.BooleanField(default=True)
+    unread_by_family = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_message_at = models.DateTimeField(default=timezone.now)
+    first_reply_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-last_message_at', '-id']
+        indexes = [models.Index(fields=['school', 'status', 'topic'])]
+
+    def __str__(self):
+        return self.subject
+
+
+class ConversationMessage(models.Model):
+    FAMILY = 'family'
+    STAFF = 'staff'
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='messages')
+    sender_kind = models.CharField(max_length=10, choices=[(FAMILY, 'الأسرة'), (STAFF, 'المدرسة')])
+    sender_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='+')
+    body = models.TextField(max_length=4000)
+    attachment = models.FileField(upload_to=_attachment_path, storage=_private_storage, blank=True)
+    attachment_name = models.CharField(max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+
+class CannedReply(SchoolOwned):
+    """Ready answers the school writes once and picks when replying."""
+
+    title = models.CharField(max_length=80)
+    body = models.TextField(max_length=2000)
+
+    class Meta:
+        ordering = ['title']

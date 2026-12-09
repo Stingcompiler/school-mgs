@@ -1,8 +1,9 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare } from 'lucide-react';
+import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
 import { PLATFORM_NAME } from '../../lib/brand';
@@ -18,6 +19,21 @@ function DashboardLayout() {
     // An expired subscription is read-only for school staff (the server
     // refuses writes); platform admins may still fix things.
     const readOnly = user?.subscription?.status === 'expired' && !isPlatformAdmin;
+    const location = useLocation();
+    const familyRoles = ['admin', 'finance', 'academic', 'registrar'];
+    const seesFamily = !!user?.role && hasRole(...familyRoles);
+    const [familyUnread, setFamilyUnread] = useState(0);
+
+    // Unread family messages: on every page change and once a minute.
+    useEffect(() => {
+        if (!seesFamily) return undefined;
+        let live = true;
+        const load = () => api.familyMessagesSummary().then((d) => live && setFamilyUnread(d.unread)).catch(() => {});
+        load();
+        const timer = setInterval(load, 60_000);
+        window.addEventListener('family-messages-read', load);
+        return () => { live = false; clearInterval(timer); window.removeEventListener('family-messages-read', load); };
+    }, [seesFamily, location.pathname]);
 
     // Move focus into the mobile menu when it opens and back when it closes;
     // Escape closes it.
@@ -61,7 +77,8 @@ function DashboardLayout() {
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
         { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'] },
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
-        { path: '/dashboard/messages', icon: Mail, label: 'الرسائل', roles: ['admin', 'registrar'] },
+        { path: '/dashboard/family-messages', icon: MessagesSquare, label: 'رسائل أولياء الأمور', roles: familyRoles, badge: familyUnread },
+        { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'] },
         { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
         { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل', platform: true },
@@ -140,7 +157,11 @@ function DashboardLayout() {
                 `}
                             >
                                 <item.icon className="w-5 h-5" />
-                                <span>{item.label}</span>
+                                <span className="flex-1">{item.label}</span>
+                                {item.badge > 0 && (
+                                    <span className="min-w-6 h-6 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold leading-6 text-center"
+                                        aria-label={`${item.badge} غير مقروءة`}>{item.badge}</span>
+                                )}
                             </NavLink>
                         ))}
                     </nav>
