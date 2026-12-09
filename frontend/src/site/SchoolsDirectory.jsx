@@ -44,7 +44,7 @@ export default function SchoolsDirectory() {
                                         {s.tagline && <p className="text-sm text-gray-600 mt-1 line-clamp-2">{s.tagline}</p>}
                                         <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
                                             <span className="flex items-center gap-1">{s.address && <><MapPin className="w-3.5 h-3.5" /> {s.address}</>}</span>
-                                            {s.admissions_open && <span className="rounded-full px-2 py-0.5 font-bold" style={{ background: theme.tint, color: theme.dark }}>التسجيل مفتوح</span>}
+                                            {s.admissions_open && <span className="rounded-full px-2 py-0.5 font-bold" style={{ background: theme.tint, color: theme.ink }}>التسجيل مفتوح</span>}
                                         </div>
                                     </div>
                                 </Link>

@@ -10,7 +10,7 @@
 
 body {
   font-family: 'Cairo', 'Tajawal', 'Noto Kufi Arabic', sans-serif;
-  background-color: #f8fafc;
+  background-color: rgb(var(--page));
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -41,11 +41,11 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: rgb(var(--b-gray-100));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #94a3b8;
+  background: rgb(var(--b-gray-400));
   border-radius: 4px;
 }
 
@@ -55,9 +55,9 @@ body {
 
 /* Glassmorphism Effect */
 .glass {
-  background: rgba(255, 255, 255, 0.8);
+  background: rgb(var(--b-white) / 0.8);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgb(var(--l-white) / 0.3);
 }
 
 /* Gradient Backgrounds */
@@ -195,4 +195,20 @@ body {
 .read-only form button[type="submit"] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* Colour modes (see tailwind.config.js): a softer shadow on dark cards and
+   a gentle switch between modes. */
+@media screen {
+  [data-theme="dark"] .shadow-lg,
+  [data-theme="dark"] .shadow-sm,
+  [data-theme="dark"] .shadow-md,
+  [data-theme="dark"] .shadow {
+    --tw-shadow-color: rgb(0 0 0 / 0.45);
+    --tw-shadow: var(--tw-shadow-colored);
+  }
+  [data-theme="dark"] img { filter: brightness(0.92); }
+  html.mode-switching, html.mode-switching * {
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s !important;
+  }
 }

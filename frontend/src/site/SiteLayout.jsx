@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
+import ColorModeSwitch from '../components/ColorModeSwitch';
 
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
@@ -56,6 +57,7 @@ function Header() {
                 </nav>
 
                 <div className="hidden md:flex items-center gap-2">
+                    <ColorModeSwitch />
                     <Link to="/login" className="px-4 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg gradient-primary text-white text-sm font-bold shadow-md shadow-primary-600/20 hover:shadow-primary-600/40 transition-shadow">
                         جرّب مجاناً
@@ -72,6 +74,9 @@ function Header() {
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
+                    <div className="flex items-center justify-between pt-4 text-sm text-gray-600">
+                        ألوان الواجهة <ColorModeSwitch />
+                    </div>
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول</Link>
                         <Link to="/trial" className={btnPrimary}>جرّب مجاناً</Link>

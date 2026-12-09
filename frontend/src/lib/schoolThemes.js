@@ -8,7 +8,19 @@ export const SCHOOL_THEMES = {
     orange: { label: 'برتقالي', dark: '#7c2d12', main: '#ea580c', tint: '#fff7ed' },
 };
 
-export const themeOf = (key) => SCHOOL_THEMES[key] || SCHOOL_THEMES.green;
+/**
+ * A school's colours for the current colour mode. `tint` (soft backgrounds)
+ * and `ink` (coloured text) follow light/dark through the --tint-keep CSS
+ * variable; `dark` and `main` are for solid headers and buttons.
+ */
+export const themeOf = (key) => {
+    const t = SCHOOL_THEMES[key] || SCHOOL_THEMES.green;
+    return {
+        ...t,
+        tint: `color-mix(in srgb, ${t.tint} var(--tint-keep), color-mix(in srgb, ${t.main} 14%, rgb(var(--page))))`,
+        ink: `color-mix(in srgb, ${t.dark} var(--tint-keep), color-mix(in srgb, ${t.main} 60%, white))`,
+    };
+};
 
 /** wa.me wants the international form: 0912… and 912… become 249912…. */
 export function whatsappLink(phone) {

@@ -132,7 +132,7 @@ export default function SchoolPublicPage() {
                     </div>
                     <div className="mt-8 flex flex-wrap gap-3">
                         {page.accept_messages && (
-                            <a href="#contact" className="px-6 py-3 rounded-xl bg-white font-bold shadow-lg" style={{ color: theme.dark }}>تواصل مع المدرسة</a>
+                            <a href="#contact" className="px-6 py-3 rounded-xl bg-white font-bold shadow-lg" style={{ color: theme.ink }}>تواصل مع المدرسة</a>
                         )}
                         {wa && (
                             <a href={wa} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl ring-1 ring-white/50 font-bold hover:bg-white/10">
@@ -213,7 +213,7 @@ export default function SchoolPublicPage() {
                                     {page.facebook_url && <li><a href={page.facebook_url} target="_blank" rel="noreferrer" className="flex items-center gap-3 hover:underline"><Facebook className="w-5 h-5" style={{ color: theme.main }} /> صفحتنا على فيسبوك</a></li>}
                                 </ul>
                                 {page.map_url && (
-                                    <a href={page.map_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl font-bold" style={{ background: theme.tint, color: theme.dark }}>
+                                    <a href={page.map_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl font-bold" style={{ background: theme.tint, color: theme.ink }}>
                                         <MapPin className="w-4 h-4" /> الموقع على الخريطة
                                     </a>
                                 )}
