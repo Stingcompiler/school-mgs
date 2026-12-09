@@ -117,10 +117,11 @@ def record(request, data):
     return True
 
 
-def _top(queryset, field, limit=10):
+def _top(queryset, field, limit=10, by_views=False):
+    order = ('-views', '-visitors') if by_views else ('-visitors', '-views')
     rows = (queryset.exclude(**{field: ''}).values(field)
             .annotate(visitors=Count('visitor_id', distinct=True), views=Count('id'))
-            .order_by('-visitors', '-views')[:limit])
+            .order_by(*order, field)[:limit])
     return [{'key': r[field], 'visitors': r['visitors'], 'views': r['views']} for r in rows]
 
 
@@ -170,7 +171,7 @@ def stats(days=30, section=None):
         'brands': _top(visits.filter(device__in=['mobile', 'tablet']), 'brand'),
         'models': _top(visits.exclude(model__in=['', 'iPhone', 'iPad']), 'model'),
         'browsers': _top(visits, 'browser'),
-        'pages': _top(visits, 'path'),
+        'pages': _top(visits, 'path', by_views=True),  # shown as page views
         'referrers': _top(visits, 'referrer'),
         'sections': _top(visits, 'section'),
     }

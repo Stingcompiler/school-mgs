@@ -63,9 +63,6 @@ function DashboardLayout() {
         e.stopPropagation();
     };
 
-    useEffect(() => {
-        document.title = schoolName ? `${schoolName} · ${PLATFORM_NAME}` : PLATFORM_NAME;
-    }, [schoolName]);
 
     const handleLogout = async () => {
         await logout();
@@ -90,6 +87,13 @@ function DashboardLayout() {
         { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
     ].filter((item) => !item.roles || hasRole(...item.roles));
+
+    // The tab shows the platform page's name there, the school's name elsewhere.
+    const platformPage = platformItems.find((item) => location.pathname.startsWith(item.path));
+    useEffect(() => {
+        const head = platformPage?.label || schoolName;
+        document.title = head ? `${head} · ${PLATFORM_NAME}` : PLATFORM_NAME;
+    }, [platformPage?.label, schoolName]);
     const navSections = isPlatformAdmin
         ? [{ title: 'المنصة', items: platformItems }, { title: schoolName ? `مدرسة: ${schoolName}` : 'المدرسة', items: navItems }]
         : [{ items: navItems }];
