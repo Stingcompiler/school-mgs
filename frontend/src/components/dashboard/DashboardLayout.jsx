@@ -2,8 +2,9 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2 } from 'lucide-react';
+    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2, Gauge } from 'lucide-react';
 import { useState } from 'react';
+import { formatDate } from '../../lib/format';
 
 function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, switchSchool } = useAuth();
@@ -23,7 +24,8 @@ function DashboardLayout() {
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/messages', icon: Mail, label: 'الرسائل', roles: ['admin', 'registrar'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
-        { path: '/dashboard/schools', icon: Building2, label: 'المدارس', platform: true },
+        { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل', platform: true },
+        { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات', platform: true },
     ].filter((item) => (item.platform ? isPlatformAdmin : !item.roles || hasRole(...item.roles)));
 
     return (
@@ -137,11 +139,42 @@ function DashboardLayout() {
                     </div>
                 </header>
 
+                <SubscriptionBanner subscription={user?.subscription} isAdmin={hasRole('admin')} />
+
                 {/* Page Content */}
                 <main className="flex-1 p-6">
                     <Outlet />
                 </main>
             </div>
+        </div>
+    );
+}
+
+/** Tells school staff when the subscription is ending, in grace, or read-only. */
+function SubscriptionBanner({ subscription, isAdmin }) {
+    if (!subscription) return null;
+    const { status, days_left: daysLeft, grace_ends: graceEnds, plan, usage } = subscription;
+    let tone = null;
+    let text = null;
+    if (status === 'expired') {
+        tone = 'bg-red-50 text-red-800 border-red-200';
+        text = 'انتهى اشتراك المدرسة: يمكنكم الاطلاع على كل البيانات وطباعتها، لكن لا يمكن الإضافة أو التعديل حتى التجديد.';
+    } else if (status === 'grace') {
+        tone = 'bg-amber-50 text-amber-800 border-amber-200';
+        text = `انتهى الاشتراك وأنتم في فترة سماح حتى ${formatDate(graceEnds)}. بعدها يصبح النظام للقراءة فقط.`;
+    } else if ((status === 'trial' || status === 'active') && daysLeft !== null && daysLeft <= 7) {
+        tone = 'bg-blue-50 text-blue-800 border-blue-200';
+        text = status === 'trial'
+            ? `تنتهي الفترة التجريبية بعد ${daysLeft} يوم.`
+            : `ينتهي الاشتراك بعد ${daysLeft} يوم.`;
+    } else if (plan?.max_students && usage.students >= plan.max_students * 0.9) {
+        tone = 'bg-amber-50 text-amber-800 border-amber-200';
+        text = `اقتربتم من حد الباقة: ${usage.students} من ${plan.max_students} طالب.`;
+    }
+    if (!text) return null;
+    return (
+        <div className={`mx-6 mt-4 px-4 py-3 rounded-xl border text-sm print:hidden ${tone}`}>
+            {text}{isAdmin && ' للتجديد أو الترقية تواصلوا مع إدارة المنصة.'}
         </div>
     );
 }

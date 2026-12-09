@@ -444,6 +444,47 @@ class ApiService {
             : this.request('/schools/', { method: 'POST', body: JSON.stringify(school) });
     }
 
+    // Operations console (platform admin)
+    getPlatformOverview() {
+        return this.request('/platform/overview/');
+    }
+
+    getPlans() {
+        return this.request('/plans/');
+    }
+
+    savePlan(plan) {
+        return plan.id
+            ? this.request(`/plans/${plan.id}/`, { method: 'PATCH', body: JSON.stringify(plan) })
+            : this.request('/plans/', { method: 'POST', body: JSON.stringify(plan) });
+    }
+
+    getSchool(id) {
+        return this.request(`/schools/${id}/`);
+    }
+
+    getSubscription(schoolId) {
+        return this.request(`/schools/${schoolId}/subscription/`);
+    }
+
+    updateSubscription(schoolId, data) {
+        return this.request(`/schools/${schoolId}/subscription/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    recordSubscriptionPayment(schoolId, data) {
+        return this.request(`/schools/${schoolId}/payments/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    voidSubscriptionPayment(schoolId, paymentId, reason) {
+        return this.request(`/schools/${schoolId}/payments/${paymentId}/void/`, {
+            method: 'POST', body: JSON.stringify({ reason }),
+        });
+    }
+
+    extendSubscription(schoolId, days, reason) {
+        return this.request(`/schools/${schoolId}/extend/`, { method: 'POST', body: JSON.stringify({ days, reason }) });
+    }
+
     // Contact Messages (public)
     submitContactMessage(data) {
         return this.request('/contact-messages/', {

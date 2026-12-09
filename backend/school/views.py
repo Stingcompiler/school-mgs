@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import services
+from . import services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
     TeacherAssignment,
@@ -303,6 +303,16 @@ class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
             staff_profile__school=current_school(),
         ).select_related('staff_profile').order_by('username')
 
+    def perform_create(self, serializer):
+        subscriptions.check_limit(current_school(), 'staff')
+        serializer.save()
+
+    def perform_update(self, serializer):
+        # Re-activating an account counts against the limit too.
+        if serializer.validated_data.get('is_active') and not serializer.instance.is_active:
+            subscriptions.check_limit(current_school(), 'staff')
+        serializer.save()
+
 
 # ---------------------------------------------------------------- students
 
@@ -329,6 +339,10 @@ class StudentViewSet(viewsets.ModelViewSet):
         if self.action in ['create', 'update', 'partial_update']:
             return StudentWriteSerializer
         return StudentListSerializer
+
+    def perform_create(self, serializer):
+        subscriptions.check_limit(current_school(), 'students')
+        serializer.save()
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -444,6 +458,8 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = NewEnrollmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
+        if d['academic_year'].is_current:
+            subscriptions.check_limit(current_school(), 'students')
         enrollment = services.enroll(
             d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user
         )

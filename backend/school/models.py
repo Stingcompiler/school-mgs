@@ -875,3 +875,79 @@ class PayrollLine(models.Model):
     @property
     def net(self):
         return self.base_salary + self.allowances - self.deductions - self.advance_deduction
+
+
+# ------------------------------------------------------------ platform / SaaS
+
+class Plan(models.Model):
+    """A subscription tier. Limits are null when unlimited."""
+
+    name = models.CharField(max_length=100, unique=True)
+    monthly_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    max_students = models.PositiveIntegerField(null=True, blank=True)
+    max_staff = models.PositiveIntegerField(null=True, blank=True)
+    description = models.CharField(max_length=300, blank=True)
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return self.name
+
+
+class Subscription(models.Model):
+    """
+    A school's subscription. Paid time is a date: it runs until
+    `period_end`, extended by each recorded payment. Complimentary
+    subscriptions never expire (the platform owner's own school).
+    """
+
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name='subscription')
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name='subscriptions')
+    is_trial = models.BooleanField(default=True)
+    period_end = models.DateField()
+    complimentary = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.school} - {self.plan}'
+
+
+class SubscriptionPayment(models.Model):
+    """Money a school paid the platform. Payments are voided, never deleted."""
+
+    METHODS = [('bank', 'تحويل بنكي'), ('cash', 'نقداً'), ('other', 'أخرى')]
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name='subscription_payments')
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name='+')
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    months = models.PositiveIntegerField()
+    method = models.CharField(max_length=10, choices=METHODS, default='bank')
+    reference = models.CharField(max_length=100, blank=True)
+    period_start = models.DateField()
+    period_end = models.DateField()
+    previous_period_end = models.DateField()
+    previous_is_trial = models.BooleanField(default=False)
+    paid_at = models.DateTimeField(default=timezone.now)
+    recorded_by = models.ForeignKey('auth.User', on_delete=models.PROTECT, related_name='+')
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ['-paid_at', '-id']
+
+
+class PlatformEvent(models.Model):
+    """Audit trail of what platform admins did to schools and subscriptions."""
+
+    school = models.ForeignKey(School, on_delete=models.CASCADE, null=True, blank=True, related_name='platform_events')
+    user = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    action = models.CharField(max_length=50)
+    details = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
