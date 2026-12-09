@@ -67,6 +67,7 @@ class SchoolSerializer(serializers.ModelSerializer):
     # Optional on create: the school's first admin, the stages it teaches, its plan and trial length.
     admin_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     admin_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    admin_email = serializers.EmailField(write_only=True, required=False, allow_blank=True)
     stages = serializers.ListField(
         child=serializers.ChoiceField(choices=STAGES), write_only=True, required=False,
     )
@@ -80,7 +81,7 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ['id', 'name', 'slug', 'address', 'phone', 'is_active', 'created_at',
-                  'admin_username', 'admin_password', 'stages', 'plan', 'trial_days',
+                  'admin_username', 'admin_password', 'admin_email', 'stages', 'plan', 'trial_days',
                   'students_count', 'staff_count', 'subscription']
         read_only_fields = ['id', 'created_at']
 
@@ -109,6 +110,7 @@ class SchoolSerializer(serializers.ModelSerializer):
         user = self.context['request'].user
         username = (validated_data.pop('admin_username', '') or '').strip()
         password = validated_data.pop('admin_password', '')
+        email = validated_data.pop('admin_email', '')
         stages = validated_data.pop('stages', None)
         plan = validated_data.pop('plan', None)
         trial_days = validated_data.pop('trial_days', None)
@@ -117,14 +119,14 @@ class SchoolSerializer(serializers.ModelSerializer):
         subscriptions.log('school_created', user, school, school.name)
         subscriptions.start_trial(school, plan, trial_days, user)
         if username:
-            admin = User(username=username)
+            admin = User(username=username, email=email)
             admin.set_password(password)
             admin.save()
             StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
         return school
 
     def update(self, instance, validated_data):
-        for key in ('admin_username', 'admin_password', 'stages', 'plan', 'trial_days'):
+        for key in ('admin_username', 'admin_password', 'admin_email', 'stages', 'plan', 'trial_days'):
             validated_data.pop(key, None)
         user = self.context['request'].user
         if 'is_active' in validated_data and validated_data['is_active'] != instance.is_active:

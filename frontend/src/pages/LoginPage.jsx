@@ -114,6 +114,9 @@ function LoginPage() {
               )}
             </button>
           </form>
+          <div className="text-center mt-5">
+            <Link to="/forgot-password" className="text-sm text-primary-700 hover:underline">نسيت كلمة المرور؟</Link>
+          </div>
         </div>
       </div>
     </div >

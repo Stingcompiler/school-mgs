@@ -435,7 +435,7 @@ function FeesTab({ notify }) {
 function UsersTab({ notify }) {
     const { user: me } = useAuth();
     const [users, setUsers] = useState([]);
-    const [form, setForm] = useState({ username: '', first_name: '', password: '', role: 'registrar' });
+    const [form, setForm] = useState({ username: '', first_name: '', email: '', password: '', role: 'registrar' });
 
     const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل المستخدمين'));
     useEffect(() => { load(); }, []);
@@ -444,7 +444,7 @@ function UsersTab({ notify }) {
         e.preventDefault();
         try {
             await api.createUser(form);
-            setForm({ username: '', first_name: '', password: '', role: 'registrar' });
+            setForm({ username: '', first_name: '', email: '', password: '', role: 'registrar' });
             notify('success', 'تم إنشاء الحساب');
             load();
         } catch (err) {
@@ -460,6 +460,11 @@ function UsersTab({ notify }) {
         } catch (err) {
             notify('error', errorText(err, 'تعذر الحفظ'));
         }
+    };
+
+    const changeEmail = (u) => {
+        const email = window.prompt(`البريد الإلكتروني لـ ${u.username} (يُستخدم لاستعادة كلمة المرور):`, u.email || '');
+        if (email !== null && email.trim() !== (u.email || '')) update(u, { email: email.trim() }, 'تم حفظ البريد');
     };
 
     const resetPassword = (u) => {
@@ -479,7 +484,13 @@ function UsersTab({ notify }) {
                             <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
                                 {u.first_name || u.username} <span className="text-xs text-gray-400 font-mono">@{u.username}</span>
                             </p>
-                            <p className="text-xs text-gray-500">آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}</p>
+                            <p className="text-xs text-gray-500">
+                                آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}
+                                {' · '}
+                                {u.email
+                                    ? <span dir="ltr">{u.email}</span>
+                                    : <span className="text-amber-600">بلا بريد (لا يمكنه استعادة كلمة المرور)</span>}
+                            </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <select
@@ -491,6 +502,7 @@ function UsersTab({ notify }) {
                             >
                                 {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </select>
+                            <Button variant="light" onClick={() => changeEmail(u)}>البريد</Button>
                             <Button variant="light" onClick={() => resetPassword(u)}>كلمة المرور</Button>
                             {u.id !== me?.id && (
                                 <Button
@@ -504,12 +516,15 @@ function UsersTab({ notify }) {
                     </div>
                 ))}
             </div>
-            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
                 <label className="text-sm text-gray-600">اسم الدخول
                     <input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                 </label>
                 <label className="text-sm text-gray-600">الاسم
                     <input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} className={smallInputClass} />
+                </label>
+                <label className="text-sm text-gray-600">البريد (لاستعادة كلمة المرور)
+                    <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                 </label>
                 <label className="text-sm text-gray-600">كلمة المرور
                     <input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={smallInputClass} autoComplete="new-password" />

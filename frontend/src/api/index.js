@@ -31,7 +31,8 @@ class ApiService {
 
         // Login/logout/refresh report their own 401s; refreshing there would
         // be pointless or would loop.
-        const skipRefresh = ['/auth/login/', '/auth/logout/', '/auth/refresh/'].includes(endpoint);
+        const skipRefresh = ['/auth/login/', '/auth/logout/', '/auth/refresh/', '/auth/password-reset/',
+            '/auth/password-reset/confirm/'].includes(endpoint);
         // The initial "who am I" probe runs for anonymous visitors too, so a
         // failure there is not an expired session worth announcing.
         const silent = endpoint === '/auth/me/';
@@ -97,6 +98,20 @@ class ApiService {
     }
 
     // Auth
+    requestPasswordReset(identifier) {
+        return this.request('/auth/password-reset/', { method: 'POST', body: JSON.stringify({ identifier }) });
+    }
+
+    checkPasswordReset(uid, token) {
+        return this.request('/auth/password-reset/confirm/', { method: 'POST', body: JSON.stringify({ uid, token }) });
+    }
+
+    confirmPasswordReset(uid, token, password) {
+        return this.request('/auth/password-reset/confirm/', {
+            method: 'POST', body: JSON.stringify({ uid, token, password }),
+        });
+    }
+
     login(username, password) {
         return this.request('/auth/login/', {
             method: 'POST',
