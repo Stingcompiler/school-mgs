@@ -46,8 +46,8 @@ function DashboardHome() {
             bgColor: 'bg-accent-50',
         },
         {
-            title: 'إجمالي المدفوعات',
-            value: stats?.total_payments || 0,
+            title: 'إجمالي المحصّل (ج.س)',
+            value: Number(stats?.total_collected || 0).toLocaleString('en-US'),
             icon: CreditCard,
             color: 'from-amber-500 to-orange-500',
             bgColor: 'bg-amber-50',

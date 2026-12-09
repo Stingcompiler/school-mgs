@@ -26,18 +26,18 @@ function Results() {
     };
 
     const handleAddSubject = async (studentId) => {
-        if (!newSubject.name || !newSubject.score) return;
+        if (!newSubject.name.trim() || newSubject.score === '') return;
 
         setSaving(true);
         setMessage(null);
 
         try {
-            await api.addSubjectResult(studentId, newSubject.name, Number(newSubject.score));
+            await api.addSubjectResult(studentId, newSubject.name.trim(), Number(newSubject.score));
             setMessage({ type: 'success', text: 'تم تسجيل الدرجة بنجاح' });
             setNewSubject({ name: '', score: '' });
             loadStudents(); // Reload to update total and list
         } catch (error) {
-            setMessage({ type: 'error', text: 'فشل حفظ الدرجة' });
+            setMessage({ type: 'error', text: error.message && error.message !== 'An error occurred' ? error.message : 'فشل حفظ الدرجة' });
         } finally {
             setSaving(false);
             setTimeout(() => setMessage(null), 3000);
@@ -115,7 +115,7 @@ function Results() {
                                         </span>
                                         <div className="text-left">
                                             <p className="text-xs text-gray-500">المجموع الكلي</p>
-                                            <p className="font-bold text-primary-600 text-lg">{student.result?.total_score || 0}</p>
+                                            <p className="font-bold text-primary-600 text-lg">{student.result?.total_score ?? 0}</p>
                                         </div>
                                     </div>
                                 </div>
@@ -150,6 +150,8 @@ function Results() {
                                                 />
                                                 <input
                                                     type="number"
+                                                    min="0"
+                                                    step="0.01"
                                                     placeholder="الدرجة"
                                                     value={newSubject.score}
                                                     onChange={(e) => setNewSubject({ ...newSubject, score: e.target.value })}
@@ -157,7 +159,7 @@ function Results() {
                                                 />
                                                 <button
                                                     onClick={() => handleAddSubject(student.id)}
-                                                    disabled={saving || !newSubject.name || !newSubject.score}
+                                                    disabled={saving || !newSubject.name.trim() || newSubject.score === ''}
                                                     className="px-6 py-2 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
                                                 >
                                                     {saving ? <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" /> : <Plus className="w-5 h-5" />}

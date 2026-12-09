@@ -23,44 +23,73 @@ class ApiService {
             },
         };
 
-        const response = await fetch(url, config);
+        let response = await fetch(url, config);
 
-        if (response.status === 401) {
-            // Try to refresh token
+        // Login/logout/refresh report their own 401s; refreshing there would
+        // be pointless or would loop.
+        const skipRefresh = ['/auth/login/', '/auth/logout/', '/auth/refresh/'].includes(endpoint);
+        // The initial "who am I" probe runs for anonymous visitors too, so a
+        // failure there is not an expired session worth announcing.
+        const silent = endpoint === '/auth/me/';
+
+        if (response.status === 401 && !skipRefresh) {
             const refreshed = await this.refreshToken();
             if (refreshed) {
-                // Retry the original request
-                return fetch(url, config).then(res => res.json());
+                // Retry the original request once with the new access token
+                response = await fetch(url, config);
             }
-            if (this.onSessionExpired) {
-                this.onSessionExpired();
+            if (!refreshed || response.status === 401) {
+                if (this.onSessionExpired && !silent) {
+                    this.onSessionExpired();
+                }
+                throw new Error('Session expired');
             }
-            throw new Error('Session expired');
         }
 
         if (response.status === 204) {
             return null;
         }
 
-        const data = await response.json();
+        let data = null;
+        try {
+            data = await response.json();
+        } catch {
+            // Non-JSON body (e.g. an HTML error page)
+        }
 
         if (!response.ok) {
-            throw new Error(data.error || data.detail || 'An error occurred');
+            throw new Error(this.extractError(data));
         }
 
         return data;
     }
 
+    extractError(data) {
+        if (!data || typeof data !== 'object') return 'An error occurred';
+        if (typeof data.error === 'string') return data.error;
+        if (typeof data.detail === 'string') return data.detail;
+        // DRF validation errors: { field: ["message"] } or { non_field_errors: [...] }
+        for (const value of Object.values(data)) {
+            if (typeof value === 'string') return value;
+            if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+        }
+        return 'An error occurred';
+    }
+
     async refreshToken() {
-        try {
-            await fetch(`${API_BASE}/auth/refresh/`, {
+        // Share one refresh between requests that fail at the same moment
+        if (!this.refreshPromise) {
+            this.refreshPromise = fetch(`${API_BASE}/auth/refresh/`, {
                 method: 'POST',
                 credentials: 'include',
-            });
-            return true;
-        } catch {
-            return false;
+            })
+                .then(res => res.ok)
+                .catch(() => false)
+                .finally(() => {
+                    this.refreshPromise = null;
+                });
         }
+        return this.refreshPromise;
     }
 
     // Auth
@@ -117,7 +146,7 @@ class ApiService {
     }
 
     // Payments
-    createPayment(studentId, installmentNumber, amount = 100) {
+    createPayment(studentId, installmentNumber, amount) {
         return this.request('/pay/', {
             method: 'POST',
             body: JSON.stringify({
@@ -200,6 +229,7 @@ class ApiService {
     }
 
     onSessionExpired = null;
+    refreshPromise = null;
 }
 
 export const api = new ApiService();

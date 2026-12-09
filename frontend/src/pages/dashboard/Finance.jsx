@@ -64,7 +64,7 @@ function Finance() {
                                             </div>
                                             <p className="text-xs text-gray-500 font-mono mb-2">{receipt.student_code}</p>
                                             <div className="flex items-center gap-3 text-sm">
-                                                <span className="text-primary-600 font-bold">{receipt.total_paid} ج.س</span>
+                                                <span className="text-primary-600 font-bold">{receipt.amount} ج.س</span>
                                                 <span className="text-gray-400">|</span>
                                                 <span className="text-gray-500">{new Date(receipt.created_at).toLocaleDateString('ar-SD')}</span>
                                             </div>
@@ -82,7 +82,8 @@ function Finance() {
                                         <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">رقم الإيصال</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الطالب</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">القسط</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">المدفوع</th>
+                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">مبلغ الدفعة</th>
+                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">إجمالي المدفوع</th>
                                         <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">المتبقي</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">التاريخ</th>
                                     </tr>
@@ -105,7 +106,10 @@ function Finance() {
                                                 </span>
                                             </td>
                                             <td className="px-4 py-4">
-                                                <p className="font-bold text-primary-600">{receipt.total_paid} ج.س</p>
+                                                <p className="font-bold text-primary-600">{receipt.amount} ج.س</p>
+                                            </td>
+                                            <td className="hidden lg:table-cell px-4 py-4">
+                                                <p className="font-medium text-gray-600">{receipt.total_paid} ج.س</p>
                                             </td>
                                             <td className="hidden lg:table-cell px-4 py-4">
                                                 <p className="font-medium text-gray-600">{receipt.remaining_amount} ج.س</p>

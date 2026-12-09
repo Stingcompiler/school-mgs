@@ -3,6 +3,9 @@ Models for School Management System.
 """
 
 import uuid
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -62,9 +65,13 @@ class Installment(models.Model):
         (5, 'Installment 5'),
     ]
     
-    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='installments')
+    # PROTECT: financial history must never disappear with a student delete.
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='installments')
     installment_number = models.IntegerField(choices=INSTALLMENT_CHOICES)
-    amount = models.DecimalField(max_digits=10, decimal_places=2, default=100000)
+    amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=100000,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
     payment_date = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     
@@ -79,11 +86,14 @@ class Installment(models.Model):
 class Receipt(models.Model):
     """Receipt model - read only, auto-generated."""
     
-    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='receipts')
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='receipts')
     receipt_number = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    # Amount of this transaction; total_paid/remaining_amount are the
+    # student's cumulative figures at the moment the receipt was issued.
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total_paid = models.DecimalField(max_digits=10, decimal_places=2)
     remaining_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    installment = models.OneToOneField(Installment, on_delete=models.CASCADE, related_name='receipt')
+    installment = models.OneToOneField(Installment, on_delete=models.PROTECT, related_name='receipt')
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
@@ -130,7 +140,7 @@ class BookStatus(models.Model):
 class Result(models.Model):
     """Student academic result (aggregate)."""
     
-    student = models.OneToOneField(Student, on_delete=models.CASCADE, related_name='result')
+    student = models.OneToOneField(Student, on_delete=models.PROTECT, related_name='result')
     total_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -150,7 +160,10 @@ class SubjectResult(models.Model):
     
     result = models.ForeignKey(Result, on_delete=models.CASCADE, related_name='subjects')
     subject_name = models.CharField(max_length=100)
-    score = models.DecimalField(max_digits=5, decimal_places=2)
+    score = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:

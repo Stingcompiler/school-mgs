@@ -6,17 +6,22 @@ from rest_framework import viewsets, status, views
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.conf import settings
-from django.db.models import Q
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.db.models.deletion import ProtectedError
 
 
 from .models import Student, Installment, Receipt, UniformStatus, Result, SubjectResult, ContactMessage
 from .serializers import (
     UserSerializer, StudentListSerializer, StudentDetailSerializer, StudentWriteSerializer,
     InstallmentSerializer, ReceiptSerializer, ResultSerializer,
-    UniformStatusSerializer, PaymentSerializer, SubjectResultSerializer, ContactMessageSerializer
+    UniformStatusSerializer, PaymentSerializer, SubjectResultSerializer, ContactMessageSerializer,
+    AddSubjectSerializer
 )
 
 
@@ -122,6 +127,13 @@ class RefreshTokenView(views.APIView):
         
         try:
             refresh = RefreshToken(refresh_token)
+            # A refresh token lives for days: re-check that the account is
+            # still allowed in, so disabling a user actually ends the session.
+            user = get_user_model().objects.filter(
+                id=refresh.get(settings.SIMPLE_JWT.get('USER_ID_CLAIM', 'user_id'))
+            ).first()
+            if user is None or not user.is_active or not user.is_superuser:
+                raise ValueError('account no longer allowed')
             access = refresh.access_token
             
             response = Response({'message': 'Token refreshed'})
@@ -141,12 +153,61 @@ class RefreshTokenView(views.APIView):
             )
 
 
+class OptionalPagination(PageNumberPagination):
+    """
+    Paginates only when the client asks for a page (?page=N&limit=M), so
+    callers that expect the full list as a plain array keep working.
+    """
+    page_size = 10
+    page_size_query_param = 'limit'
+    max_page_size = 100
+
+    def paginate_queryset(self, queryset, request, view=None):
+        if self.page_query_param not in request.query_params:
+            return None
+        return super().paginate_queryset(queryset, request, view)
+
+
+class ContactMessageThrottle(AnonRateThrottle):
+    """Limits anonymous contact-form submissions per IP."""
+    rate = '10/hour'
+
+
 class StudentViewSet(viewsets.ModelViewSet):
     """
     ViewSet for Student CRUD operations.
     """
     permission_classes = [IsAuthenticated]
     queryset = Student.objects.all()
+    pagination_class = OptionalPagination
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        Refuse to delete a student who has financial or academic history.
+        A student record created by mistake (no payments, no subject
+        scores) can still be removed.
+        """
+        student = self.get_object()
+        has_history = (
+            student.installments.exists()
+            or student.receipts.exists()
+            or SubjectResult.objects.filter(result__student=student).exists()
+        )
+        if has_history:
+            return Response(
+                {'error': 'لا يمكن حذف طالب له مدفوعات أو درجات مسجلة.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        try:
+            with transaction.atomic():
+                Result.objects.filter(student=student).delete()
+                student.delete()
+        except ProtectedError:
+            return Response(
+                {'error': 'لا يمكن حذف طالب له مدفوعات أو درجات مسجلة.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
     
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -156,7 +217,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         return StudentListSerializer
     
     def get_queryset(self):
-        queryset = Student.objects.select_related('uniform_status', 'book_status', 'result').all()
+        queryset = Student.objects.select_related(
+            'uniform_status', 'book_status', 'result'
+        ).prefetch_related('result__subjects').all()
         
         # Search functionality
         search = self.request.query_params.get('search', None)
@@ -180,9 +243,10 @@ class StudentViewSet(viewsets.ModelViewSet):
         return queryset
 
 
-class InstallmentViewSet(viewsets.ModelViewSet):
+class InstallmentViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    ViewSet for Installment operations.
+    Read-only view of installments. Payments are recorded only through
+    PaymentView so that every installment has exactly one receipt.
     """
     permission_classes = [IsAuthenticated]
     serializer_class = InstallmentSerializer
@@ -235,32 +299,33 @@ class ResultViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def add_subject(self, request):
-        student_id = request.data.get('student_id')
-        subject_name = request.data.get('subject_name')
-        score = request.data.get('score')
-        
-        if not all([student_id, subject_name, score]):
-             return Response(
-                {'error': 'Missing required fields'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        serializer = AddSubjectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
 
         try:
-            student = Student.objects.get(id=student_id)
+            student = Student.objects.get(id=data['student_id'])
         except Student.DoesNotExist:
             return Response(
                 {'error': 'Student not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        result, created = Result.objects.get_or_create(student=student)
-        
-        SubjectResult.objects.create(
-            result=result,
-            subject_name=subject_name,
-            score=score
-        )
-        
+        try:
+            with transaction.atomic():
+                result, _ = Result.objects.get_or_create(student=student)
+                SubjectResult.objects.create(
+                    result=result,
+                    subject_name=data['subject_name'],
+                    score=data['score']
+                )
+        except IntegrityError:
+            return Response(
+                {'error': 'هذه المادة مسجلة مسبقاً لهذا الطالب.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        result.refresh_from_db()
         return Response(
             ResultSerializer(result).data,
             status=status.HTTP_201_CREATED
@@ -277,22 +342,33 @@ class PaymentView(views.APIView):
         serializer = PaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
-        student = Student.objects.get(id=serializer.validated_data['student_id'])
-        
-        # Create the installment
-        installment = Installment.objects.create(
-            student=student,
-            installment_number=serializer.validated_data['installment_number'],
-            amount=serializer.validated_data['amount']
-        )
-        
-        # Create the receipt
-        receipt = Receipt.objects.create(
-            student=student,
-            installment=installment,
-            total_paid=student.total_paid,
-            remaining_amount=student.remaining_amount
-        )
+        data = serializer.validated_data
+
+        try:
+            # One transaction: an installment never exists without its receipt.
+            with transaction.atomic():
+                # Lock the student row so two simultaneous payments cannot
+                # both compute the same running total.
+                student = Student.objects.select_for_update().get(id=data['student_id'])
+
+                installment = Installment.objects.create(
+                    student=student,
+                    installment_number=data['installment_number'],
+                    amount=data['amount']
+                )
+
+                receipt = Receipt.objects.create(
+                    student=student,
+                    installment=installment,
+                    amount=installment.amount,
+                    total_paid=student.total_paid,
+                    remaining_amount=student.remaining_amount
+                )
+        except IntegrityError:
+            return Response(
+                {'error': f"القسط رقم {data['installment_number']} مدفوع مسبقاً لهذا الطالب."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         # Check if uniform/books were unlocked
         uniform_unlocked = installment.installment_number == 1 and installment.amount >= 100000
@@ -334,6 +410,7 @@ class DashboardStatsView(views.APIView):
             'total_students': total_students,
             'total_uniforms_delivered': total_uniforms_delivered,
             'total_payments': total_payments,
+            'total_collected': Installment.objects.aggregate(total=Sum('amount'))['total'] or 0,
             'students_by_level': students_by_level,
             'recent_payments': InstallmentSerializer(recent_payments, many=True).data,
             'unread_messages': unread_messages,
@@ -353,6 +430,11 @@ class ContactMessageViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             return [AllowAny()]
         return [IsAuthenticated()]
+
+    def get_throttles(self):
+        if self.action == 'create':
+            return [ContactMessageThrottle()]
+        return []
     
     def get_queryset(self):
         queryset = ContactMessage.objects.all()
