@@ -10,7 +10,7 @@
 2. **بناء الواجهة** وتجميع `backend/` في أرشيف.
 3. **الإرسال** عبر SSH إلى المستخدم `stingacademy-deploy`. مفتاحه لا يستطيع إلا تنفيذ `deploy <commit>`.
 4. على الخادم ينفذ `receive-release`:
-   - يفك الإصدار في `/opt/stingacademy/releases/<commit>` مع بيئة Python خاصة به.
+   - يفك الإصدار في `/opt/stingacademy/releases/<commit>-<الوقت>` مع بيئة Python خاصة به.
    - يطبّق تحديثات قاعدة البيانات ويجمع الملفات الثابتة.
    - يحوّل `current` إلى الإصدار الجديد.
    - **يرجع تلقائياً للإصدار السابق** إذا لم يستجب `/healthz`.
@@ -33,7 +33,7 @@
 sudo journalctl -u stingacademy-web -f                     # السجل
 sudo systemctl restart stingacademy-web                    # إعادة التشغيل
 ls -lt /opt/stingacademy/releases                          # الإصدارات
-sudo ln -sfn /opt/stingacademy/releases/<commit> /opt/stingacademy/current && sudo systemctl restart stingacademy-web   # رجوع يدوي
+sudo ln -sfn /opt/stingacademy/releases/<الإصدار> /opt/stingacademy/current && sudo systemctl restart stingacademy-web   # رجوع يدوي
 ```
 
 لتشغيل أمر Django، مثل إنشاء مدير المنصة:
