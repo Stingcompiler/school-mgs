@@ -6,6 +6,7 @@ import {
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
+import StageSwitch from './StageSwitch';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
@@ -84,7 +85,7 @@ function DashboardLayout() {
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
         { path: '/dashboard/students', icon: Users, label: 'الطلاب', roles: ['admin', 'registrar', 'finance', 'academic'] },
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
-        { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'], schoolWide: true },
+        { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'] },
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/family-messages', icon: MessagesSquare, label: 'رسائل أولياء الأمور', roles: familyRoles, badge: familyUnread },
         { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'], schoolWide: true },
@@ -219,6 +220,7 @@ function DashboardLayout() {
                             <Menu className="w-6 h-6" />
                         </button>
                         <div className="flex items-center gap-4">
+                            {!isPlatformAdmin && <StageSwitch />}
                             <ColorModeSwitch />
                             <span className="hidden sm:inline text-sm text-gray-500">
                                 مرحباً، <span className="font-medium text-gray-800">{user?.username || 'Admin'}</span>

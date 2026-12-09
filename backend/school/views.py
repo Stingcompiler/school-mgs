@@ -814,7 +814,7 @@ class DashboardStatsView(views.APIView):
                 'total_collected': payments.aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'total_outstanding': charges_net - allocated,
                 'payments_count': payments.count(),
-                'month_expenses': None if limited else Expense.objects.filter(
+                'month_expenses': Expense.objects.filter(  # their stages' when limited
                     voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
                 ).aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'recent_payments': PaymentSerializer(

@@ -89,9 +89,25 @@ def activate_request_school(request):
     request.school = school
     if school is not None:
         activate(school)
+        # What the account is limited to (decides school-wide pages)...
         request.stage_scope = stage_scope(request.user)
-        activate_stages(request.stage_scope)
+        # ...and what this read shows: one stage chosen with X-Stage, within that.
+        activate_stages(_viewed_stages(request, school, request.stage_scope))
     return school
+
+
+def _viewed_stages(request, school, scope):
+    wanted = request.headers.get('X-Stage')
+    if not wanted or request.method not in SAFE_METHODS:
+        return scope
+    try:
+        wanted = int(wanted)
+    except (TypeError, ValueError):
+        return scope
+    from .models import Stage
+    if scope is not None:
+        return {wanted} if wanted in scope else scope
+    return {wanted} if Stage._base_manager.filter(school=school, pk=wanted).exists() else scope
 
 
 class RolePermission(BasePermission):
