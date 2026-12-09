@@ -7,7 +7,7 @@ import {
 import { useState } from 'react';
 
 function DashboardLayout() {
-    const { user, logout } = useAuth();
+    const { user, logout, hasRole } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -19,10 +19,11 @@ function DashboardLayout() {
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
         { path: '/dashboard/students', icon: Users, label: 'الطلاب' },
-        { path: '/dashboard/finance', icon: CreditCard, label: 'المالية' },
+        { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
         { path: '/dashboard/results', icon: FileText, label: 'النتائج' },
-        { path: '/dashboard/messages', icon: Mail, label: 'الرسائل' },
-    ];
+        { path: '/dashboard/messages', icon: Mail, label: 'الرسائل', roles: ['admin', 'registrar'] },
+        { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
+    ].filter((item) => !item.roles || hasRole(...item.roles));
 
     return (
         <div className="min-h-screen bg-gray-50 flex" dir="rtl">
@@ -88,7 +89,7 @@ function DashboardLayout() {
                             </div>
                             <div>
                                 <p className="font-medium text-gray-800">{user?.username || 'Admin'}</p>
-                                <p className="text-sm text-gray-500">مسؤول النظام</p>
+                                <p className="text-sm text-gray-500">{user?.role_display || 'مسؤول النظام'}</p>
                             </div>
                         </div>
                         <button

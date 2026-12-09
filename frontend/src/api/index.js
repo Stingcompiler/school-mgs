@@ -145,26 +145,107 @@ class ApiService {
         });
     }
 
-    // Payments
-    createPayment(studentId, installmentNumber, amount) {
-        return this.request('/pay/', {
+    // Enrollments
+    createEnrollment(data) {
+        return this.request('/enrollments/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    closeEnrollment(id, data) {
+        return this.request(`/enrollments/${id}/close/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    // Payments & charges
+    createPayment(data) {
+        return this.request('/payments/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    createCharge(data) {
+        return this.request('/charges/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateCharge(id, data) {
+        return this.request(`/charges/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    deleteCharge(id) {
+        return this.request(`/charges/${id}/`, { method: 'DELETE' });
+    }
+
+    getReceipts(params = {}) {
+        const query = new URLSearchParams(params).toString();
+        return this.request(`/receipts/${query ? `?${query}` : ''}`);
+    }
+
+    getReceipt(id) {
+        return this.request(`/receipts/${id}/`);
+    }
+
+    getArrears(params = {}) {
+        const query = new URLSearchParams(params).toString();
+        return this.request(`/reports/arrears/${query ? `?${query}` : ''}`);
+    }
+
+    // Settings: academic years, grades, fee plans, staff users
+    getAcademicYears() {
+        return this.request('/academic-years/');
+    }
+
+    createAcademicYear(data) {
+        return this.request('/academic-years/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateAcademicYear(id, data) {
+        return this.request(`/academic-years/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    setCurrentYear(id) {
+        return this.request(`/academic-years/${id}/set_current/`, { method: 'POST' });
+    }
+
+    promoteAll(fromYearId, toYearId) {
+        return this.request(`/academic-years/${fromYearId}/promote_all/`, {
             method: 'POST',
-            body: JSON.stringify({
-                student_id: studentId,
-                installment_number: installmentNumber,
-                amount,
-            }),
+            body: JSON.stringify({ to_year: toYearId }),
         });
     }
 
-    getInstallments(studentId = null) {
-        const query = studentId ? `?student=${studentId}` : '';
-        return this.request(`/installments/${query}`);
+    getGradeLevels(activeOnly = false) {
+        return this.request(`/grade-levels/${activeOnly ? '?active=true' : ''}`);
     }
 
-    getReceipts(studentId = null) {
-        const query = studentId ? `?student=${studentId}` : '';
-        return this.request(`/receipts/${query}`);
+    createGradeLevel(data) {
+        return this.request('/grade-levels/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateGradeLevel(id, data) {
+        return this.request(`/grade-levels/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    getFeePlans(yearId) {
+        return this.request(`/fee-plans/${yearId ? `?year=${yearId}` : ''}`);
+    }
+
+    saveFeePlan(plan) {
+        if (plan.id) {
+            return this.request(`/fee-plans/${plan.id}/`, { method: 'PUT', body: JSON.stringify(plan) });
+        }
+        return this.request('/fee-plans/', { method: 'POST', body: JSON.stringify(plan) });
+    }
+
+    applyFeePlan(id) {
+        return this.request(`/fee-plans/${id}/apply/`, { method: 'POST' });
+    }
+
+    getUsers() {
+        return this.request('/users/');
+    }
+
+    createUser(data) {
+        return this.request('/users/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateUser(id, data) {
+        return this.request(`/users/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
     }
 
     // Results

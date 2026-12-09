@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import { Search, Plus, Eye, Trash2, Filter, ChevronRight, ChevronLeft } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import { useAuth } from '../../context/AuthContext';
+import { formatMoney } from '../../lib/format';
 
 function StudentList() {
     // 1. Pagination State
@@ -15,16 +17,29 @@ function StudentList() {
     const [search, setSearch] = useState('');
     const [levelFilter, setLevelFilter] = useState('');
     const [specFilter, setSpecFilter] = useState('');
+    const [yearFilter, setYearFilter] = useState(''); // '' = current year
+    const [years, setYears] = useState([]);
+    const [grades, setGrades] = useState([]);
+    const { hasRole } = useAuth();
+    const canAdd = hasRole('admin', 'registrar');
+    const canDelete = hasRole('admin');
+    const showMoney = hasRole('admin', 'finance', 'registrar');
+
+    useEffect(() => {
+        Promise.all([api.getAcademicYears(), api.getGradeLevels(true)])
+            .then(([y, g]) => { setYears(y); setGrades(g); })
+            .catch(() => {});
+    }, []);
 
     // 2. Reset page to 1 when filters change
     useEffect(() => {
         setCurrentPage(1);
-    }, [search, levelFilter, specFilter]);
+    }, [search, levelFilter, specFilter, yearFilter]);
 
     // 3. Load students when page or filters change
     useEffect(() => {
         loadStudents();
-    }, [currentPage, search, levelFilter, specFilter]); // Added currentPage dependency
+    }, [currentPage, search, levelFilter, specFilter, yearFilter]);
 
     const loadStudents = async () => {
         setLoading(true); // Ensure loading state triggers on page change
@@ -35,7 +50,8 @@ function StudentList() {
             };
 
             if (search) params.search = search;
-            if (levelFilter) params.level = levelFilter;
+            if (levelFilter) params.grade = levelFilter;
+            if (yearFilter) params.year = yearFilter;
             if (specFilter) params.specialization = specFilter;
 
             const response = await api.getStudents(params);
@@ -97,10 +113,8 @@ function StudentList() {
         }
     };
 
-    const getLevelLabel = (level) => {
-        const labels = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث' };
-        return labels[level] || level;
-    };
+    const gradeLabel = (student) => student.enrollment?.grade_level_name || 'غير مقيد';
+    const specOf = (student) => (student.enrollment?.has_specialization ? student.enrollment.specialization : null);
 
     const getSpecLabel = (spec) => {
         const labels = { 'Sci': 'علمي', 'Lit': 'أدبي', 'Gen': 'عام' };
@@ -131,7 +145,7 @@ function StudentList() {
                 onClose={() => setConfirmDialog({ ...confirmDialog, isOpen: false })}
                 onConfirm={handleConfirmDelete}
                 title="حذف الطالب"
-                message="هل أنت متأكد من رغبتك في حذف هذا الطالب؟ لا يمكن التراجع عن هذا الإجراء."
+                message="يُحذف فقط الطالب المسجل بالخطأ (بلا مدفوعات أو درجات). لا يمكن التراجع عن هذا الإجراء."
                 isDestructive={true}
             />
 
@@ -141,13 +155,15 @@ function StudentList() {
                     <h1 className="text-2xl font-bold text-gray-800">الطلاب</h1>
                     <p className="text-gray-500">إدارة بيانات الطلاب</p>
                 </div>
-                <Link
-                    to="/dashboard/students/new"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30"
-                >
-                    <Plus className="w-5 h-5" />
-                    إضافة طالب
-                </Link>
+                {canAdd && (
+                    <Link
+                        to="/dashboard/students/new"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30"
+                    >
+                        <Plus className="w-5 h-5" />
+                        إضافة طالب
+                    </Link>
+                )}
             </div>
 
             {/* Filters */}
@@ -172,9 +188,23 @@ function StudentList() {
                         className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
                     >
                         <option value="">جميع الصفوف</option>
-                        <option value="1">الصف الأول</option>
-                        <option value="2">الصف الثاني</option>
-                        <option value="3">الصف الثالث</option>
+                        {grades.map((g) => (
+                            <option key={g.id} value={g.id}>{g.name}</option>
+                        ))}
+                    </select>
+
+                    {/* Year Filter */}
+                    <select
+                        value={yearFilter}
+                        onChange={(e) => setYearFilter(e.target.value)}
+                        aria-label="العام الدراسي"
+                        className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
+                    >
+                        <option value="">العام الحالي</option>
+                        {years.filter((y) => !y.is_current).map((y) => (
+                            <option key={y.id} value={y.id}>{y.name}</option>
+                        ))}
+                        <option value="all">كل الأعوام</option>
                     </select>
 
                     {/* Specialization Filter */}
@@ -212,15 +242,17 @@ function StudentList() {
                                             <div className="flex items-center gap-2 mb-1">
                                                 <p className="font-bold text-gray-800 truncate">{student.name}</p>
                                                 <span className="px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 text-xs font-medium shrink-0">
-                                                    {getLevelLabel(student.academic_level)}
+                                                    {gradeLabel(student)}
                                                 </span>
                                             </div>
                                             <p className="text-xs text-gray-500 font-mono mb-2">{student.student_code}</p>
-                                            <div className="flex items-center gap-3 text-sm">
-                                                <span className="text-primary-600 font-bold">{student.total_paid} ج.س</span>
-                                                <span className="text-gray-400">|</span>
-                                                <span className="text-gray-500">المتبقي: {student.remaining_amount}</span>
-                                            </div>
+                                            {showMoney && (
+                                                <div className="flex items-center gap-3 text-sm">
+                                                    <span className="text-primary-600 font-bold">{formatMoney(student.total_paid)} ج.س</span>
+                                                    <span className="text-gray-400">|</span>
+                                                    <span className="text-gray-500">المتبقي: {formatMoney(student.remaining_amount)}</span>
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
                                             <Link
@@ -229,12 +261,15 @@ function StudentList() {
                                             >
                                                 <Eye className="w-5 h-5" />
                                             </Link>
-                                            <button
-                                                onClick={() => handleDeleteClick(student.id)}
-                                                className="p-2 rounded-lg bg-red-50 text-red-600"
-                                            >
-                                                <Trash2 className="w-5 h-5" />
-                                            </button>
+                                            {canDelete && (
+                                                <button
+                                                    onClick={() => handleDeleteClick(student.id)}
+                                                    aria-label="حذف الطالب"
+                                                    className="p-2 rounded-lg bg-red-50 text-red-600"
+                                                >
+                                                    <Trash2 className="w-5 h-5" />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -251,7 +286,7 @@ function StudentList() {
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الصف</th>
                                         <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">التخصص</th>
                                         <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">النتيجة</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">المدفوع</th>
+                                        {showMoney && <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">المدفوع</th>}
                                         <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">الزي</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الإجراءات</th>
                                     </tr>
@@ -266,26 +301,28 @@ function StudentList() {
                                             </td>
                                             <td className="px-4 py-4">
                                                 <span className="px-3 py-1 rounded-full bg-primary-100 text-primary-700 text-sm font-medium">
-                                                    {getLevelLabel(student.academic_level)}
+                                                    {gradeLabel(student)}
                                                 </span>
                                             </td>
                                             <td className="hidden lg:table-cell px-4 py-4">
-                                                <span className={`px-3 py-1 rounded-full text-sm font-medium ${student.specialization === 'Sci'
+                                                <span className={`px-3 py-1 rounded-full text-sm font-medium ${specOf(student) === 'Sci'
                                                     ? 'bg-accent-100 text-accent-700'
-                                                    : student.specialization === 'Lit'
+                                                    : specOf(student) === 'Lit'
                                                         ? 'bg-amber-100 text-amber-700'
                                                         : 'bg-gray-100 text-gray-700'
                                                     }`}>
-                                                    {getSpecLabel(student.specialization)}
+                                                    {specOf(student) ? getSpecLabel(specOf(student)) : '-'}
                                                 </span>
                                             </td>
                                             <td className="hidden xl:table-cell px-4 py-4">
-                                                <span className="font-bold text-gray-700">{student.total_score || '-'}</span>
+                                                <span className="font-bold text-gray-700">{student.total_score ?? '-'}</span>
                                             </td>
-                                            <td className="px-4 py-4">
-                                                <p className="font-bold text-primary-600">{student.total_paid} ج.س</p>
-                                                <p className="text-sm text-gray-500">المتبقي: {student.remaining_amount}</p>
-                                            </td>
+                                            {showMoney && (
+                                                <td className="px-4 py-4">
+                                                    <p className="font-bold text-primary-600">{formatMoney(student.total_paid)} ج.س</p>
+                                                    <p className="text-sm text-gray-500">المتبقي: {formatMoney(student.remaining_amount)}</p>
+                                                </td>
+                                            )}
                                             <td className="hidden xl:table-cell px-4 py-4">
                                                 {student.uniform_delivered ? (
                                                     <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-sm font-medium">
@@ -305,12 +342,15 @@ function StudentList() {
                                                     >
                                                         <Eye className="w-5 h-5" />
                                                     </Link>
-                                                    <button
-                                                        onClick={() => handleDeleteClick(student.id)}
-                                                        className="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors"
-                                                    >
-                                                        <Trash2 className="w-5 h-5" />
-                                                    </button>
+                                                    {canDelete && (
+                                                        <button
+                                                            onClick={() => handleDeleteClick(student.id)}
+                                                            aria-label="حذف الطالب"
+                                                            className="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors"
+                                                        >
+                                                            <Trash2 className="w-5 h-5" />
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>

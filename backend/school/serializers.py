@@ -2,26 +2,348 @@
 Serializers for School Management System.
 """
 
-from rest_framework import serializers
-from django.contrib.auth import get_user_model
-from .models import Student, Installment, Receipt, UniformStatus, BookStatus, Result, SubjectResult, ContactMessage
+from decimal import Decimal
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import (
+    AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
+    GradeLevel, Payment, PaymentAllocation, Receipt, Result, StaffProfile, Student,
+    SubjectResult, UniformStatus, FEE_KINDS,
+)
+from .permissions import get_role
+from . import services
 
 User = get_user_model()
 
 
+def money(value):
+    """Money as a fixed two-decimal string, like DRF's DecimalField output."""
+    return f'{Decimal(value or 0):.2f}'
+
+
+# ------------------------------------------------------------------ users
+
 class UserSerializer(serializers.ModelSerializer):
-    """Serializer for the admin user."""
-    
+    """The signed-in user, with the role the frontend uses to show menus."""
+
+    role = serializers.SerializerMethodField()
+    role_display = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'is_superuser']
-        read_only_fields = ['id', 'is_superuser']
+        fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display']
+        read_only_fields = fields
 
+    def get_role(self, obj):
+        return get_role(obj)
+
+    def get_role_display(self, obj):
+        return dict(StaffProfile.ROLES).get(get_role(obj), '')
+
+
+class StaffUserSerializer(serializers.ModelSerializer):
+    """Staff accounts managed by an admin."""
+
+    role = serializers.ChoiceField(choices=StaffProfile.ROLES, write_only=True)
+    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'first_name', 'email', 'is_active', 'role', 'password', 'last_login']
+        read_only_fields = ['id', 'last_login']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['role'] = get_role(instance)
+        data['role_display'] = dict(StaffProfile.ROLES).get(data['role'], '')
+        return data
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'كلمة المرور مطلوبة للحساب الجديد.'})
+        if attrs.get('password'):
+            try:
+                validate_password(attrs['password'], user=self.instance)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({'password': list(exc.messages)})
+        request = self.context.get('request')
+        if self.instance is not None and request and self.instance.pk == request.user.pk:
+            if attrs.get('is_active') is False:
+                raise serializers.ValidationError({'is_active': 'لا يمكنك تعطيل حسابك.'})
+            if 'role' in attrs and attrs['role'] != StaffProfile.ROLE_ADMIN:
+                raise serializers.ValidationError({'role': 'لا يمكنك إزالة صلاحية الإدارة عن حسابك.'})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        role = validated_data.pop('role')
+        password = validated_data.pop('password')
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        StaffProfile.objects.create(user=user, role=role)
+        return user
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        role = validated_data.pop('role', None)
+        password = validated_data.pop('password', None)
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        if password:
+            instance.set_password(password)
+        instance.save()
+        if role:
+            StaffProfile.objects.update_or_create(user=instance, defaults={'role': role})
+        return instance
+
+
+# --------------------------------------------------------- years & grades
+
+class AcademicYearSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AcademicYear
+        fields = ['id', 'name', 'start_date', 'end_date', 'is_current']
+        read_only_fields = ['id', 'is_current']
+
+    def validate(self, attrs):
+        start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
+        end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
+        if start and end and end <= start:
+            raise serializers.ValidationError({'end_date': 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية.'})
+        return attrs
+
+
+class GradeLevelSerializer(serializers.ModelSerializer):
+    stage_display = serializers.CharField(source='get_stage_display', read_only=True)
+
+    class Meta:
+        model = GradeLevel
+        fields = ['id', 'stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active']
+
+
+# ---------------------------------------------------------------- fees
+
+class FeePlanItemSerializer(serializers.ModelSerializer):
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+
+    class Meta:
+        model = FeePlanItem
+        fields = ['id', 'kind', 'kind_display', 'description', 'installment_number', 'amount', 'due_date']
+        read_only_fields = ['id']
+
+
+class FeePlanSerializer(serializers.ModelSerializer):
+    items = FeePlanItemSerializer(many=True)
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    grade_level_name = serializers.CharField(source='grade_level.name', read_only=True)
+    total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FeePlan
+        fields = ['id', 'academic_year', 'academic_year_name', 'grade_level', 'grade_level_name',
+                  'items', 'total', 'updated_at']
+        read_only_fields = ['id', 'updated_at']
+
+    def get_total(self, obj):
+        return sum((i.amount for i in obj.items.all()), Decimal('0'))
+
+    def validate(self, attrs):
+        if 'items' in attrs and not attrs['items']:
+            raise serializers.ValidationError({'items': 'أضف بنداً واحداً على الأقل.'})
+        year = attrs.get('academic_year', getattr(self.instance, 'academic_year', None))
+        grade = attrs.get('grade_level', getattr(self.instance, 'grade_level', None))
+        dup = FeePlan.objects.filter(academic_year=year, grade_level=grade)
+        if self.instance:
+            dup = dup.exclude(pk=self.instance.pk)
+        if dup.exists():
+            raise serializers.ValidationError('توجد خطة رسوم لهذا الصف في هذا العام.')
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        items = validated_data.pop('items')
+        plan = FeePlan.objects.create(**validated_data)
+        for item in items:
+            FeePlanItem.objects.create(plan=plan, **item)
+        return plan
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        # Changing a plan never rewrites charges already issued to students.
+        items = validated_data.pop('items', None)
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        instance.save()
+        if items is not None:
+            instance.items.all().delete()
+            for item in items:
+                FeePlanItem.objects.create(plan=instance, **item)
+        return instance
+
+
+class ChargeSerializer(serializers.ModelSerializer):
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+    net_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    paid = serializers.SerializerMethodField()
+    remaining = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Charge
+        fields = ['id', 'enrollment', 'kind', 'kind_display', 'description', 'installment_number',
+                  'amount', 'discount', 'discount_reason', 'net_amount', 'paid', 'remaining',
+                  'due_date', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def _paid(self, obj):
+        if not hasattr(obj, '_paid_cache'):
+            obj._paid_cache = sum((a.amount for a in obj.allocations.all()), Decimal('0'))
+        return obj._paid_cache
+
+    def get_paid(self, obj):
+        return money(self._paid(obj))
+
+    def get_remaining(self, obj):
+        return money(obj.net_amount - self._paid(obj))
+
+    def validate(self, attrs):
+        amount = attrs.get('amount', getattr(self.instance, 'amount', None))
+        discount = attrs.get('discount', getattr(self.instance, 'discount', Decimal('0')))
+        if discount and discount > amount:
+            raise serializers.ValidationError({'discount': 'الخصم لا يمكن أن يتجاوز قيمة المطالبة.'})
+        if discount and not attrs.get('discount_reason', getattr(self.instance, 'discount_reason', '')):
+            raise serializers.ValidationError({'discount_reason': 'اذكر سبب الخصم أو الإعفاء.'})
+        if self.instance is not None:
+            if 'enrollment' in attrs and attrs['enrollment'] != self.instance.enrollment:
+                raise serializers.ValidationError({'enrollment': 'لا يمكن نقل مطالبة إلى قيد آخر.'})
+            if amount - discount < self._paid(self.instance):
+                raise serializers.ValidationError(
+                    'لا يمكن أن يقل صافي المطالبة عن المبلغ المسدد منها.'
+                )
+        return attrs
+
+
+class EnrollmentSerializer(serializers.ModelSerializer):
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    is_current_year = serializers.BooleanField(source='academic_year.is_current', read_only=True)
+    grade_level_name = serializers.CharField(source='grade_level.name', read_only=True)
+    has_specialization = serializers.BooleanField(source='grade_level.has_specialization', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    specialization_display = serializers.CharField(source='get_specialization_display', read_only=True)
+    totals = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Enrollment
+        fields = ['id', 'student', 'academic_year', 'academic_year_name', 'is_current_year',
+                  'grade_level', 'grade_level_name', 'has_specialization', 'specialization',
+                  'specialization_display', 'status', 'status_display', 'notes', 'totals',
+                  'created_at']
+        read_only_fields = fields
+
+    def get_totals(self, obj):
+        return {k: money(v) for k, v in obj.totals().items()}
+
+
+class EnrollmentDetailSerializer(EnrollmentSerializer):
+    charges = serializers.SerializerMethodField()
+
+    class Meta(EnrollmentSerializer.Meta):
+        fields = EnrollmentSerializer.Meta.fields + ['charges']
+        read_only_fields = fields
+
+    def get_charges(self, obj):
+        charges = obj.charges.prefetch_related('allocations')
+        return ChargeSerializer(charges, many=True).data
+
+
+class CloseEnrollmentSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=[
+        c for c in Enrollment.STATUSES if c[0] != Enrollment.STATUS_ACTIVE
+    ])
+    next_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects.all(), required=False, allow_null=True)
+    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects.all(), required=False, allow_null=True)
+    specialization = serializers.ChoiceField(choices=Student.SPECIALIZATIONS, required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+class NewEnrollmentSerializer(serializers.Serializer):
+    """Enroll an existing student in a year (e.g. a returning student)."""
+    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.all())
+    academic_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects.all())
+    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects.all())
+    specialization = serializers.ChoiceField(choices=Student.SPECIALIZATIONS, required=False, default='Gen')
+
+
+# --------------------------------------------------------------- payments
+
+class ReceiptSerializer(serializers.ModelSerializer):
+    """Serializer for receipts (read-only)."""
+
+    student_name = serializers.CharField(source='student.name', read_only=True)
+    student_code = serializers.CharField(source='student.student_code', read_only=True)
+    academic_year_name = serializers.CharField(source='payment.enrollment.academic_year.name', read_only=True)
+    grade_level_name = serializers.CharField(source='payment.enrollment.grade_level.name', read_only=True)
+    method = serializers.CharField(source='payment.method', read_only=True)
+    method_display = serializers.CharField(source='payment.get_method_display', read_only=True)
+    reference = serializers.CharField(source='payment.reference', read_only=True)
+    paid_at = serializers.DateTimeField(source='payment.paid_at', read_only=True)
+    received_by = serializers.SerializerMethodField()
+    allocations = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Receipt
+        fields = [
+            'id', 'receipt_number', 'student', 'student_name', 'student_code', 'payment',
+            'academic_year_name', 'grade_level_name', 'amount', 'total_paid',
+            'remaining_amount', 'method', 'method_display', 'reference', 'paid_at',
+            'received_by', 'allocations', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_received_by(self, obj):
+        user = obj.payment.received_by
+        return (user.get_full_name() or user.username) if user else ''
+
+    def get_allocations(self, obj):
+        return [
+            {'description': a.charge.description, 'amount': money(a.amount)}
+            for a in obj.payment.allocations.all()
+        ]
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    student_name = serializers.CharField(source='enrollment.student.name', read_only=True)
+    student_id = serializers.IntegerField(source='enrollment.student_id', read_only=True)
+    academic_year_name = serializers.CharField(source='enrollment.academic_year.name', read_only=True)
+    method_display = serializers.CharField(source='get_method_display', read_only=True)
+    receipt_id = serializers.IntegerField(source='receipt.id', read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = ['id', 'enrollment', 'student_id', 'student_name', 'academic_year_name', 'amount',
+                  'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id']
+        read_only_fields = fields
+
+
+class PaymentCreateSerializer(serializers.Serializer):
+    enrollment_id = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects.all(), source='enrollment')
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    method = serializers.ChoiceField(choices=Payment.METHODS, default='cash')
+    reference = serializers.CharField(required=False, allow_blank=True, max_length=100, default='')
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=300, default='')
+    charge_id = serializers.PrimaryKeyRelatedField(
+        queryset=Charge.objects.all(), source='charge', required=False, allow_null=True
+    )
+
+
+# ---------------------------------------------------------------- results
 
 class BookStatusSerializer(serializers.ModelSerializer):
-    """Serializer for book status."""
-    
     class Meta:
         model = BookStatus
         fields = ['id', 'is_delivered', 'delivered_at']
@@ -29,27 +351,19 @@ class BookStatusSerializer(serializers.ModelSerializer):
 
 
 class UniformStatusSerializer(serializers.ModelSerializer):
-    """Serializer for uniform status."""
-    
     class Meta:
         model = UniformStatus
         fields = ['id', 'is_delivered', 'delivered_at']
         read_only_fields = ['id', 'delivered_at']
 
 
-
-
 class SubjectResultSerializer(serializers.ModelSerializer):
-    """Serializer for individual subject results."""
-    
     class Meta:
         model = SubjectResult
         fields = ['id', 'subject_name', 'score']
 
 
 class ResultSerializer(serializers.ModelSerializer):
-    """Serializer for student results."""
-    
     subjects = SubjectResultSerializer(many=True, read_only=True)
 
     class Meta:
@@ -68,154 +382,213 @@ class ResultSerializer(serializers.ModelSerializer):
 
 
 class AddSubjectSerializer(serializers.Serializer):
-    """Validates a single subject score entry."""
-
     student_id = serializers.IntegerField()
     subject_name = serializers.CharField(max_length=100, trim_whitespace=True)
     score = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0)
 
 
-class InstallmentSerializer(serializers.ModelSerializer):
-    """Serializer for installments."""
-    
-    class Meta:
-        model = Installment
-        fields = ['id', 'student', 'installment_number', 'amount', 'payment_date', 'created_at']
-        read_only_fields = ['id', 'created_at']
+# --------------------------------------------------------------- students
+
+def _current_enrollment(student, context):
+    """Enrollment for the year the list was filtered on, else the latest one."""
+    cache = context.setdefault('_enrollment_cache', {})
+    if student.pk in cache:
+        return cache[student.pk]
+    year = context.get('year')
+    enrollments = sorted(
+        student.enrollments.all(), key=lambda e: e.academic_year.start_date, reverse=True
+    )
+    found = None
+    if year is not None:
+        found = next((e for e in enrollments if e.academic_year_id == year.pk), None)
+    if found is None and enrollments:
+        found = enrollments[0]
+    cache[student.pk] = found
+    return found
 
 
-class ReceiptSerializer(serializers.ModelSerializer):
-    """Serializer for receipts (read-only)."""
-    
-    student_name = serializers.CharField(source='student.name', read_only=True)
-    student_code = serializers.CharField(source='student.student_code', read_only=True)
-    installment_number = serializers.IntegerField(source='installment.installment_number', read_only=True)
-    
+class CompactEnrollmentSerializer(serializers.ModelSerializer):
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    is_current_year = serializers.BooleanField(source='academic_year.is_current', read_only=True)
+    grade_level_name = serializers.CharField(source='grade_level.name', read_only=True)
+    has_specialization = serializers.BooleanField(source='grade_level.has_specialization', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    specialization_display = serializers.CharField(source='get_specialization_display', read_only=True)
+
     class Meta:
-        model = Receipt
-        fields = [
-            'id', 'receipt_number', 'student', 'student_name', 'student_code',
-            'installment_number', 'amount', 'total_paid', 'remaining_amount', 'created_at'
-        ]
+        model = Enrollment
+        fields = ['id', 'academic_year', 'academic_year_name', 'is_current_year', 'grade_level',
+                  'grade_level_name', 'has_specialization', 'specialization',
+                  'specialization_display', 'status', 'status_display']
         read_only_fields = fields
 
 
-class StudentWriteSerializer(serializers.ModelSerializer):
-    """Serializer for creating/updating students."""
-    
-    total_score = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, write_only=True)
-
-    class Meta:
-        model = Student
-        fields = [
-            'id', 'student_code', 'name', 'phone', 'address',
-            'parent_name', 'parent_phone', 'academic_level', 'specialization',
-            'total_score'
-        ]
-
-    def validate_total_score(self, value):
-        if value < 0:
-            raise serializers.ValidationError('المجموع لا يمكن أن يكون سالباً.')
-        return value
-
-    def create(self, validated_data):
-        total_score = validated_data.pop('total_score', None)
-        student = super().create(validated_data)
-        
-        if total_score is not None:
-            Result.objects.update_or_create(
-                student=student,
-                defaults={'total_score': total_score}
-            )
-        return student
-
-    def update(self, instance, validated_data):
-        total_score = validated_data.pop('total_score', None)
-        student = super().update(instance, validated_data)
-        
-        result = Result.objects.filter(student=student).first()
-        if total_score is not None and result and result.subjects.exists():
-            # Total is derived from subject scores; ignore the manual value
-            # unless it actually tries to change it.
-            if total_score != result.total_score:
-                raise serializers.ValidationError(
-                    {'total_score': 'المجموع يُحسب تلقائياً من درجات المواد ولا يمكن تعديله يدوياً.'}
-                )
-        elif total_score is not None:
-            Result.objects.update_or_create(
-                student=student,
-                defaults={'total_score': total_score}
-            )
-        return student
-
 class StudentListSerializer(serializers.ModelSerializer):
-    """Serializer for student list view."""
-    
     uniform_delivered = serializers.BooleanField(source='uniform_status.is_delivered', read_only=True)
     books_delivered = serializers.BooleanField(source='book_status.is_delivered', read_only=True)
     total_score = serializers.DecimalField(source='result.total_score', max_digits=5, decimal_places=2, read_only=True)
     result = ResultSerializer(read_only=True)
-    
+    enrollment = serializers.SerializerMethodField()
+    total_paid = serializers.SerializerMethodField()
+    remaining_amount = serializers.SerializerMethodField()
+
     class Meta:
         model = Student
         fields = [
-            'id', 'student_code', 'name', 'academic_level', 'specialization',
-            'parent_name', 'parent_phone', 'total_paid', 'remaining_amount',
-            'uniform_delivered', 'books_delivered', 'total_score', 'result', 'created_at'
+            'id', 'student_code', 'name', 'parent_name', 'parent_phone', 'enrollment',
+            'total_paid', 'remaining_amount', 'uniform_delivered', 'books_delivered',
+            'total_score', 'result', 'created_at'
         ]
-        read_only_fields = ['id', 'total_paid', 'remaining_amount', 'uniform_delivered', 'books_delivered', 'total_score', 'created_at']
+        read_only_fields = fields
 
+    def get_enrollment(self, obj):
+        e = _current_enrollment(obj, self.context)
+        return CompactEnrollmentSerializer(e).data if e else None
+
+    def _totals(self, obj):
+        e = _current_enrollment(obj, self.context)
+        if e is None:
+            return None
+        # Annotated by the view for the listed year; fall back to a query.
+        if getattr(obj, 'year_net', None) is not None and self.context.get('year') \
+                and e.academic_year_id == self.context['year'].pk:
+            net = obj.year_net or Decimal('0')
+            return {'total_paid': obj.year_paid or Decimal('0'),
+                    'remaining': net - (obj.year_allocated or Decimal('0'))}
+        return e.totals()
+
+    def get_total_paid(self, obj):
+        t = self._totals(obj)
+        return money(t['total_paid']) if t else money(0)
+
+    def get_remaining_amount(self, obj):
+        t = self._totals(obj)
+        return money(t['remaining']) if t else money(0)
 
 
 class StudentDetailSerializer(serializers.ModelSerializer):
-    """Detailed serializer for single student view."""
-    
-    installments = InstallmentSerializer(many=True, read_only=True)
-    receipts = ReceiptSerializer(many=True, read_only=True)
     uniform_status = UniformStatusSerializer(read_only=True)
     book_status = BookStatusSerializer(read_only=True)
     result = ResultSerializer(read_only=True)
-    
+    enrollments = serializers.SerializerMethodField()
+    current_enrollment = serializers.SerializerMethodField()
+    receipts = serializers.SerializerMethodField()
+
     class Meta:
         model = Student
         fields = [
-            'id', 'student_code', 'name', 'phone', 'address',
-            'parent_name', 'parent_phone', 'academic_level', 'specialization',
-            'total_paid', 'remaining_amount', 'created_at', 'updated_at',
-            'installments', 'receipts', 'uniform_status', 'book_status', 'result'
+            'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
+            'created_at', 'updated_at', 'current_enrollment', 'enrollments', 'receipts',
+            'uniform_status', 'book_status', 'result',
         ]
-        read_only_fields = ['id', 'total_paid', 'remaining_amount', 'created_at', 'updated_at']
+        read_only_fields = fields
+
+    def get_enrollments(self, obj):
+        enrollments = obj.enrollments.select_related('academic_year', 'grade_level').order_by(
+            '-academic_year__start_date'
+        )
+        return EnrollmentDetailSerializer(enrollments, many=True).data
+
+    def get_current_enrollment(self, obj):
+        e = obj.enrollment_for()
+        return e.pk if e else None
+
+    def get_receipts(self, obj):
+        receipts = obj.receipts.select_related(
+            'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
+            'payment__received_by',
+        ).prefetch_related('payment__allocations__charge')
+        return ReceiptSerializer(receipts, many=True).data
 
 
-class PaymentSerializer(serializers.Serializer):
-    """Serializer for creating a payment (installment + receipt)."""
-    
-    student_id = serializers.IntegerField()
-    installment_number = serializers.IntegerField(min_value=1, max_value=5)
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, default=100000, min_value=1)
-    
-    def validate_student_id(self, value):
-        try:
-            Student.objects.get(id=value)
-        except Student.DoesNotExist:
-            raise serializers.ValidationError("Student not found.")
-        return value
-    
-    def validate(self, data):
-        student = Student.objects.get(id=data['student_id'])
-        if Installment.objects.filter(
-            student=student, 
-            installment_number=data['installment_number']
-        ).exists():
-            raise serializers.ValidationError(
-                f"Installment {data['installment_number']} already paid for this student."
+class StudentWriteSerializer(serializers.ModelSerializer):
+    """
+    Create/update a student. On create the student is enrolled in the
+    current year (or `academic_year`) with the given grade. On update the
+    grade/specialization of the current-year enrollment can be corrected.
+    """
+
+    grade_level = serializers.PrimaryKeyRelatedField(
+        queryset=GradeLevel.objects.all(), write_only=True, required=False
+    )
+    specialization = serializers.ChoiceField(
+        choices=Student.SPECIALIZATIONS, write_only=True, required=False
+    )
+    academic_year = serializers.PrimaryKeyRelatedField(
+        queryset=AcademicYear.objects.all(), write_only=True, required=False
+    )
+    total_score = serializers.DecimalField(
+        max_digits=5, decimal_places=2, required=False, write_only=True, min_value=0
+    )
+
+    class Meta:
+        model = Student
+        fields = [
+            'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
+            'grade_level', 'specialization', 'academic_year', 'total_score',
+        ]
+
+    def validate(self, attrs):
+        if self.instance is None:
+            year = attrs.get('academic_year') or AcademicYear.get_current()
+            if year is None:
+                raise serializers.ValidationError(
+                    'لا يوجد عام دراسي حالي. أنشئ عاماً دراسياً من الإعدادات أولاً.'
+                )
+            attrs['academic_year'] = year
+            if not attrs.get('grade_level'):
+                raise serializers.ValidationError({'grade_level': 'اختر الصف الدراسي.'})
+        return attrs
+
+    def _apply_total(self, student, total_score):
+        if total_score is None:
+            return
+        result = Result.objects.filter(student=student).first()
+        if result and result.subjects.exists():
+            if total_score != result.total_score:
+                raise serializers.ValidationError(
+                    {'total_score': 'المجموع يُحسب تلقائياً من درجات المواد ولا يمكن تعديله يدوياً.'}
+                )
+            return
+        Result.objects.update_or_create(student=student, defaults={'total_score': total_score})
+
+    @transaction.atomic
+    def create(self, validated_data):
+        total_score = validated_data.pop('total_score', None)
+        grade = validated_data.pop('grade_level')
+        spec = validated_data.pop('specialization', 'Gen')
+        year = validated_data.pop('academic_year')
+        student = super().create(validated_data)
+        user = self.context['request'].user if 'request' in self.context else None
+        services.enroll(student, year, grade, spec, user)
+        self._apply_total(student, total_score)
+        return student
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        total_score = validated_data.pop('total_score', None)
+        grade = validated_data.pop('grade_level', None)
+        spec = validated_data.pop('specialization', None)
+        validated_data.pop('academic_year', None)
+        student = super().update(instance, validated_data)
+        if grade is not None or spec is not None:
+            enrollment = student.enrollment_for()
+            if enrollment is None:
+                raise serializers.ValidationError(
+                    {'grade_level': 'الطالب غير مقيد في العام الحالي؛ استخدم «قيد في عام» من صفحة الطالب.'}
+                )
+            user = self.context['request'].user if 'request' in self.context else None
+            services.change_enrollment_grade(
+                enrollment, grade or enrollment.grade_level,
+                spec if spec is not None else enrollment.specialization, user,
             )
-        return data
+        self._apply_total(student, total_score)
+        return student
 
+
+# ---------------------------------------------------------------- contact
 
 class ContactMessageSerializer(serializers.ModelSerializer):
-    """Serializer for contact messages from public."""
-    
     class Meta:
         model = ContactMessage
         fields = ['id', 'name', 'email', 'phone', 'subject', 'message', 'is_read', 'created_at']
@@ -226,3 +599,5 @@ class ContactMessageSerializer(serializers.ModelSerializer):
         validated_data['is_read'] = False
         return super().create(validated_data)
 
+
+FEE_KIND_CHOICES = FEE_KINDS

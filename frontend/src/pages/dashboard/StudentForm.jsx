@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../api';
 import { ArrowRight, Save, AlertCircle } from 'lucide-react';
+import { errorText } from '../../lib/format';
 
 function StudentForm() {
     const { id } = useParams();
@@ -15,22 +16,41 @@ function StudentForm() {
         address: '',
         parent_name: '',
         parent_phone: '',
-        academic_level: 1,
+        grade_level: '',
         specialization: 'Gen',
         total_score: '',
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [grades, setGrades] = useState([]);
+    const [currentYear, setCurrentYear] = useState(null);
+    // On edit: whether the student has an enrollment in the current year,
+    // and whether payments already fix its grade.
+    const [hasCurrentEnrollment, setHasCurrentEnrollment] = useState(!isEdit);
+    const [gradeLocked, setGradeLocked] = useState(false);
+    const [hasSubjects, setHasSubjects] = useState(false);
 
     useEffect(() => {
+        Promise.all([api.getGradeLevels(true), api.getAcademicYears()])
+            .then(([g, years]) => {
+                setGrades(g);
+                setCurrentYear(years.find((y) => y.is_current) || null);
+                if (!isEdit && g.length) {
+                    setFormData((prev) => ({ ...prev, grade_level: prev.grade_level || g[0].id }));
+                }
+            })
+            .catch(() => setError('تعذر تحميل الصفوف الدراسية'));
         if (isEdit) {
             loadStudent();
         }
     }, [id]);
 
+    const selectedGrade = grades.find((g) => g.id === Number(formData.grade_level));
+
     const loadStudent = async () => {
         try {
             const data = await api.getStudent(id);
+            const current = (data.enrollments || []).find((e) => e.id === data.current_enrollment);
             setFormData({
                 student_code: data.student_code,
                 name: data.name,
@@ -38,10 +58,13 @@ function StudentForm() {
                 address: data.address || '',
                 parent_name: data.parent_name,
                 parent_phone: data.parent_phone,
-                academic_level: data.academic_level,
-                specialization: data.specialization,
-                total_score: data.result?.total_score || '',
+                grade_level: current?.grade_level || '',
+                specialization: current?.specialization || 'Gen',
+                total_score: data.result?.total_score ?? '',
             });
+            setHasCurrentEnrollment(!!current);
+            setGradeLocked(!!current && Number(current.totals.total_paid) > 0);
+            setHasSubjects((data.result?.subjects || []).length > 0);
         } catch (error) {
             console.error('Failed to load student:', error);
             navigate('/dashboard/students');
@@ -54,11 +77,11 @@ function StudentForm() {
         setFormData(prev => {
             const newData = {
                 ...prev,
-                [name]: name === 'academic_level' ? Number(value) : value
+                [name]: name === 'grade_level' ? Number(value) : value
             };
 
-            // If grade changed to 1 or 2, auto-set specialization to 'Gen'
-            if (name === 'academic_level' && Number(value) < 3) {
+            // Grades without tracks are always "general"
+            if (name === 'grade_level' && !grades.find((g) => g.id === Number(value))?.has_specialization) {
                 newData.specialization = 'Gen';
             }
 
@@ -73,19 +96,22 @@ function StudentForm() {
 
         const submitData = { ...formData };
 
-        // Ensure academic_level is number
-        submitData.academic_level = Number(submitData.academic_level);
-
         // Handle empty total_score (DRF DecimalField doesn't like empty strings)
-        if (submitData.total_score === '' || submitData.total_score === null) {
+        if (submitData.total_score === '' || submitData.total_score === null || hasSubjects) {
             delete submitData.total_score;
         } else {
             submitData.total_score = Number(submitData.total_score);
         }
 
-        // If not Grade 3, forced to General
-        if (submitData.academic_level < 3) {
-            submitData.specialization = 'Gen';
+        if (!hasCurrentEnrollment || gradeLocked) {
+            // Grade belongs to the yearly enrollment; nothing to change here.
+            delete submitData.grade_level;
+            delete submitData.specialization;
+        } else {
+            submitData.grade_level = Number(submitData.grade_level);
+            if (!selectedGrade?.has_specialization) {
+                submitData.specialization = 'Gen';
+            }
         }
 
         try {
@@ -96,7 +122,7 @@ function StudentForm() {
             }
             navigate('/dashboard/students');
         } catch (err) {
-            setError(err.message || 'فشل حفظ بيانات الطالب');
+            setError(errorText(err, 'فشل حفظ بيانات الطالب'));
         } finally {
             setLoading(false);
         }
@@ -199,33 +225,51 @@ function StudentForm() {
                         />
                     </div>
 
-                    {/* Academic Level */}
+                    {/* Grade (current-year enrollment) */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">الصف الدراسي *</label>
-                        <select
-                            name="academic_level"
-                            value={formData.academic_level}
-                            onChange={handleChange}
-                            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                        >
-                            <option value={1}>الصف الأول</option>
-                            <option value={2}>الصف الثاني</option>
-                            <option value={3}>الصف الثالث</option>
-                        </select>
+                        <label className="block text-gray-700 font-medium mb-2">
+                            الصف الدراسي {currentYear ? `(${currentYear.name})` : ''} *
+                        </label>
+                        {hasCurrentEnrollment ? (
+                            <>
+                                <select
+                                    name="grade_level"
+                                    value={formData.grade_level}
+                                    onChange={handleChange}
+                                    disabled={gradeLocked}
+                                    required
+                                    className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${gradeLocked ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+                                >
+                                    {grades.map((g) => (
+                                        <option key={g.id} value={g.id}>{g.name}</option>
+                                    ))}
+                                </select>
+                                {gradeLocked && (
+                                    <p className="text-xs text-gray-500 mt-1">لا يمكن تغيير الصف بعد تسجيل مدفوعات لهذا العام.</p>
+                                )}
+                                {!isEdit && !currentYear && (
+                                    <p className="text-xs text-red-600 mt-1">لا يوجد عام دراسي حالي؛ أنشئه من الإعدادات.</p>
+                                )}
+                            </>
+                        ) : (
+                            <p className="text-sm text-gray-500 py-3">
+                                الطالب غير مقيد في العام الحالي؛ يمكن قيده من صفحة الطالب.
+                            </p>
+                        )}
                     </div>
 
                     {/* Specialization */}
                     <div>
                         <label className="block text-gray-700 font-medium mb-2">
-                            التخصص *
-                            {formData.academic_level < 3 && <span className="text-xs text-gray-400 mr-2">(متاح للصف الثالث فقط)</span>}
+                            التخصص
+                            {!selectedGrade?.has_specialization && <span className="text-xs text-gray-400 mr-2">(لا يوجد تخصص لهذا الصف)</span>}
                         </label>
                         <select
                             name="specialization"
                             value={formData.specialization}
                             onChange={handleChange}
-                            disabled={formData.academic_level < 3}
-                            className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${formData.academic_level < 3 ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+                            disabled={!hasCurrentEnrollment || gradeLocked || !selectedGrade?.has_specialization}
+                            className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${!selectedGrade?.has_specialization ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
                         >
                             <option value="Gen">عام</option>
                             <option value="Sci">علمي</option>
@@ -241,8 +285,10 @@ function StudentForm() {
                             name="total_score"
                             value={formData.total_score}
                             onChange={handleChange}
+                            disabled={hasSubjects}
+                            min="0"
                             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                            placeholder="الدرجة الكلية"
+                            placeholder={hasSubjects ? 'يُحسب من درجات المواد' : 'الدرجة الكلية'}
                         />
                     </div>
                 </div>

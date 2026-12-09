@@ -1,18 +1,60 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import {
+    AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
+} from '../../components/students/EnrollmentModals';
+import { errorText, formatDate, formatMoney } from '../../lib/format';
+import {
     ArrowRight, Edit, Phone, MapPin, User, BookOpen,
-    CreditCard, Shirt, FileText, Plus
+    CreditCard, Shirt, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
 } from 'lucide-react';
+
+const STATUS_STYLES = {
+    active: 'bg-green-100 text-green-700',
+    promoted: 'bg-primary-100 text-primary-700',
+    repeated: 'bg-amber-100 text-amber-700',
+    graduated: 'bg-accent-100 text-accent-700',
+    transferred: 'bg-gray-100 text-gray-700',
+    withdrawn: 'bg-red-100 text-red-700',
+};
+
+function DeliveryCard({ icon: Icon, title, status }) {
+    return (
+        <div className="bg-white rounded-2xl p-6 shadow-lg">
+            <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
+                <Icon className="w-5 h-5" />
+                {title}
+            </h2>
+            {status?.is_delivered ? (
+                <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-center">
+                    <p className="font-bold text-green-700">تم التسليم ✓</p>
+                    <p className="text-sm text-green-600">{status.delivered_at ? formatDate(status.delivered_at) : ''}</p>
+                </div>
+            ) : (
+                <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-center">
+                    <p className="font-medium text-gray-600">لم يتم التسليم</p>
+                    <p className="text-sm text-gray-500">يتم التسليم عند سداد القسط الأول كاملاً</p>
+                </div>
+            )}
+        </div>
+    );
+}
 
 function StudentDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { hasRole } = useAuth();
+    const canEditStudent = hasRole('admin', 'registrar');
+    const canPay = hasRole('admin', 'finance');
+    const canSeeFinance = hasRole('admin', 'finance', 'registrar');
+    const isAdmin = hasRole('admin');
+
     const [student, setStudent] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [showPaymentModal, setShowPaymentModal] = useState(false);
+    const [modal, setModal] = useState(null); // {type, enrollment?, charge?}
     const [toast, setToast] = useState(null);
 
     useEffect(() => {
@@ -24,41 +66,48 @@ function StudentDetail() {
             const data = await api.getStudent(id);
             setStudent(data);
         } catch (error) {
-            console.error('Failed to load student:', error);
             navigate('/dashboard/students');
         } finally {
             setLoading(false);
         }
     };
 
-    const handlePaymentSuccess = (result) => {
+    const showToast = (type, message) => {
+        setToast({ type, message });
+        setTimeout(() => setToast(null), 4000);
+    };
+
+    const closeModalAndReload = (message) => {
+        setModal(null);
         loadStudent();
-        setShowPaymentModal(false);
+        if (message) showToast('success', message);
+    };
 
-        if (result.uniform_unlocked || result.books_unlocked) {
-            setToast({
-                type: 'success',
-                message: '🎉 تم تسليم الزي والكتب! القسط الأول مدفوع'
+    const handlePaymentSuccess = (result) => {
+        setModal(null);
+        // Straight to the receipt so the cashier can print it.
+        if (result.receipt?.id) {
+            navigate(`/dashboard/receipts/${result.receipt.id}`, {
+                state: { unlocked: result.uniform_unlocked },
             });
-            setTimeout(() => setToast(null), 4000);
+            return;
         }
+        loadStudent();
     };
 
-    const getLevelLabel = (level) => {
-        const labels = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث' };
-        return labels[level] || level;
-    };
-
-    const getSpecLabel = (spec) => {
-        const labels = { 'Sci': 'علمي', 'Lit': 'أدبي', 'Gen': 'عام' };
-        return labels[spec] || spec;
+    const handleDeleteCharge = async (charge) => {
+        if (!window.confirm(`حذف المطالبة «${charge.description}»؟`)) return;
+        try {
+            await api.deleteCharge(charge.id);
+            closeModalAndReload('تم حذف المطالبة');
+        } catch (err) {
+            showToast('error', errorText(err, 'تعذر حذف المطالبة'));
+        }
     };
 
     const formatWhatsAppUrl = (phone) => {
         if (!phone) return '#';
-        // Remove non-digit characters
         let cleanPhone = phone.replace(/\D/g, '');
-        // If it starts with 0 (Sudan local), replace with 249
         if (cleanPhone.startsWith('0')) {
             cleanPhone = '249' + cleanPhone.substring(1);
         }
@@ -75,11 +124,13 @@ function StudentDetail() {
 
     if (!student) return null;
 
-    const paidInstallments = student.installments?.map(i => i.installment_number) || [];
+    const enrollments = student.enrollments || [];
+    const current = enrollments.find((e) => e.id === student.current_enrollment) || null;
+    const shown = current || enrollments[0] || null;
+    const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals.remaining), 0);
 
     return (
         <div className="space-y-6 animate-fadeIn">
-            {/* Toast Notification */}
             {toast && (
                 <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>
                     {toast.message}
@@ -92,17 +143,14 @@ function StudentDetail() {
                 <h2 className="text-xl font-bold mb-2">تقرير بيانات الطالب</h2>
                 <div className="flex justify-between mt-2 text-sm text-gray-600 px-4">
                     <p>التاريخ: {new Date().toLocaleDateString('ar-SD')}</p>
-                    <p>العام الدراسي: 2025-2026</p>
+                    <p>العام الدراسي: {shown?.academic_year_name || '-'}</p>
                 </div>
             </div>
 
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:mb-6">
                 <div className="flex items-center gap-4">
-                    <Link
-                        to="/dashboard/students"
-                        className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-                    >
+                    <Link to="/dashboard/students" className="p-2 rounded-lg hover:bg-gray-100 transition-colors print:hidden">
                         <ArrowRight className="w-5 h-5" />
                     </Link>
                     <div>
@@ -110,33 +158,37 @@ function StudentDetail() {
                         <p className="text-gray-500 font-mono">{student.student_code}</p>
                     </div>
                 </div>
-                <div className="flex gap-3">
-                    <Link
-                        to={`/dashboard/students/${id}/edit`}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium print:hidden"
-                    >
-                        <Edit className="w-4 h-4" />
-                        تعديل
-                    </Link>
+                <div className="flex flex-wrap gap-3 print:hidden">
+                    {canEditStudent && (
+                        <Link
+                            to={`/dashboard/students/${id}/edit`}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
+                        >
+                            <Edit className="w-4 h-4" />
+                            تعديل
+                        </Link>
+                    )}
                     <button
                         onClick={() => window.print()}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium print:hidden"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
                     >
                         <FileText className="w-4 h-4" />
                         طباعة
                     </button>
-                    <button
-                        onClick={() => setShowPaymentModal(true)}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 print:hidden"
-                    >
-                        <CreditCard className="w-4 h-4" />
-                        إضافة دفعة
-                    </button>
+                    {canPay && (
+                        <button
+                            onClick={() => setModal({ type: 'pay', enrollment: shown })}
+                            disabled={totalOwedAllYears <= 0}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50"
+                        >
+                            <CreditCard className="w-4 h-4" />
+                            إضافة دفعة
+                        </button>
+                    )}
                 </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
-                {/* Main Info */}
                 <div className="lg:col-span-2 space-y-6 print:w-full">
                     {/* Personal Info Card */}
                     <div className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4">
@@ -144,23 +196,16 @@ function StudentDetail() {
                             <User className="w-5 h-5 text-primary-600 print:hidden" />
                             البيانات الأساسية
                         </h2>
-
-                        {/* Print Only: Uniform & Books Status Summary */}
                         <div className="hidden print:flex gap-4 mb-4 pb-4 border-b border-gray-200">
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الزي</p>
-                                <p className={`text-lg font-bold ${student.uniform_status?.is_delivered ? 'text-green-700' : 'text-gray-500'}`}>
-                                    {student.uniform_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}
-                                </p>
+                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}</p>
                             </div>
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الكتب</p>
-                                <p className={`text-lg font-bold ${student.book_status?.is_delivered ? 'text-green-700' : 'text-gray-500'}`}>
-                                    {student.book_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}
-                                </p>
+                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}</p>
                             </div>
                         </div>
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <p className="text-sm text-gray-500">العنوان</p>
@@ -169,20 +214,15 @@ function StudentDetail() {
                                     {student.address || '-'}
                                 </p>
                             </div>
-                            <div className="print:hidden">
+                            <div>
                                 <p className="text-sm text-gray-500">ولي الأمر</p>
                                 <p className="font-medium text-gray-800">{student.parent_name}</p>
                             </div>
-                            <div className="print:hidden">
+                            <div>
                                 <p className="text-sm text-gray-500">هاتف ولي الأمر</p>
                                 <div className="font-medium text-gray-800 flex items-center gap-2">
-                                    <Phone className="w-4 h-4 text-gray-400" />
-                                    <a
-                                        href={formatWhatsAppUrl(student.parent_phone)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="hover:text-primary-600 transition-colors"
-                                    >
+                                    <Phone className="w-4 h-4 text-gray-400 print:hidden" />
+                                    <a href={formatWhatsAppUrl(student.parent_phone)} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors">
                                         {student.parent_phone}
                                     </a>
                                 </div>
@@ -191,12 +231,7 @@ function StudentDetail() {
                                 <p className="text-sm text-gray-500">هاتف الطالب</p>
                                 <div className="font-medium text-gray-800">
                                     {student.phone ? (
-                                        <a
-                                            href={formatWhatsAppUrl(student.phone)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="hover:text-primary-600 transition-colors flex items-center gap-2"
-                                        >
+                                        <a href={formatWhatsAppUrl(student.phone)} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors flex items-center gap-2">
                                             <Phone className="w-4 h-4 text-gray-400" />
                                             {student.phone}
                                         </a>
@@ -212,200 +247,228 @@ function StudentDetail() {
                             <BookOpen className="w-5 h-5 text-accent-600 print:hidden" />
                             البيانات الأكاديمية
                         </h2>
+                        {!current && (
+                            <div className="mb-4 p-3 rounded-xl bg-amber-50 text-amber-800 text-sm flex flex-wrap items-center justify-between gap-2 print:hidden">
+                                <span>الطالب غير مقيد في العام الدراسي الحالي.</span>
+                                {canEditStudent && (
+                                    <button onClick={() => setModal({ type: 'enroll' })} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-medium">
+                                        قيد في عام دراسي
+                                    </button>
+                                )}
+                            </div>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print:grid-cols-3">
                             <div className="p-4 rounded-xl bg-primary-50 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-primary-600 print:text-black">الصف</p>
-                                <p className="font-bold text-primary-700 text-xl print:text-black">{getLevelLabel(student.academic_level)}</p>
+                                <p className="font-bold text-primary-700 text-lg print:text-black">{shown?.grade_level_name || '-'}</p>
                             </div>
                             <div className="p-4 rounded-xl bg-accent-50 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-accent-600 print:text-black">التخصص</p>
-                                <p className="font-bold text-accent-700 text-xl print:text-black">{getSpecLabel(student.specialization)}</p>
+                                <p className="font-bold text-accent-700 text-lg print:text-black">{shown?.has_specialization ? shown.specialization_display : '-'}</p>
                             </div>
                             <div className="p-4 rounded-xl bg-amber-50 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-amber-600 print:text-black">الدرجة</p>
-                                <p className="font-bold text-amber-700 text-xl print:text-black">{student.result?.total_score || '-'}</p>
+                                <p className="font-bold text-amber-700 text-lg print:text-black">{student.result?.total_score ?? '-'}</p>
                             </div>
                         </div>
                     </div>
 
-                    {/* Payment History */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4">
-                        <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
-                            <CreditCard className="w-5 h-5 text-amber-600 print:hidden" />
-                            سجل المدفوعات
-                        </h2>
+                    {/* Enrollments by year, with their charges */}
+                    {enrollments.map((enrollment) => (
+                        <div key={enrollment.id} className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4 print:break-inside-avoid">
+                            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                                <div>
+                                    <h2 className="font-bold text-gray-800 flex items-center gap-2 print:text-lg">
+                                        <CalendarCheck className="w-5 h-5 text-primary-600 print:hidden" />
+                                        {enrollment.academic_year_name} — {enrollment.grade_level_name}
+                                    </h2>
+                                    <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[enrollment.status] || ''}`}>
+                                        {enrollment.status_display}
+                                    </span>
+                                    {enrollment.notes && <p className="text-sm text-gray-500 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
+                                </div>
+                                <div className="flex flex-wrap gap-2 print:hidden">
+                                    {canPay && Number(enrollment.totals.remaining) > 0 && (
+                                        <button onClick={() => setModal({ type: 'pay', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium">
+                                            <CreditCard className="w-4 h-4" /> دفعة
+                                        </button>
+                                    )}
+                                    {canPay && (
+                                        <button onClick={() => setModal({ type: 'charge', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
+                                            <Plus className="w-4 h-4" /> مطالبة
+                                        </button>
+                                    )}
+                                    {canEditStudent && enrollment.status === 'active' && (
+                                        <button onClick={() => setModal({ type: 'close', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-sm font-medium">
+                                            قرار نهاية العام
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
 
-                        {/* Installments Progress */}
-                        <div className="flex gap-2 mb-6">
-                            {[1, 2, 3, 4, 5].map((num) => (
-                                <div
-                                    key={num}
-                                    className={`flex-1 h-3 rounded-full transition-all ${paidInstallments.includes(num)
-                                        ? 'gradient-primary'
-                                        : 'bg-gray-200'
-                                        }`}
-                                />
-                            ))}
-                        </div>
-
-                        <p className="text-sm text-gray-500 mb-4">
-                            {paidInstallments.length} من 5 أقساط مدفوعة
-                        </p>
-
-                        {student.installments?.length > 0 ? (
-                            <div className="space-y-3">
-                                {student.installments.map((installment) => (
-                                    <div
-                                        key={installment.id}
-                                        className="flex items-center justify-between p-4 rounded-xl bg-gray-50 print:bg-transparent print:border print:border-gray-200 print:p-2"
-                                    >
-                                        <div>
-                                            <p className="font-medium text-gray-800">القسط {installment.installment_number}</p>
-                                            <p className="text-sm text-gray-500">
-                                                {new Date(installment.payment_date).toLocaleDateString('ar-SD')}
-                                            </p>
+                            {canSeeFinance && (
+                                <>
+                                    <div className="grid grid-cols-3 gap-3 mb-4 text-center">
+                                        <div className="p-3 rounded-xl bg-gray-50">
+                                            <p className="text-xs text-gray-500">المطلوب</p>
+                                            <p className="font-bold text-gray-800">{formatMoney(enrollment.totals.total_charges)}</p>
                                         </div>
-                                        <p className="font-bold text-primary-600 print:text-black">{installment.amount} ج.س</p>
+                                        <div className="p-3 rounded-xl bg-primary-50">
+                                            <p className="text-xs text-primary-600">المدفوع</p>
+                                            <p className="font-bold text-primary-700">{formatMoney(enrollment.totals.total_paid)}</p>
+                                        </div>
+                                        <div className="p-3 rounded-xl bg-red-50">
+                                            <p className="text-xs text-red-500">المتبقي</p>
+                                            <p className="font-bold text-red-600">{formatMoney(enrollment.totals.remaining)}</p>
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <p className="text-center text-gray-500 py-4">لا توجد مدفوعات بعد</p>
-                        )}
+                                    {Number(enrollment.totals.credit) > 0 && (
+                                        <p className="text-sm text-accent-700 mb-3">رصيد دائن غير مخصص: {formatMoney(enrollment.totals.credit)} ج.س</p>
+                                    )}
 
-                        {/* Financial Summary for Print */}
-                        <div className="hidden print:block mt-6 pt-4 border-t border-gray-300">
-                            <div className="flex justify-between items-center text-lg font-bold">
-                                <div>
-                                    <span className="text-gray-600 ml-2">إجمالي المدفوع:</span>
-                                    <span>{student.total_paid} ج.س</span>
-                                </div>
-                                <div>
-                                    <span className="text-gray-600 ml-2">المتبقي:</span>
-                                    <span>{student.remaining_amount} ج.س</span>
-                                </div>
-                            </div>
+                                    {enrollment.charges.length === 0 ? (
+                                        <p className="text-center text-gray-500 py-4 text-sm">
+                                            لا توجد مطالبات. أضف خطة رسوم لهذا الصف من الإعدادات ثم طبّقها، أو أضف مطالبة يدوياً.
+                                        </p>
+                                    ) : (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-sm">
+                                                <thead>
+                                                    <tr className="text-gray-500 border-b border-gray-100">
+                                                        <th className="py-2 text-right font-medium">البند</th>
+                                                        <th className="py-2 text-right font-medium hidden sm:table-cell">الاستحقاق</th>
+                                                        <th className="py-2 text-right font-medium">الصافي</th>
+                                                        <th className="py-2 text-right font-medium">المسدد</th>
+                                                        <th className="py-2 text-right font-medium">المتبقي</th>
+                                                        {isAdmin && <th className="py-2 print:hidden"></th>}
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-50">
+                                                    {enrollment.charges.map((c) => {
+                                                        const left = Number(c.remaining);
+                                                        const overdue = left > 0 && c.due_date && new Date(c.due_date) < new Date();
+                                                        return (
+                                                            <tr key={c.id}>
+                                                                <td className="py-2">
+                                                                    <p className="font-medium text-gray-800">{c.description}</p>
+                                                                    {Number(c.discount) > 0 && (
+                                                                        <p className="text-xs text-accent-700">خصم {formatMoney(c.discount)} — {c.discount_reason}</p>
+                                                                    )}
+                                                                </td>
+                                                                <td className={`py-2 hidden sm:table-cell ${overdue ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
+                                                                    {c.due_date ? formatDate(c.due_date) : '-'}
+                                                                </td>
+                                                                <td className="py-2">{formatMoney(c.net_amount)}</td>
+                                                                <td className="py-2 text-primary-700">{formatMoney(c.paid)}</td>
+                                                                <td className={`py-2 font-bold ${left > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                                                    {left > 0 ? formatMoney(left) : '✓'}
+                                                                </td>
+                                                                {isAdmin && (
+                                                                    <td className="py-2 print:hidden">
+                                                                        <div className="flex gap-1 justify-end">
+                                                                            <button title="خصم أو إعفاء" aria-label="خصم أو إعفاء" onClick={() => setModal({ type: 'discount', charge: c })} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
+                                                                                <Percent className="w-4 h-4" />
+                                                                            </button>
+                                                                            {Number(c.paid) === 0 && (
+                                                                                <button title="حذف" aria-label="حذف المطالبة" onClick={() => handleDeleteCharge(c)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500">
+                                                                                    <Trash2 className="w-4 h-4" />
+                                                                                </button>
+                                                                            )}
+                                                                        </div>
+                                                                    </td>
+                                                                )}
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </>
+                            )}
                         </div>
-                    </div>
+                    ))}
                 </div>
 
                 {/* Sidebar */}
                 <div className="space-y-6 print:hidden">
-                    {/* Financial Summary */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg">
-                        <h2 className="font-bold text-gray-800 mb-4">الملخص المالي</h2>
-                        <div className="space-y-4">
-                            <div className="flex justify-between items-center">
-                                <span className="text-gray-500">المدفوع</span>
-                                <span className="font-bold text-primary-600 text-xl">{student.total_paid} ج.س</span>
-                            </div>
-                            <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
-                                <span className="text-gray-500">المتبقي</span>
-                                <span className="font-bold text-red-500 text-xl">{student.remaining_amount} ج.س</span>
+                    {canSeeFinance && (
+                        <div className="bg-white rounded-2xl p-6 shadow-lg">
+                            <h2 className="font-bold text-gray-800 mb-4">الملخص المالي</h2>
+                            <div className="space-y-4">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-gray-500">المدفوع ({shown?.academic_year_name || '-'})</span>
+                                    <span className="font-bold text-primary-600 text-xl">{formatMoney(shown?.totals.total_paid)} ج.س</span>
+                                </div>
+                                <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
+                                    <span className="text-gray-500">المتبقي ({shown?.academic_year_name || '-'})</span>
+                                    <span className="font-bold text-red-500 text-xl">{formatMoney(shown?.totals.remaining)} ج.س</span>
+                                </div>
+                                {enrollments.length > 1 && (
+                                    <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
+                                        <span className="text-gray-500">المتبقي لكل الأعوام</span>
+                                        <span className="font-bold text-red-600">{formatMoney(totalOwedAllYears)} ج.س</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
-                    </div>
+                    )}
 
-                    {/* Uniform Status */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg">
-                        <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                            <Shirt className="w-5 h-5" />
-                            حالة الزي
-                        </h2>
-                        {student.uniform_status?.is_delivered ? (
-                            <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-center">
-                                <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
-                                    <Shirt className="w-6 h-6 text-green-600" />
-                                </div>
-                                <p className="font-bold text-green-700">تم التسليم ✓</p>
-                                <p className="text-sm text-green-600">
-                                    {student.uniform_status.delivered_at
-                                        ? new Date(student.uniform_status.delivered_at).toLocaleDateString('ar-SD')
-                                        : ''
-                                    }
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-center">
-                                <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                                    <Shirt className="w-6 h-6 text-gray-400" />
-                                </div>
-                                <p className="font-medium text-gray-600">لم يتم التسليم</p>
-                                <p className="text-sm text-gray-500">يتم التسليم عند دفع القسط الأول</p>
-                            </div>
-                        )}
-                    </div>
+                    <DeliveryCard icon={Shirt} title="حالة الزي" status={student.uniform_status} />
+                    <DeliveryCard icon={BookOpen} title="حالة الكتب" status={student.book_status} />
 
-                    {/* Book Status */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg">
-                        <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                            <BookOpen className="w-5 h-5" />
-                            حالة الكتب
-                        </h2>
-                        {student.book_status?.is_delivered ? (
-                            <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-center">
-                                <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
-                                    <BookOpen className="w-6 h-6 text-green-600" />
+                    {canSeeFinance && (
+                        <div className="bg-white rounded-2xl p-6 shadow-lg">
+                            <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
+                                <FileText className="w-5 h-5" />
+                                الإيصالات
+                            </h2>
+                            {student.receipts?.length > 0 ? (
+                                <div className="space-y-2">
+                                    {student.receipts.map((receipt) => (
+                                        <div key={receipt.id} className="p-3 rounded-lg bg-gray-50 text-sm flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-bold text-primary-600">{formatMoney(receipt.amount)} ج.س</p>
+                                                <p className="text-gray-500 truncate">
+                                                    {receipt.academic_year_name} · {receipt.method_display} · {formatDate(receipt.paid_at)}
+                                                </p>
+                                            </div>
+                                            {hasRole('admin', 'finance') && (
+                                                <Link to={`/dashboard/receipts/${receipt.id}`} title="عرض وطباعة" aria-label="عرض الإيصال" className="p-2 rounded-lg hover:bg-gray-200 text-gray-600 shrink-0">
+                                                    <Printer className="w-4 h-4" />
+                                                </Link>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
-                                <p className="font-bold text-green-700">تم التسليم ✓</p>
-                                <p className="text-sm text-green-600">
-                                    {student.book_status.delivered_at
-                                        ? new Date(student.book_status.delivered_at).toLocaleDateString('ar-SD')
-                                        : ''
-                                    }
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-center">
-                                <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                                    <BookOpen className="w-6 h-6 text-gray-400" />
-                                </div>
-                                <p className="font-medium text-gray-600">لم يتم التسليم</p>
-                                <p className="text-sm text-gray-500">يتم التسليم عند دفع القسط الأول</p>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Receipts */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg">
-                        <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                            <FileText className="w-5 h-5" />
-                            الإيصالات
-                        </h2>
-                        {student.receipts?.length > 0 ? (
-                            <div className="space-y-2">
-                                {student.receipts.map((receipt) => (
-                                    <div
-                                        key={receipt.id}
-                                        className="p-3 rounded-lg bg-gray-50 text-sm"
-                                    >
-                                        <p className="font-mono text-gray-600 truncate">
-                                            {receipt.receipt_number.slice(0, 8)}...
-                                        </p>
-                                        <p className="font-bold text-primary-600">
-                                            القسط {receipt.installment_number}: {receipt.amount} ج.س
-                                        </p>
-                                        <p className="text-gray-500">
-                                            {new Date(receipt.created_at).toLocaleDateString('ar-SD')}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <p className="text-center text-gray-500 py-4">لا توجد إيصالات</p>
-                        )}
-                    </div>
+                            ) : (
+                                <p className="text-center text-gray-500 py-4">لا توجد إيصالات</p>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Payment Modal */}
-            {showPaymentModal && (
+            {modal?.type === 'pay' && (
                 <PaymentModal
                     student={student}
-                    paidInstallments={paidInstallments}
-                    onClose={() => setShowPaymentModal(false)}
+                    enrollments={enrollments}
+                    initialEnrollmentId={modal.enrollment?.id}
+                    onClose={() => setModal(null)}
                     onSuccess={handlePaymentSuccess}
                 />
+            )}
+            {modal?.type === 'close' && (
+                <CloseEnrollmentModal enrollment={modal.enrollment} onClose={() => setModal(null)} onDone={() => closeModalAndReload('تم حفظ قرار نهاية العام')} />
+            )}
+            {modal?.type === 'enroll' && (
+                <NewEnrollmentModal student={student} onClose={() => setModal(null)} onDone={() => closeModalAndReload('تم قيد الطالب')} />
+            )}
+            {modal?.type === 'charge' && (
+                <AddChargeModal enrollment={modal.enrollment} onClose={() => setModal(null)} onDone={() => closeModalAndReload('تمت إضافة المطالبة')} />
+            )}
+            {modal?.type === 'discount' && (
+                <DiscountModal charge={modal.charge} onClose={() => setModal(null)} onDone={() => closeModalAndReload('تم حفظ الخصم')} />
             )}
         </div>
     );

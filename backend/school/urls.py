@@ -6,13 +6,20 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
     LoginView, LogoutView, MeView, RefreshTokenView,
-    StudentViewSet, InstallmentViewSet, ReceiptViewSet, ResultViewSet,
-    PaymentView, DashboardStatsView, ContactMessageViewSet
+    AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet,
+    StudentViewSet, EnrollmentViewSet, ChargeViewSet, PaymentViewSet, ReceiptViewSet,
+    ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet,
 )
 
 router = DefaultRouter()
+router.register(r'academic-years', AcademicYearViewSet, basename='academic-year')
+router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
+router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
+router.register(r'users', StaffUserViewSet, basename='staff-user')
 router.register(r'students', StudentViewSet, basename='student')
-router.register(r'installments', InstallmentViewSet, basename='installment')
+router.register(r'enrollments', EnrollmentViewSet, basename='enrollment')
+router.register(r'charges', ChargeViewSet, basename='charge')
+router.register(r'payments', PaymentViewSet, basename='payment')
 router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
@@ -23,13 +30,13 @@ urlpatterns = [
     path('auth/logout/', LogoutView.as_view(), name='logout'),
     path('auth/me/', MeView.as_view(), name='me'),
     path('auth/refresh/', RefreshTokenView.as_view(), name='refresh'),
-    
-    # Payment endpoint
-    path('pay/', PaymentView.as_view(), name='pay'),
-    
+
+    # Reports
+    path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
+
     # Dashboard stats
     path('dashboard/stats/', DashboardStatsView.as_view(), name='dashboard-stats'),
-    
+
     # Router URLs
     path('', include(router.urls)),
 ]

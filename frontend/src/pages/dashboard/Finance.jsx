@@ -1,127 +1,172 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../api';
-import { CreditCard, FileText, Download } from 'lucide-react';
+import { FileText, AlertTriangle, Printer } from 'lucide-react';
+import { formatDate, formatMoney } from '../../lib/format';
 
 function Finance() {
+    const [tab, setTab] = useState('receipts');
+    const [years, setYears] = useState([]);
+    const [yearId, setYearId] = useState('');
     const [receipts, setReceipts] = useState([]);
+    const [arrears, setArrears] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
     useEffect(() => {
-        loadReceipts();
+        api.getAcademicYears().then((y) => {
+            setYears(y);
+            const current = y.find((x) => x.is_current) || y[0];
+            setYearId(current ? String(current.id) : '');
+            if (!current) setLoading(false);
+        }).catch(() => {
+            setError('تعذر تحميل الأعوام الدراسية');
+            setLoading(false);
+        });
     }, []);
 
-    const loadReceipts = async () => {
-        try {
-            const data = await api.getReceipts();
-            setReceipts(data);
-        } catch (error) {
-            console.error('Failed to load receipts:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(() => {
+        if (!yearId) return;
+        setLoading(true);
+        setError('');
+        const load = tab === 'receipts'
+            ? api.getReceipts({ year: yearId }).then(setReceipts)
+            : api.getArrears({ year: yearId }).then(setArrears);
+        load.catch(() => setError('تعذر تحميل البيانات')).finally(() => setLoading(false));
+    }, [tab, yearId]);
+
+    const collected = receipts.reduce((sum, r) => sum + Number(r.amount), 0);
+
+    const tabClass = (name) =>
+        `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
 
     return (
         <div className="space-y-6 animate-fadeIn">
-            <div>
-                <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
-                <p className="text-gray-500">عرض الإيصالات والمدفوعات</p>
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
+                    <p className="text-gray-500">الإيصالات والمتأخرات حسب العام الدراسي</p>
+                </div>
+                <select
+                    value={yearId}
+                    onChange={(e) => setYearId(e.target.value)}
+                    aria-label="العام الدراسي"
+                    className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500"
+                >
+                    {years.map((y) => (
+                        <option key={y.id} value={y.id}>{y.name}{y.is_current ? ' (الحالي)' : ''}</option>
+                    ))}
+                </select>
             </div>
 
-            {/* Receipts Table */}
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-                <div className="p-6 border-b border-gray-100">
-                    <h2 className="font-bold text-gray-800 flex items-center gap-2">
-                        <FileText className="w-5 h-5 text-amber-600" />
-                        الإيصالات
-                    </h2>
-                </div>
+            <div className="flex gap-2">
+                <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
+                <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
+            </div>
 
+            {error && <div className="p-4 rounded-xl bg-red-50 text-red-600">{error}</div>}
+
+            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
                     </div>
-                ) : receipts.length === 0 ? (
-                    <div className="text-center py-16">
-                        <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
-                            <FileText className="w-8 h-8 text-gray-400" />
+                ) : !yearId ? (
+                    <p className="text-center text-gray-500 py-16">لا يوجد عام دراسي. أنشئه من الإعدادات.</p>
+                ) : tab === 'receipts' ? (
+                    <>
+                        <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="font-bold text-gray-800 flex items-center gap-2">
+                                <FileText className="w-5 h-5 text-amber-600" />
+                                الإيصالات ({receipts.length})
+                            </h2>
+                            <p className="text-sm text-gray-600">المجموع: <span className="font-bold text-primary-700">{formatMoney(collected)} ج.س</span></p>
                         </div>
-                        <p className="text-gray-500">لا توجد إيصالات بعد</p>
-                    </div>
+                        {receipts.length === 0 ? (
+                            <p className="text-center text-gray-500 py-16">لا توجد إيصالات في هذا العام</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-50 border-b border-gray-100">
+                                        <tr>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">مبلغ الدفعة</th>
+                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">الطريقة</th>
+                                            <th className="hidden lg:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">المتبقي بعدها</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">التاريخ</th>
+                                            <th className="px-4 py-3"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {receipts.map((r) => (
+                                            <tr key={r.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3">
+                                                    <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-600">{r.student_name}</Link>
+                                                    <p className="text-xs text-gray-500 font-mono">{r.student_code}</p>
+                                                </td>
+                                                <td className="px-4 py-3 font-bold text-primary-600">{formatMoney(r.amount)}</td>
+                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">
+                                                    {r.method_display}{r.reference ? ` · ${r.reference}` : ''}
+                                                </td>
+                                                <td className="hidden lg:table-cell px-4 py-3 text-sm text-gray-600">{formatMoney(r.remaining_amount)}</td>
+                                                <td className="px-4 py-3 text-sm text-gray-500">{formatDate(r.paid_at)}</td>
+                                                <td className="px-4 py-3">
+                                                    <Link to={`/dashboard/receipts/${r.id}`} aria-label="عرض الإيصال" className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 inline-flex">
+                                                        <Printer className="w-4 h-4" />
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </>
                 ) : (
                     <>
-                        {/* Mobile Card View */}
-                        <div className="sm:hidden divide-y divide-gray-100">
-                            {receipts.map((receipt) => (
-                                <div key={receipt.id} className="p-4 hover:bg-gray-50 transition-colors">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <p className="font-bold text-gray-800 truncate">{receipt.student_name}</p>
-                                                <span className="px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 text-xs font-medium shrink-0">
-                                                    القسط {receipt.installment_number}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-gray-500 font-mono mb-2">{receipt.student_code}</p>
-                                            <div className="flex items-center gap-3 text-sm">
-                                                <span className="text-primary-600 font-bold">{receipt.amount} ج.س</span>
-                                                <span className="text-gray-400">|</span>
-                                                <span className="text-gray-500">{new Date(receipt.created_at).toLocaleDateString('ar-SD')}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
+                        <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="font-bold text-gray-800 flex items-center gap-2">
+                                <AlertTriangle className="w-5 h-5 text-red-500" />
+                                الطلاب المدينون ({arrears?.rows.length || 0})
+                            </h2>
+                            <p className="text-sm text-gray-600">
+                                المتبقي: <span className="font-bold text-red-600">{formatMoney(arrears?.totals.remaining)}</span>
+                                {' · '}متأخر السداد: <span className="font-bold text-red-700">{formatMoney(arrears?.totals.overdue)}</span>
+                            </p>
                         </div>
-
-                        {/* Desktop/Tablet Table View */}
-                        <div className="hidden sm:block overflow-x-auto">
-                            <table className="w-full">
-                                <thead className="bg-gray-50 border-b border-gray-100">
-                                    <tr>
-                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">رقم الإيصال</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الطالب</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">القسط</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">مبلغ الدفعة</th>
-                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">إجمالي المدفوع</th>
-                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">المتبقي</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">التاريخ</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {receipts.map((receipt) => (
-                                        <tr key={receipt.id} className="hover:bg-gray-50 transition-colors">
-                                            <td className="hidden lg:table-cell px-4 py-4">
-                                                <span className="font-mono text-sm text-gray-600">
-                                                    {receipt.receipt_number.slice(0, 8)}...
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-4">
-                                                <p className="font-medium text-gray-800">{receipt.student_name}</p>
-                                                <p className="text-sm text-gray-500 font-mono">{receipt.student_code}</p>
-                                            </td>
-                                            <td className="px-4 py-4">
-                                                <span className="px-3 py-1 rounded-full bg-primary-100 text-primary-700 text-sm font-medium">
-                                                    القسط {receipt.installment_number}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-4">
-                                                <p className="font-bold text-primary-600">{receipt.amount} ج.س</p>
-                                            </td>
-                                            <td className="hidden lg:table-cell px-4 py-4">
-                                                <p className="font-medium text-gray-600">{receipt.total_paid} ج.س</p>
-                                            </td>
-                                            <td className="hidden lg:table-cell px-4 py-4">
-                                                <p className="font-medium text-gray-600">{receipt.remaining_amount} ج.س</p>
-                                            </td>
-                                            <td className="px-4 py-4 text-sm text-gray-500">
-                                                {new Date(receipt.created_at).toLocaleDateString('ar-SD')}
-                                            </td>
+                        {!arrears?.rows.length ? (
+                            <p className="text-center text-gray-500 py-16">لا توجد مبالغ مستحقة في هذا العام ✓</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-50 border-b border-gray-100">
+                                        <tr>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>
+                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">الصف</th>
+                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">هاتف ولي الأمر</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">المتبقي</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">منه متأخر</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {arrears.rows.map((row) => (
+                                            <tr key={row.enrollment_id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3">
+                                                    <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-600">{row.student_name}</Link>
+                                                    <p className="text-xs text-gray-500">{row.student_code} · {row.status_display}</p>
+                                                </td>
+                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.grade_level_name}</td>
+                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>
+                                                <td className="px-4 py-3 font-bold text-red-600">{formatMoney(row.remaining)}</td>
+                                                <td className={`px-4 py-3 font-medium ${Number(row.overdue) > 0 ? 'text-red-700' : 'text-gray-400'}`}>
+                                                    {Number(row.overdue) > 0 ? formatMoney(row.overdue) : '-'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </>
                 )}
             </div>

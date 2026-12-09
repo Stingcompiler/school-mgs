@@ -2,97 +2,98 @@
 API Views for School Management System.
 """
 
-from rest_framework import viewsets, status, views
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
+from django.db import IntegrityError, transaction
+from django.db.models import (
+    Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q, Subquery, Sum, Value,
+)
+from django.db.models.functions import Coalesce
+from django.db.models.deletion import ProtectedError
+from django.utils import timezone
+from rest_framework import mixins, status, views, viewsets
 from rest_framework.decorators import action
-from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth import authenticate, get_user_model
-from django.conf import settings
-from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
-from django.db.models.deletion import ProtectedError
 
-
-from .models import Student, Installment, Receipt, UniformStatus, Result, SubjectResult, ContactMessage
+from . import services
+from .models import (
+    AcademicYear, Charge, ContactMessage, Enrollment, FeePlan, GradeLevel, Payment,
+    PaymentAllocation, Receipt, Result, Student, SubjectResult, UniformStatus,
+)
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, RolePermission, get_role
 from .serializers import (
-    UserSerializer, StudentListSerializer, StudentDetailSerializer, StudentWriteSerializer,
-    InstallmentSerializer, ReceiptSerializer, ResultSerializer,
-    UniformStatusSerializer, PaymentSerializer, SubjectResultSerializer, ContactMessageSerializer,
-    AddSubjectSerializer
+    AcademicYearSerializer, AddSubjectSerializer, ChargeSerializer, CloseEnrollmentSerializer,
+    ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,
+    FeePlanSerializer, GradeLevelSerializer, NewEnrollmentSerializer, PaymentCreateSerializer,
+    PaymentSerializer, ReceiptSerializer, ResultSerializer, StaffUserSerializer,
+    StudentDetailSerializer, StudentListSerializer, StudentWriteSerializer, UserSerializer,
 )
 
+User = get_user_model()
+MONEY = DecimalField(max_digits=14, decimal_places=2)
 
 
+def _set_auth_cookie(response, key, value, lifetime):
+    response.set_cookie(
+        key=key,
+        value=value,
+        httponly=True,
+        secure=settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', False),
+        samesite=settings.SIMPLE_JWT.get('AUTH_COOKIE_SAMESITE', 'Lax'),
+        max_age=lifetime.total_seconds(),
+    )
+
+
+# ------------------------------------------------------------------ auth
 
 class LoginView(views.APIView):
-    """
-    Login view that sets JWT tokens in HttpOnly cookies.
-    """
+    """Login view that sets JWT tokens in HttpOnly cookies."""
     permission_classes = [AllowAny]
-    
+
     def post(self, request):
         username = request.data.get('username')
         password = request.data.get('password')
-        
+
         if not username or not password:
             return Response(
                 {'error': 'Please provide both username and password'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
+
         user = authenticate(username=username, password=password)
-        
+
         if user is None:
+            return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if get_role(user) is None:
             return Response(
-                {'error': 'Invalid credentials'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
-        
-        if not user.is_superuser:
-            return Response(
-                {'error': 'Access denied. Admin only.'},
+                {'error': 'هذا الحساب لا يملك صلاحية الدخول إلى لوحة الإدارة.'},
                 status=status.HTTP_403_FORBIDDEN
             )
-        
-        # Generate tokens
+
         refresh = RefreshToken.for_user(user)
-        access = refresh.access_token
-        
-        response = Response({
-            'message': 'Login successful',
-            'user': UserSerializer(user).data
-        })
-        
-        # Set HttpOnly cookies
-        response.set_cookie(
-            key=settings.ACCESS_TOKEN_COOKIE,
-            value=str(access),
-            httponly=True,
-            secure=settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', False),
-            samesite=settings.SIMPLE_JWT.get('AUTH_COOKIE_SAMESITE', 'Lax'),
-            max_age=settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds()
-        )
-        response.set_cookie(
-            key=settings.REFRESH_TOKEN_COOKIE,
-            value=str(refresh),
-            httponly=True,
-            secure=settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', False),
-            samesite=settings.SIMPLE_JWT.get('AUTH_COOKIE_SAMESITE', 'Lax'),
-            max_age=settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds()
-        )
-        
+        user.last_login = timezone.now()
+        user.save(update_fields=['last_login'])
+
+        response = Response({'message': 'Login successful', 'user': UserSerializer(user).data})
+        _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
+                         settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
+        _set_auth_cookie(response, settings.REFRESH_TOKEN_COOKIE, str(refresh),
+                         settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'])
         return response
 
 
 class LogoutView(views.APIView):
-    """
-    Logout view that clears JWT cookies.
-    """
+    """Logout view that clears JWT cookies."""
     permission_classes = [AllowAny]
-    
+
     def post(self, request):
         response = Response({'message': 'Logged out successfully'})
         response.delete_cookie(settings.ACCESS_TOKEN_COOKIE)
@@ -101,57 +102,42 @@ class LogoutView(views.APIView):
 
 
 class MeView(views.APIView):
-    """
-    Get current authenticated user info.
-    """
-    permission_classes = [IsAuthenticated]
-    
+    """Current signed-in user, including their role."""
+    permission_classes = [RolePermission]
+    role_map = {'*': ALL_ROLES}
+
     def get(self, request):
         return Response(UserSerializer(request.user).data)
 
 
 class RefreshTokenView(views.APIView):
-    """
-    Refresh access token using refresh token from cookie.
-    """
+    """Refresh access token using refresh token from cookie."""
     permission_classes = [AllowAny]
-    
+
     def post(self, request):
         refresh_token = request.COOKIES.get(settings.REFRESH_TOKEN_COOKIE)
-        
+
         if not refresh_token:
-            return Response(
-                {'error': 'Refresh token not found'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
-        
+            return Response({'error': 'Refresh token not found'}, status=status.HTTP_401_UNAUTHORIZED)
+
         try:
             refresh = RefreshToken(refresh_token)
             # A refresh token lives for days: re-check that the account is
             # still allowed in, so disabling a user actually ends the session.
-            user = get_user_model().objects.filter(
+            user = User.objects.filter(
                 id=refresh.get(settings.SIMPLE_JWT.get('USER_ID_CLAIM', 'user_id'))
             ).first()
-            if user is None or not user.is_active or not user.is_superuser:
+            if get_role(user) is None:
                 raise ValueError('account no longer allowed')
-            access = refresh.access_token
-            
             response = Response({'message': 'Token refreshed'})
-            response.set_cookie(
-                key=settings.ACCESS_TOKEN_COOKIE,
-                value=str(access),
-                httponly=True,
-                secure=settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', False),
-                samesite=settings.SIMPLE_JWT.get('AUTH_COOKIE_SAMESITE', 'Lax'),
-                max_age=settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds()
-            )
+            _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
+                             settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
             return response
         except Exception:
-            return Response(
-                {'error': 'Invalid refresh token'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
+            return Response({'error': 'Invalid refresh token'}, status=status.HTTP_401_UNAUTHORIZED)
 
+
+# ---------------------------------------------------------------- helpers
 
 class OptionalPagination(PageNumberPagination):
     """
@@ -173,23 +159,223 @@ class ContactMessageThrottle(AnonRateThrottle):
     rate = '10/hour'
 
 
+def resolve_year(request, param='year'):
+    """
+    The academic year a request is about: ?year=<id>, ?year=all (None), or
+    the current year by default.
+    Returns (year, explicit_all).
+    """
+    value = request.query_params.get(param)
+    if value == 'all':
+        return None, True
+    if value:
+        try:
+            return AcademicYear.objects.get(pk=value), False
+        except (AcademicYear.DoesNotExist, ValueError):
+            raise ValidationError({param: 'عام دراسي غير موجود.'})
+    return AcademicYear.get_current(), False
+
+
+# ---------------------------------------------------------------- settings
+
+class AcademicYearViewSet(viewsets.ModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    serializer_class = AcademicYearSerializer
+    queryset = AcademicYear.objects.all()
+
+    def perform_create(self, serializer):
+        year = serializer.save()
+        if not AcademicYear.objects.filter(is_current=True).exists():
+            services.set_current_year(year)
+
+    def destroy(self, request, *args, **kwargs):
+        year = self.get_object()
+        if year.enrollments.exists() or year.fee_plans.exists():
+            return Response(
+                {'error': 'لا يمكن حذف عام دراسي له قيود طلاب أو خطط رسوم.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        if year.is_current:
+            return Response({'error': 'لا يمكن حذف العام الحالي.'}, status=status.HTTP_409_CONFLICT)
+        year.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'])
+    def set_current(self, request, pk=None):
+        year = services.set_current_year(self.get_object())
+        return Response(AcademicYearSerializer(year).data)
+
+    @action(detail=True, methods=['post'])
+    def promote_all(self, request, pk=None):
+        """Move every still-active student of this year to `to_year`."""
+        from_year = self.get_object()
+        try:
+            to_year = AcademicYear.objects.get(pk=request.data.get('to_year'))
+        except (AcademicYear.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({'to_year': 'اختر العام الدراسي الجديد.'})
+        counts = services.promote_all(from_year, to_year, request.user)
+        return Response(counts)
+
+
+class GradeLevelViewSet(viewsets.ModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    serializer_class = GradeLevelSerializer
+    queryset = GradeLevel.objects.all()
+
+    def get_queryset(self):
+        qs = GradeLevel.objects.all()
+        if self.request.query_params.get('active') == 'true':
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        grade = self.get_object()
+        if grade.enrollments.exists() or grade.fee_plans.exists():
+            return Response(
+                {'error': 'لا يمكن حذف صف مستخدم؛ يمكنك إلغاء تفعيله بدلاً من ذلك.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        grade.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FeePlanViewSet(viewsets.ModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    serializer_class = FeePlanSerializer
+
+    def get_queryset(self):
+        qs = FeePlan.objects.select_related('academic_year', 'grade_level').prefetch_related('items')
+        year = self.request.query_params.get('year')
+        if year:
+            qs = qs.filter(academic_year_id=year)
+        return qs
+
+    @action(detail=True, methods=['post'])
+    def apply(self, request, pk=None):
+        """
+        Issue this plan's charges to students of its year and grade who
+        have no charges yet. Existing charges are never changed.
+        """
+        plan = self.get_object()
+        enrollments = Enrollment.objects.filter(
+            academic_year=plan.academic_year, grade_level=plan.grade_level, charges__isnull=True,
+        ).exclude(status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED])
+        count = 0
+        with transaction.atomic():
+            for enrollment in enrollments:
+                services.generate_charges(enrollment, request.user)
+                count += 1
+        return Response({'enrollments_updated': count})
+
+
+class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+                       mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Staff accounts. Accounts are deactivated, never deleted."""
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN,)}
+    serializer_class = StaffUserSerializer
+
+    def get_queryset(self):
+        return User.objects.filter(
+            Q(staff_profile__isnull=False) | Q(is_superuser=True)
+        ).select_related('staff_profile').order_by('username')
+
+
+# ---------------------------------------------------------------- students
+
 class StudentViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Student CRUD operations.
+    Students. The list is filtered to one academic year (current by
+    default, ?year=<id> or ?year=all) and shows the totals of that year.
     """
-    permission_classes = [IsAuthenticated]
-    queryset = Student.objects.all()
+    permission_classes = [RolePermission]
+    role_map = {
+        'list': ALL_ROLES, 'retrieve': ALL_ROLES,
+        'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
+        'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,),
+    }
     pagination_class = OptionalPagination
+
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return StudentDetailSerializer
+        if self.action in ['create', 'update', 'partial_update']:
+            return StudentWriteSerializer
+        return StudentListSerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.action == 'list':
+            context['year'] = getattr(self, '_year', None)
+        return context
+
+    def get_queryset(self):
+        queryset = Student.objects.select_related(
+            'uniform_status', 'book_status', 'result'
+        ).prefetch_related(
+            'result__subjects',
+            Prefetch('enrollments', queryset=Enrollment.objects.select_related('academic_year', 'grade_level')),
+        )
+        if self.action != 'list':
+            return queryset
+
+        params = self.request.query_params
+        year, _ = resolve_year(self.request)
+        self._year = year
+
+        enrollment_filter = Q()
+        if year is not None:
+            enrollment_filter &= Q(enrollments__academic_year=year)
+        if params.get('grade'):
+            enrollment_filter &= Q(enrollments__grade_level_id=params['grade'])
+        if params.get('specialization'):
+            enrollment_filter &= Q(enrollments__specialization=params['specialization'])
+        if params.get('status'):
+            enrollment_filter &= Q(enrollments__status=params['status'])
+        if enrollment_filter:
+            queryset = queryset.filter(enrollment_filter).distinct()
+
+        search = params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search) |
+                Q(student_code__icontains=search) |
+                Q(parent_name__icontains=search) |
+                Q(parent_phone__icontains=search)
+            )
+
+        if year is not None:
+            # Totals of the listed year in three subqueries instead of
+            # several queries per row.
+            net = Charge.objects.filter(
+                enrollment__student=OuterRef('pk'), enrollment__academic_year=year
+            ).values('enrollment__student').annotate(
+                s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY))
+            ).values('s')
+            paid = Payment.objects.filter(
+                enrollment__student=OuterRef('pk'), enrollment__academic_year=year
+            ).values('enrollment__student').annotate(s=Sum('amount')).values('s')
+            allocated = PaymentAllocation.objects.filter(
+                charge__enrollment__student=OuterRef('pk'), charge__enrollment__academic_year=year
+            ).values('charge__enrollment__student').annotate(s=Sum('amount')).values('s')
+            queryset = queryset.annotate(
+                year_net=Coalesce(Subquery(net, output_field=MONEY), Value(Decimal('0')), output_field=MONEY),
+                year_paid=Coalesce(Subquery(paid, output_field=MONEY), Value(Decimal('0')), output_field=MONEY),
+                year_allocated=Coalesce(Subquery(allocated, output_field=MONEY), Value(Decimal('0')), output_field=MONEY),
+            )
+        return queryset.order_by('-created_at')
 
     def destroy(self, request, *args, **kwargs):
         """
-        Refuse to delete a student who has financial or academic history.
-        A student record created by mistake (no payments, no subject
-        scores) can still be removed.
+        Only a student registered by mistake (no payments, no subject
+        scores) can be deleted, together with their empty enrollments.
         """
         student = self.get_object()
         has_history = (
-            student.installments.exists()
+            Payment.objects.filter(enrollment__student=student).exists()
             or student.receipts.exists()
             or SubjectResult.objects.filter(result__student=student).exists()
         )
@@ -200,6 +386,8 @@ class StudentViewSet(viewsets.ModelViewSet):
             )
         try:
             with transaction.atomic():
+                Charge.objects.filter(enrollment__student=student).delete()
+                student.enrollments.all().delete()
                 Result.objects.filter(student=student).delete()
                 student.delete()
         except ProtectedError:
@@ -208,93 +396,198 @@ class StudentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
-    
+
+
+class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {
+        'list': ALL_ROLES, 'retrieve': ALL_ROLES,
+        'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR),
+    }
+
     def get_serializer_class(self):
-        if self.action == 'retrieve':
-            return StudentDetailSerializer
-        if self.action in ['create', 'update', 'partial_update']:
-            return StudentWriteSerializer
-        return StudentListSerializer
-    
+        return EnrollmentDetailSerializer if self.action == 'retrieve' else EnrollmentSerializer
+
     def get_queryset(self):
-        queryset = Student.objects.select_related(
-            'uniform_status', 'book_status', 'result'
-        ).prefetch_related('result__subjects').all()
-        
-        # Search functionality
-        search = self.request.query_params.get('search', None)
-        if search:
-            queryset = queryset.filter(
-                Q(name__icontains=search) |
-                Q(student_code__icontains=search) |
-                Q(parent_name__icontains=search)
+        qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'student')
+        student = self.request.query_params.get('student')
+        if student:
+            qs = qs.filter(student_id=student)
+        return qs
+
+    def create(self, request):
+        serializer = NewEnrollmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        enrollment = services.enroll(
+            d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user
+        )
+        return Response(EnrollmentDetailSerializer(enrollment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def close(self, request, pk=None):
+        """End-of-year decision: promote, repeat, graduate, transfer or withdraw."""
+        enrollment = self.get_object()
+        serializer = CloseEnrollmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        new = services.close_enrollment(
+            enrollment, d['decision'], next_year=d.get('next_year'),
+            grade_level=d.get('grade_level'), specialization=d.get('specialization'),
+            notes=d.get('notes', ''), user=request.user,
+        )
+        return Response({
+            'closed': EnrollmentSerializer(Enrollment.objects.get(pk=enrollment.pk)).data,
+            'new_enrollment': EnrollmentSerializer(new).data if new else None,
+        })
+
+
+# ----------------------------------------------------------------- money
+
+class ChargeViewSet(viewsets.ModelViewSet):
+    """
+    Amounts owed per enrollment. Finance can add charges (books, transport,
+    ...); only admins can change amounts, grant discounts or delete.
+    """
+    permission_classes = [RolePermission]
+    role_map = {
+        'list': (ADMIN, FINANCE, REGISTRAR), 'retrieve': (ADMIN, FINANCE, REGISTRAR),
+        'create': (ADMIN, FINANCE), '*': (ADMIN,),
+    }
+    serializer_class = ChargeSerializer
+
+    def get_queryset(self):
+        qs = Charge.objects.select_related('enrollment').prefetch_related('allocations')
+        enrollment = self.request.query_params.get('enrollment')
+        if enrollment:
+            qs = qs.filter(enrollment_id=enrollment)
+        return qs
+
+    def perform_create(self, serializer):
+        if serializer.validated_data.get('discount') and get_role(self.request.user) != ADMIN:
+            raise ValidationError({'discount': 'منح الخصومات من صلاحية الإدارة فقط.'})
+        serializer.save(created_by=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        charge = self.get_object()
+        if charge.allocations.exists():
+            return Response(
+                {'error': 'لا يمكن حذف مطالبة سُدد منها مبلغ.'}, status=status.HTTP_409_CONFLICT
             )
-        
-        # Filter by academic level
-        level = self.request.query_params.get('level', None)
-        if level:
-            queryset = queryset.filter(academic_level=level)
-        
-        # Filter by specialization
-        spec = self.request.query_params.get('specialization', None)
-        if spec:
-            queryset = queryset.filter(specialization=spec)
-        
-        return queryset
+        charge.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class InstallmentViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Read-only view of installments. Payments are recorded only through
-    PaymentView so that every installment has exactly one receipt.
-    """
-    permission_classes = [IsAuthenticated]
-    serializer_class = InstallmentSerializer
-    queryset = Installment.objects.all()
-    
+class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+                     viewsets.GenericViewSet):
+    """Payments are created and read, never edited or deleted."""
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN, FINANCE)}
+    serializer_class = PaymentSerializer
+    pagination_class = OptionalPagination
+
     def get_queryset(self):
-        queryset = Installment.objects.select_related('student').all()
-        
-        student_id = self.request.query_params.get('student', None)
-        if student_id:
-            queryset = queryset.filter(student_id=student_id)
-        
-        return queryset
+        qs = Payment.objects.select_related('enrollment__student', 'enrollment__academic_year', 'receipt')
+        params = self.request.query_params
+        if params.get('enrollment'):
+            qs = qs.filter(enrollment_id=params['enrollment'])
+        if params.get('student'):
+            qs = qs.filter(enrollment__student_id=params['student'])
+        return qs
+
+    def create(self, request):
+        serializer = PaymentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        payment, receipt, unlocked = services.record_payment(
+            d['enrollment'], d['amount'], method=d['method'], reference=d.get('reference', ''),
+            notes=d.get('notes', ''), charge=d.get('charge'), user=request.user,
+        )
+        return Response({
+            'message': 'Payment recorded successfully',
+            'payment': PaymentSerializer(payment).data,
+            'receipt': ReceiptSerializer(receipt).data,
+            'uniform_unlocked': unlocked,
+            'books_unlocked': unlocked,
+        }, status=status.HTTP_201_CREATED)
 
 
 class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    ViewSet for Receipt (read-only).
-    """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN, FINANCE)}
     serializer_class = ReceiptSerializer
-    queryset = Receipt.objects.all()
-    
-    def get_queryset(self):
-        queryset = Receipt.objects.select_related('student', 'installment').all()
-        
-        student_id = self.request.query_params.get('student', None)
-        if student_id:
-            queryset = queryset.filter(student_id=student_id)
-        
-        return queryset
+    pagination_class = OptionalPagination
 
+    def get_queryset(self):
+        qs = Receipt.objects.select_related(
+            'student', 'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
+            'payment__received_by',
+        ).prefetch_related('payment__allocations__charge')
+        params = self.request.query_params
+        if params.get('student'):
+            qs = qs.filter(student_id=params['student'])
+        if params.get('year'):
+            qs = qs.filter(payment__enrollment__academic_year_id=params['year'])
+        return qs
+
+
+class ArrearsReportView(views.APIView):
+    """
+    Enrollments of a year that still owe money, with the overdue part
+    (charges whose due date has passed).
+    """
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN, FINANCE)}
+
+    def get(self, request):
+        year, _ = resolve_year(request)
+        if year is None:
+            raise ValidationError({'year': 'اختر عاماً دراسياً.'})
+        today = timezone.localdate()
+        net = ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY)
+        charges = Charge.objects.filter(enrollment__academic_year=year).annotate(
+            paid=Coalesce(Sum('allocations__amount'), Value(Decimal('0')), output_field=MONEY),
+        ).annotate(owed=ExpressionWrapper(net - F('paid'), output_field=MONEY)).filter(owed__gt=0)
+
+        rows = {}
+        for c in charges.select_related('enrollment__student', 'enrollment__grade_level'):
+            e = c.enrollment
+            row = rows.setdefault(e.pk, {
+                'enrollment_id': e.pk,
+                'student_id': e.student_id,
+                'student_name': e.student.name,
+                'student_code': e.student.student_code,
+                'parent_phone': e.student.parent_phone,
+                'grade_level_name': e.grade_level.name,
+                'status_display': e.get_status_display(),
+                'remaining': Decimal('0'),
+                'overdue': Decimal('0'),
+            })
+            row['remaining'] += c.owed
+            if c.due_date and c.due_date < today:
+                row['overdue'] += c.owed
+
+        data = sorted(rows.values(), key=lambda r: (-r['overdue'], -r['remaining']))
+        totals = {
+            'remaining': sum((r['remaining'] for r in data), Decimal('0')),
+            'overdue': sum((r['overdue'] for r in data), Decimal('0')),
+        }
+        return Response({'year': year.name, 'rows': data, 'totals': totals})
+
+
+# --------------------------------------------------------------- results
 
 class ResultViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet for Result operations.
-    """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN, ACADEMIC)}
     serializer_class = ResultSerializer
     queryset = Result.objects.all()
-    
+
     def get_queryset(self):
-        queryset = Result.objects.select_related('student').all()
-        
-        student_id = self.request.query_params.get('student', None)
+        queryset = Result.objects.select_related('student').prefetch_related('subjects')
+        student_id = self.request.query_params.get('student')
         if student_id:
             queryset = queryset.filter(student_id=student_id)
-        
         return queryset
 
     @action(detail=False, methods=['post'])
@@ -306,142 +599,102 @@ class ResultViewSet(viewsets.ModelViewSet):
         try:
             student = Student.objects.get(id=data['student_id'])
         except Student.DoesNotExist:
-            return Response(
-                {'error': 'Student not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({'error': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
 
         try:
             with transaction.atomic():
                 result, _ = Result.objects.get_or_create(student=student)
                 SubjectResult.objects.create(
-                    result=result,
-                    subject_name=data['subject_name'],
-                    score=data['score']
+                    result=result, subject_name=data['subject_name'], score=data['score']
                 )
         except IntegrityError:
             return Response(
-                {'error': 'هذه المادة مسجلة مسبقاً لهذا الطالب.'},
-                status=status.HTTP_400_BAD_REQUEST
+                {'error': 'هذه المادة مسجلة مسبقاً لهذا الطالب.'}, status=status.HTTP_400_BAD_REQUEST
             )
 
         result.refresh_from_db()
-        return Response(
-            ResultSerializer(result).data,
-            status=status.HTTP_201_CREATED
-        )
+        return Response(ResultSerializer(result).data, status=status.HTTP_201_CREATED)
 
 
-class PaymentView(views.APIView):
-    """
-    Create a payment: creates Installment + auto-generates Receipt.
-    """
-    permission_classes = [IsAuthenticated]
-    
-    def post(self, request):
-        serializer = PaymentSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        data = serializer.validated_data
-
-        try:
-            # One transaction: an installment never exists without its receipt.
-            with transaction.atomic():
-                # Lock the student row so two simultaneous payments cannot
-                # both compute the same running total.
-                student = Student.objects.select_for_update().get(id=data['student_id'])
-
-                installment = Installment.objects.create(
-                    student=student,
-                    installment_number=data['installment_number'],
-                    amount=data['amount']
-                )
-
-                receipt = Receipt.objects.create(
-                    student=student,
-                    installment=installment,
-                    amount=installment.amount,
-                    total_paid=student.total_paid,
-                    remaining_amount=student.remaining_amount
-                )
-        except IntegrityError:
-            return Response(
-                {'error': f"القسط رقم {data['installment_number']} مدفوع مسبقاً لهذا الطالب."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Check if uniform/books were unlocked
-        uniform_unlocked = installment.installment_number == 1 and installment.amount >= 100000
-        books_unlocked = installment.installment_number == 1 and installment.amount >= 100000
-        
-        return Response({
-            'message': 'Payment recorded successfully',
-            'installment': InstallmentSerializer(installment).data,
-            'receipt': ReceiptSerializer(receipt).data,
-            'uniform_unlocked': uniform_unlocked,
-            'books_unlocked': books_unlocked
-        }, status=status.HTTP_201_CREATED)
-
+# ------------------------------------------------------------- dashboard
 
 class DashboardStatsView(views.APIView):
-    """
-    Get dashboard statistics.
-    """
-    permission_classes = [IsAuthenticated]
-    
-    def get(self, request):
-        total_students = Student.objects.count()
-        total_uniforms_delivered = UniformStatus.objects.filter(is_delivered=True).count()
-        total_payments = Installment.objects.count()
-        
-        # Students by level
-        students_by_level = {}
-        for level in [1, 2, 3]:
-            students_by_level[f'level_{level}'] = Student.objects.filter(academic_level=level).count()
-        
-        # Recent payments
-        recent_payments = Installment.objects.select_related('student').order_by('-created_at')[:5]
-        
-        # Messages stats
-        unread_messages = ContactMessage.objects.filter(is_read=False).count()
-        recent_messages = ContactMessage.objects.order_by('-created_at')[:5]
-        
-        return Response({
-            'total_students': total_students,
-            'total_uniforms_delivered': total_uniforms_delivered,
-            'total_payments': total_payments,
-            'total_collected': Installment.objects.aggregate(total=Sum('amount'))['total'] or 0,
-            'students_by_level': students_by_level,
-            'recent_payments': InstallmentSerializer(recent_payments, many=True).data,
-            'unread_messages': unread_messages,
-            'recent_messages': ContactMessageSerializer(recent_messages, many=True).data
-        })
+    permission_classes = [RolePermission]
+    role_map = {'*': ALL_ROLES}
 
+    def get(self, request):
+        year = AcademicYear.get_current()
+        role = get_role(request.user)
+        enrollments = Enrollment.objects.filter(academic_year=year) if year else Enrollment.objects.none()
+        active = enrollments.exclude(
+            status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]
+        )
+        by_grade = list(
+            active.values('grade_level_id', 'grade_level__name', 'grade_level__order')
+            .annotate(count=Count('id')).order_by('grade_level__order')
+        )
+        data = {
+            'academic_year': AcademicYearSerializer(year).data if year else None,
+            'total_students': active.count(),
+            'students_by_grade': [
+                {'id': g['grade_level_id'], 'name': g['grade_level__name'], 'count': g['count']}
+                for g in by_grade
+            ],
+            'total_uniforms_delivered': UniformStatus.objects.filter(
+                is_delivered=True, student__enrollments__in=active
+            ).distinct().count(),
+            'unread_messages': None,
+            'recent_messages': [],
+            'finance': None,
+        }
+
+        if role in (ADMIN, REGISTRAR):
+            data['unread_messages'] = ContactMessage.objects.filter(is_read=False).count()
+            data['recent_messages'] = ContactMessageSerializer(
+                ContactMessage.objects.order_by('-created_at')[:5], many=True
+            ).data
+
+        if role in (ADMIN, FINANCE):
+            payments = Payment.objects.filter(enrollment__academic_year=year)
+            charges_net = Charge.objects.filter(enrollment__academic_year=year).aggregate(
+                s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY))
+            )['s'] or Decimal('0')
+            allocated = PaymentAllocation.objects.filter(
+                charge__enrollment__academic_year=year
+            ).aggregate(s=Sum('amount'))['s'] or Decimal('0')
+            data['finance'] = {
+                'total_collected': payments.aggregate(s=Sum('amount'))['s'] or Decimal('0'),
+                'total_outstanding': charges_net - allocated,
+                'payments_count': payments.count(),
+                'recent_payments': PaymentSerializer(
+                    Payment.objects.select_related(
+                        'enrollment__student', 'enrollment__academic_year', 'receipt'
+                    ).order_by('-paid_at', '-id')[:5], many=True
+                ).data,
+            }
+        return Response(data)
+
+
+# ---------------------------------------------------------------- contact
 
 class ContactMessageViewSet(viewsets.ModelViewSet):
-    """
-    ViewSet for Contact Messages.
-    Public can POST (create), Admin can GET/PATCH (list, retrieve, update).
-    """
-    queryset = ContactMessage.objects.all()
+    """Public can POST; admin and registration staff manage the inbox."""
     serializer_class = ContactMessageSerializer
-    
+    role_map = {'*': (ADMIN, REGISTRAR)}
+
     def get_permissions(self):
         if self.action == 'create':
             return [AllowAny()]
-        return [IsAuthenticated()]
+        return [RolePermission()]
 
     def get_throttles(self):
         if self.action == 'create':
             return [ContactMessageThrottle()]
         return []
-    
+
     def get_queryset(self):
         queryset = ContactMessage.objects.all()
-        
-        # Filter by read status
-        is_read = self.request.query_params.get('is_read', None)
+        is_read = self.request.query_params.get('is_read')
         if is_read is not None:
             queryset = queryset.filter(is_read=is_read.lower() == 'true')
-        
         return queryset

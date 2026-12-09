@@ -48,11 +48,16 @@ export function AuthProvider({ children }) {
         setUser(null);
     };
 
+    // Hides what the user's role cannot do. The server enforces the same
+    // rules; this only keeps the screens tidy.
+    const hasRole = (...roles) => !!user && roles.includes(user.role);
+
     const value = {
         user,
         loading,
         login,
         logout,
+        hasRole,
         isAuthenticated: !!user,
     };
 

@@ -1,0 +1,285 @@
+"""
+Business operations that touch several models at once. Each runs in a
+single transaction so a failure never leaves half an operation behind.
+"""
+
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import F, Sum
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from .models import (
+    AcademicYear, BookStatus, Charge, Enrollment, FeePlan, GradeLevel, Payment,
+    PaymentAllocation, Receipt, UniformStatus,
+)
+
+
+# ---------------------------------------------------------------- charges
+
+def generate_charges(enrollment, user=None):
+    """
+    Create the enrollment's charges from the fee plan of its year and grade.
+    Returns the number of charges created (0 when no plan exists).
+    """
+    plan = FeePlan.objects.filter(
+        academic_year=enrollment.academic_year, grade_level=enrollment.grade_level
+    ).prefetch_related('items').first()
+    if plan is None:
+        return 0
+    created = 0
+    for item in plan.items.all():
+        Charge.objects.create(
+            enrollment=enrollment,
+            kind=item.kind,
+            description=item.description,
+            installment_number=item.installment_number,
+            amount=item.amount,
+            due_date=item.due_date,
+            created_by=user,
+        )
+        created += 1
+    return created
+
+
+def charge_paid(charge):
+    return charge.allocations.aggregate(s=Sum('amount'))['s'] or Decimal('0')
+
+
+# ------------------------------------------------------------- enrollment
+
+def validate_specialization(grade_level, specialization):
+    if not grade_level.has_specialization and specialization not in (None, '', 'Gen'):
+        raise ValidationError({'specialization': 'هذا الصف لا يتضمن تخصصاً.'})
+    return specialization or 'Gen'
+
+
+@transaction.atomic
+def enroll(student, academic_year, grade_level, specialization='Gen', user=None):
+    """Register a student for a year and create that year's charges."""
+    if not grade_level.is_active:
+        raise ValidationError({'grade_level': 'هذا الصف غير مفعّل في المدرسة.'})
+    if Enrollment.objects.filter(student=student, academic_year=academic_year).exists():
+        raise ValidationError({'academic_year': 'الطالب مقيد بالفعل في هذا العام.'})
+    enrollment = Enrollment.objects.create(
+        student=student,
+        academic_year=academic_year,
+        grade_level=grade_level,
+        specialization=validate_specialization(grade_level, specialization),
+    )
+    generate_charges(enrollment, user)
+    return enrollment
+
+
+@transaction.atomic
+def change_enrollment_grade(enrollment, grade_level, specialization, user=None):
+    """
+    Correct the grade/specialization of an enrollment. When the grade
+    changes, its charges are rebuilt from the new grade's plan, which is
+    only allowed while nothing has been paid on them.
+    """
+    specialization = validate_specialization(grade_level, specialization)
+    if grade_level.pk != enrollment.grade_level_id:
+        if not grade_level.is_active:
+            raise ValidationError({'grade_level': 'هذا الصف غير مفعّل في المدرسة.'})
+        if enrollment.payments.exists():
+            raise ValidationError({
+                'grade_level': 'لا يمكن تغيير الصف بعد تسجيل مدفوعات لهذا العام. '
+                               'عدّل المطالبات المالية من شاشة الطالب بدلاً من ذلك.'
+            })
+        enrollment.charges.all().delete()
+        enrollment.grade_level = grade_level
+        enrollment.specialization = specialization
+        enrollment.save()
+        generate_charges(enrollment, user)
+    elif specialization != enrollment.specialization:
+        enrollment.specialization = specialization
+        enrollment.save(update_fields=['specialization', 'updated_at'])
+    return enrollment
+
+
+CLOSING_DECISIONS = {
+    Enrollment.STATUS_PROMOTED, Enrollment.STATUS_REPEATED, Enrollment.STATUS_GRADUATED,
+    Enrollment.STATUS_TRANSFERRED, Enrollment.STATUS_WITHDRAWN,
+}
+
+
+@transaction.atomic
+def close_enrollment(enrollment, decision, next_year=None, grade_level=None,
+                     specialization=None, notes='', user=None):
+    """
+    Record the end-of-year decision for an enrollment. For promotion or
+    repetition a new enrollment is opened in `next_year`. The old
+    enrollment keeps its charges, payments and receipts untouched.
+    """
+    enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
+    if decision not in CLOSING_DECISIONS:
+        raise ValidationError({'decision': 'قرار غير معروف.'})
+    if enrollment.status != Enrollment.STATUS_ACTIVE:
+        raise ValidationError({'decision': 'تم اتخاذ قرار لهذا القيد مسبقاً.'})
+
+    new_enrollment = None
+    if decision in (Enrollment.STATUS_PROMOTED, Enrollment.STATUS_REPEATED):
+        if next_year is None:
+            raise ValidationError({'next_year': 'اختر العام الدراسي الجديد.'})
+        if next_year.start_date <= enrollment.academic_year.start_date:
+            raise ValidationError({'next_year': 'العام الجديد يجب أن يكون بعد عام القيد الحالي.'})
+        if grade_level is None:
+            if decision == Enrollment.STATUS_REPEATED:
+                grade_level = enrollment.grade_level
+            else:
+                grade_level = enrollment.grade_level.next_level()
+                if grade_level is None:
+                    raise ValidationError({
+                        'decision': 'لا يوجد صف أعلى مفعّل؛ اختر «متخرج» أو فعّل الصف التالي من الإعدادات.'
+                    })
+        if specialization is None:
+            specialization = enrollment.specialization if grade_level.has_specialization else 'Gen'
+        new_enrollment = enroll(enrollment.student, next_year, grade_level, specialization, user)
+
+    enrollment.status = decision
+    if notes:
+        enrollment.notes = (enrollment.notes + '\n' + notes).strip()
+    enrollment.save(update_fields=['status', 'notes', 'updated_at'])
+    return new_enrollment
+
+
+@transaction.atomic
+def promote_all(from_year, to_year, user=None):
+    """
+    Year-end rollover: every still-active enrollment of `from_year` moves
+    to the next grade in `to_year`, or graduates from the top grade.
+    Students already decided individually (repeat, withdraw...) are left
+    as they are.
+    """
+    if to_year.start_date <= from_year.start_date:
+        raise ValidationError({'to_year': 'العام الجديد يجب أن يكون بعد العام الحالي.'})
+    counts = {'promoted': 0, 'graduated': 0, 'skipped': 0}
+    active = Enrollment.objects.filter(
+        academic_year=from_year, status=Enrollment.STATUS_ACTIVE
+    ).select_related('grade_level', 'student')
+    for enrollment in active:
+        if Enrollment.objects.filter(student=enrollment.student, academic_year=to_year).exists():
+            counts['skipped'] += 1
+            continue
+        if enrollment.grade_level.next_level() is None:
+            close_enrollment(enrollment, Enrollment.STATUS_GRADUATED, user=user)
+            counts['graduated'] += 1
+        else:
+            close_enrollment(enrollment, Enrollment.STATUS_PROMOTED, next_year=to_year, user=user)
+            counts['promoted'] += 1
+    return counts
+
+
+# ---------------------------------------------------------------- payment
+
+def _outstanding_charges(enrollment):
+    charges = list(
+        enrollment.charges.annotate(
+            paid_sum=Sum('allocations__amount')
+        ).order_by(F('due_date').asc(nulls_last=True), 'installment_number', 'id')
+    )
+    result = []
+    for c in charges:
+        outstanding = c.amount - c.discount - (c.paid_sum or Decimal('0'))
+        if outstanding > 0:
+            result.append((c, outstanding))
+    return result
+
+
+@transaction.atomic
+def record_payment(enrollment, amount, method='cash', reference='', notes='',
+                   charge=None, user=None, paid_at=None):
+    """
+    Record a payment and allocate it to the enrollment's charges, the chosen
+    charge first and then the oldest due. A payment may cover part of a
+    charge or several charges; it may not exceed what is still owed.
+    Returns (payment, receipt, unlocked) where `unlocked` tells whether the
+    uniform and books were released by this payment.
+    """
+    # Lock the enrollment so concurrent payments see each other's effect.
+    enrollment = Enrollment.objects.select_for_update().select_related('student').get(pk=enrollment.pk)
+    amount = Decimal(amount)
+    if amount <= 0:
+        raise ValidationError({'amount': 'المبلغ يجب أن يكون أكبر من صفر.'})
+    if method != 'cash' and not (reference or '').strip():
+        raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
+    if charge is not None and charge.enrollment_id != enrollment.pk:
+        raise ValidationError({'charge_id': 'هذه المطالبة لا تخص هذا القيد.'})
+
+    outstanding = _outstanding_charges(enrollment)
+    total_outstanding = sum((o for _, o in outstanding), Decimal('0'))
+    if total_outstanding <= 0:
+        raise ValidationError({'amount': 'لا توجد مبالغ مستحقة على هذا القيد.'})
+    if amount > total_outstanding:
+        raise ValidationError({
+            'amount': f'المبلغ أكبر من المتبقي على هذا القيد ({total_outstanding:,.2f}).'
+        })
+    if charge is not None:
+        outstanding.sort(key=lambda pair: pair[0].pk != charge.pk)
+        if outstanding[0][0].pk != charge.pk:
+            raise ValidationError({'charge_id': 'هذه المطالبة مسددة بالكامل.'})
+
+    payment = Payment.objects.create(
+        enrollment=enrollment,
+        amount=amount,
+        method=method,
+        reference=(reference or '').strip(),
+        notes=notes or '',
+        paid_at=paid_at or timezone.now(),
+        received_by=user,
+    )
+    left = amount
+    for c, owed in outstanding:
+        if left <= 0:
+            break
+        take = min(left, owed)
+        PaymentAllocation.objects.create(payment=payment, charge=c, amount=take)
+        left -= take
+
+    totals = enrollment.totals()
+    receipt = Receipt.objects.create(
+        student=enrollment.student,
+        payment=payment,
+        amount=amount,
+        total_paid=totals['total_paid'],
+        remaining_amount=totals['remaining'],
+    )
+    unlocked = _release_uniform_and_books(enrollment)
+    return payment, receipt, unlocked
+
+
+def _release_uniform_and_books(enrollment):
+    """
+    Existing academy rule: uniform and books are handed over once the first
+    tuition installment is fully paid. Returns True if this call released them.
+    """
+    first = enrollment.charges.filter(kind='tuition', installment_number=1).first()
+    if first is None or charge_paid(first) < first.net_amount:
+        return False
+    released = False
+    now = timezone.now()
+    for model in (UniformStatus, BookStatus):
+        status, _ = model.objects.get_or_create(student=enrollment.student)
+        if not status.is_delivered:
+            status.is_delivered = True
+            status.delivered_at = now
+            status.save()
+            released = True
+    return released
+
+
+# --------------------------------------------------------------- years
+
+@transaction.atomic
+def set_current_year(year):
+    AcademicYear.objects.filter(is_current=True).exclude(pk=year.pk).update(is_current=False)
+    if not year.is_current:
+        year.is_current = True
+        year.save(update_fields=['is_current'])
+    return year
+
+
+def default_grade_level():
+    return GradeLevel.objects.filter(is_active=True).order_by('order').first()
