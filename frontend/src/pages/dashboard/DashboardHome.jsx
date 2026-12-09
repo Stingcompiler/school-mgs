@@ -98,8 +98,53 @@ function RequestSchool({ onDone }) {
     );
 }
 
+/** A regular plan: running several schools comes with Enterprise; ask for the upgrade. */
+function RequestUpgrade({ onDone }) {
+    const [form, setForm] = useState({ phone: '', message: '' });
+    const [state, setState] = useState(null);
+    const send = async (e) => {
+        e.preventDefault();
+        setState('sending');
+        try {
+            const res = await api.requestUpgrade(form);
+            setState({ code: res.code });
+        } catch (err) {
+            setState({ error: errorText(err, 'تعذر إرسال الطلب') });
+        }
+    };
+    if (state?.code) {
+        return (
+            <div className="mt-4 p-4 rounded-xl bg-green-50 text-green-800 text-sm">
+                وصل طلب الترقية (رقم <b dir="ltr">{state.code}</b>). سنتواصل معك لإتمامها، وبعدها تطلب مدارسك الأخرى من هنا.
+                {' '}<button onClick={onDone} className="underline">إغلاق</button>
+            </div>
+        );
+    }
+    return (
+        <form onSubmit={send} className="mt-4 p-4 rounded-xl bg-violet-50 grid sm:grid-cols-2 gap-3">
+            <p className="sm:col-span-2 text-sm text-violet-900">
+                إدارة أكثر من مدرسة من حساب واحد متاحة في <b>باقة المؤسسات (Enterprise)</b>: لكل مدرسة اشتراكها وبياناتها، وتتنقّل بينها
+                من أعلى لوحتك مع لوحة تجمع أرقامها. اطلب ترقية باقتك وسنتواصل معك.
+            </p>
+            <label className="text-sm text-gray-600">هاتف للتواصل
+                <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" placeholder="0912345678" />
+            </label>
+            <label className="text-sm text-gray-600">ملاحظات (عدد المدارس، الفروع...)
+                <input value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={smallInputClass} />
+            </label>
+            {state?.error && <p className="sm:col-span-2 text-sm text-red-600">{state.error}</p>}
+            <div className="sm:col-span-2 flex gap-2">
+                <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium disabled:opacity-50">
+                    {state === 'sending' ? 'جاري الإرسال...' : 'طلب الترقية'}
+                </button>
+                <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl bg-white text-gray-600 text-sm">إلغاء</button>
+            </div>
+        </form>
+    );
+}
+
 /** The owner's schools: each school's figures this year, side by side; and asking for another. */
-function MySchools({ currentId }) {
+function MySchools({ currentId, multiSchool }) {
     const [rows, setRows] = useState(null);
     const [asking, setAsking] = useState(false);
     useEffect(() => { api.getMySchools().then(setRows).catch(() => setRows([])); }, []);
@@ -118,11 +163,15 @@ function MySchools({ currentId }) {
                     <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
                     <p className="text-sm text-gray-500">أرقام العام الدراسي الحالي لكل مدرسة تديرها{rows.length > 1 ? '. اختر مدرسة لتعمل فيها.' : '.'}</p>
                 </div>
-                {!asking && (
+                {!asking && (multiSchool ? (
                     <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl bg-primary-50 text-primary-700 text-sm font-medium hover:bg-primary-100">
                         + طلب مدرسة أخرى
                     </button>
-                )}
+                ) : (
+                    <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl bg-violet-50 text-violet-700 text-sm font-medium hover:bg-violet-100">
+                        أكثر من مدرسة؟ الترقية إلى Enterprise
+                    </button>
+                ))}
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -165,7 +214,7 @@ function MySchools({ currentId }) {
                     </tfoot>}
                 </table>
             </div>
-            {asking && <RequestSchool onDone={() => setAsking(false)} />}
+            {asking && (multiSchool ? <RequestSchool onDone={() => setAsking(false)} /> : <RequestUpgrade onDone={() => setAsking(false)} />)}
         </div>
     );
 }
@@ -297,7 +346,7 @@ function DashboardHome() {
                 })}
             </div>
 
-            {isOwner && <MySchools currentId={user?.school?.id} />}
+            {isOwner && <MySchools currentId={user?.school?.id} multiSchool={!!user?.multi_school} />}
             {isTeacher && <MyClasses />}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

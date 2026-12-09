@@ -998,6 +998,8 @@ class Plan(models.Model):
     # The school's public profile page on the platform comes with the plan.
     includes_page = models.BooleanField(default=False)
     includes_portal = models.BooleanField(default=False)
+    # Enterprise: the owner runs several schools from one account (each with its own subscription).
+    includes_multi_school = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(default=0)
 
@@ -1100,8 +1102,9 @@ class PlatformRequest(models.Model):
     a question. The requester follows it with its tracking code and phone.
     """
 
-    KIND_TRIAL, KIND_DEMO, KIND_QUESTION = 'trial', 'demo', 'question'
-    KINDS = [(KIND_TRIAL, 'تجربة مجانية'), (KIND_DEMO, 'عرض توضيحي'), (KIND_QUESTION, 'استفسار')]
+    KIND_TRIAL, KIND_DEMO, KIND_QUESTION, KIND_UPGRADE = 'trial', 'demo', 'question', 'upgrade'
+    KINDS = [(KIND_TRIAL, 'تجربة مجانية'), (KIND_DEMO, 'عرض توضيحي'), (KIND_QUESTION, 'استفسار'),
+             (KIND_UPGRADE, 'ترقية الباقة')]
 
     NEW, CONTACTED, SCHEDULED, TRIAL, DONE, CLOSED = 'new', 'contacted', 'scheduled', 'trial', 'done', 'closed'
     STATUSES = [

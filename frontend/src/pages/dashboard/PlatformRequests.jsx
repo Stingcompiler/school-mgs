@@ -5,9 +5,10 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, smallInputClass } from '../../lib/format';
 
-const KIND_LABELS = { trial: 'تجربة مجانية', demo: 'عرض توضيحي', question: 'استفسار' };
+const KIND_LABELS = { trial: 'تجربة مجانية', demo: 'عرض توضيحي', question: 'استفسار', upgrade: 'ترقية الباقة' };
 const KIND_STYLES = {
     trial: 'bg-primary-100 text-primary-800', demo: 'bg-sky-100 text-sky-800', question: 'bg-amber-100 text-amber-800',
+    upgrade: 'bg-violet-100 text-violet-800',
 };
 const STATUS_STYLES = {
     new: 'bg-red-100 text-red-700', contacted: 'bg-amber-100 text-amber-800', scheduled: 'bg-sky-100 text-sky-800',
@@ -99,6 +100,13 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
         ...f, stages: f.stages.includes(stage) ? f.stages.filter((s) => s !== stage) : [...f.stages, stage],
     }));
 
+    if (lead.kind === 'upgrade') {
+        return (
+            <Link to={`/dashboard/schools/${lead.school}`} className="flex items-center gap-2 rounded-xl bg-violet-50 text-violet-800 p-4 text-sm font-bold">
+                <Building2 className="w-5 h-5" /> ترقية «{lead.school_display}» إلى {lead.plan_name || 'باقة المؤسسات'}: غيّر الباقة من صفحة الاشتراك ←
+            </Link>
+        );
+    }
     if (lead.school) {
         return (
             <Link to={`/dashboard/schools/${lead.school}`} className="flex items-center gap-2 rounded-xl bg-primary-50 text-primary-800 p-4 text-sm font-bold">
@@ -151,6 +159,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                     <p className="sm:col-span-2 text-sm rounded-lg bg-white ring-1 ring-primary-100 p-3 text-primary-800">
                         طلب من مالك حالي: <b dir="ltr">@{owner.username}</b> (مدرسة {owner.school}). ستُضاف المدرسة إلى حسابه نفسه
                         ويتنقّل إليها من أعلى لوحته؛ لا حاجة لحساب مدير جديد.
+                        {!owner.multi_school && <span className="block mt-1 text-red-600">باقته الحالية ليست Enterprise: رقِّ باقة مدرسته الأولى قبل الإنشاء.</span>}
                     </p>
                 ) : <>
                 <label className="text-xs text-gray-600">اسم دخول مدير المدرسة

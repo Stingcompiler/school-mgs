@@ -46,6 +46,7 @@ class PublicPlansView(views.APIView):
             'plans': [{
                 'id': p.id, 'name': p.name, 'monthly_price': p.monthly_price, 'max_students': p.max_students,
                 'max_staff': p.max_staff, 'description': p.description, 'includes_page': p.includes_page, 'includes_portal': p.includes_portal,
+                'includes_multi_school': p.includes_multi_school,
             } for p in plans],
             'states': SUDAN_STATES,
         })
@@ -161,7 +162,9 @@ class PlatformRequestSerializer(serializers.ModelSerializer):
         owner = _owner_of(obj)
         if owner is None:
             return None
-        return {'id': owner.pk, 'username': owner.username, 'school': owner.staff_profile.school.name}
+        from .subscriptions import multi_school_allowed
+        return {'id': owner.pk, 'username': owner.username, 'school': owner.staff_profile.school.name,
+                'multi_school': multi_school_allowed(owner)}
 
 
 class PlatformRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

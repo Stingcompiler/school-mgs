@@ -50,6 +50,7 @@ class UserSerializer(serializers.ModelSerializer):
     is_platform_admin = serializers.SerializerMethodField()
     school = serializers.SerializerMethodField()
     schools = serializers.SerializerMethodField()
+    multi_school = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     security = serializers.SerializerMethodField()
     platform_notices = serializers.SerializerMethodField()
@@ -58,7 +59,7 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
-                  'is_platform_admin', 'school', 'schools', 'subscription', 'security', 'platform_notices',
+                  'is_platform_admin', 'school', 'schools', 'multi_school', 'subscription', 'security', 'platform_notices',
                   'stages']
         read_only_fields = fields
 
@@ -117,6 +118,13 @@ class UserSerializer(serializers.ModelSerializer):
         from .subscriptions import summary
         school = self._school(obj)
         return summary(school) if school else None
+
+    def get_multi_school(self, obj):
+        """For an owner: whether their plan lets them run several schools (Enterprise)."""
+        if get_role(obj) != StaffProfile.ROLE_ADMIN:
+            return None
+        from .subscriptions import multi_school_allowed
+        return multi_school_allowed(obj)
 
     def get_schools(self, obj):
         """An owner's schools when they run more than one (for the switcher); else empty."""

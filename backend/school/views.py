@@ -880,7 +880,11 @@ class MySchoolsView(views.APIView):
             raise ValidationError({'school_name': 'أدخل اسم المدرسة.'})
         if not 9 <= len(leads.phone_digits(phone)) <= 15:
             raise ValidationError({'phone': 'أدخل رقم هاتف صحيحاً، مثل 0912345678.'})
-        if PlatformRequest.objects.filter(owner=user, school__isnull=True).exclude(
+        from .subscriptions import multi_school_allowed
+        if not multi_school_allowed(user):
+            return Response({'error': 'إدارة أكثر من مدرسة من حساب واحد متاحة في باقة المؤسسات (Enterprise). '
+                                      'اطلب الترقية أولاً.', 'upgrade': True}, status=status.HTTP_403_FORBIDDEN)
+        if PlatformRequest.objects.filter(owner=user, kind=PlatformRequest.KIND_TRIAL, school__isnull=True).exclude(
                 status=PlatformRequest.CLOSED).exists():
             raise ValidationError({'error': 'لديك طلب مدرسة قيد المعالجة؛ سنتواصل معك قريباً.'})
         try:
@@ -932,3 +936,34 @@ class MySchoolsView(views.APIView):
             finally:
                 deactivate(token)
         return Response(rows)
+
+
+class UpgradeRequestView(views.APIView):
+    """An owner on a regular plan asks to move up to Enterprise (to run several schools)."""
+
+    def post(self, request):
+        from . import leads
+        from .models import PlatformRequest
+        from .permissions import school_for
+        from .subscriptions import enterprise_plan, multi_school_allowed
+        user = request.user
+        if not user.is_authenticated or get_role(user) != ADMIN:
+            return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
+        if multi_school_allowed(user):
+            raise ValidationError({'error': 'باقتك تشمل إدارة أكثر من مدرسة بالفعل.'})
+        phone = str(request.data.get('phone', '')).strip()[:20]
+        if not 9 <= len(leads.phone_digits(phone)) <= 15:
+            raise ValidationError({'phone': 'أدخل رقم هاتف صحيحاً، مثل 0912345678.'})
+        home = user.staff_profile.school
+        if PlatformRequest.objects.filter(owner=user, kind=PlatformRequest.KIND_UPGRADE).exclude(
+                status__in=[PlatformRequest.DONE, PlatformRequest.CLOSED]).exists():
+            raise ValidationError({'error': 'طلب الترقية قيد المعالجة؛ سنتواصل معك قريباً.'})
+        lead = leads.create(
+            request, kind=PlatformRequest.KIND_UPGRADE, contact_name=(user.get_full_name() or user.username)[:100],
+            phone=phone, email=user.email, school_name=home.name, role='مالك حالي', plan=enterprise_plan(),
+            message=str(request.data.get('message', ''))[:3000],
+        )
+        lead.owner = user
+        lead.school = home  # the school whose plan changes (from its subscription page)
+        lead.save(update_fields=['owner', 'school'])
+        return Response({'code': lead.code}, status=status.HTTP_201_CREATED)

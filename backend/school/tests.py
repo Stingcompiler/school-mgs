@@ -1092,7 +1092,7 @@ class SubscriptionTests(Fixture):
                                           'role': 'finance'}, format='json')
         self.assertEqual(res.status_code, 400)
         # Upgrading lifts the limit.
-        big = Plan.objects.get(name='المؤسسات')
+        big = Plan.objects.get(name='المؤسسات (Enterprise)')
         self.platform.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': big.pk}, format='json')
         self.assertEqual(self.add_student('L2').status_code, 201)
 
@@ -2382,14 +2382,40 @@ class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
         self.assertIn(self.platform.post(f'/api/platform/owners/{self.admin.pk}/schools/',
                                             {'school': self.other.pk}, format='json').status_code, (404, 405))
 
-        # The owner asks for another school from their dashboard...
+        # Several schools are the Enterprise plan's: on a regular plan the owner asks to upgrade first.
+        from school import subscriptions
+        from school.models import PlatformRequest, Subscription
+        sub = Subscription.objects.get(school=self.school)
+        sub.complimentary = False
+        sub.plan = Plan.objects.filter(includes_multi_school=False, is_active=True).first()
+        sub.save()
+        enterprise = subscriptions.enterprise_plan()
+        self.assertIsNotNone(enterprise)
+        self.assertFalse(self.client.get('/api/auth/me/').data['multi_school'])
         _, clerk = self.make_user(StaffProfile.ROLE_REGISTRAR, 'clerk')
         body = {'school_name': 'مدرسة الفرع الثاني', 'phone': '0912345678', 'city': 'بحري'}
+        res = self.client.post('/api/my-schools/', body, format='json')
+        self.assertEqual(res.status_code, 403)
+        self.assertTrue(res.data['upgrade'])
+        res = self.platform.post('/api/schools/', {'name': 'مدرسة ثالثة', 'slug': 'third', 'stages': ['primary'],
+                                                    'owner': self.admin.pk}, format='json')
+        self.assertEqual(res.status_code, 400)  # not Enterprise yet
+        self.assertEqual(clerk.post('/api/my-schools/upgrade/', {'phone': '0912345678'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post('/api/my-schools/upgrade/', {'phone': '0912345678'}, format='json').status_code, 201)
+        self.assertEqual(self.client.post('/api/my-schools/upgrade/', {'phone': '0912345678'}, format='json').status_code, 400)
+        up = PlatformRequest.objects.get(kind='upgrade')
+        self.assertEqual((up.owner, up.school, up.plan), (self.admin, self.school, enterprise))
+        # The platform moves the school to Enterprise (its subscription page).
+        subscriptions.change_plan(self.school, self.operator_user, enterprise)
+        self.assertTrue(self.client.get('/api/auth/me/').data['multi_school'])
+
+        # The owner asks for another school from their dashboard...
         self.assertEqual(clerk.post('/api/my-schools/', body, format='json').status_code, 403)
         self.assertEqual(self.client.post('/api/my-schools/', body, format='json').status_code, 201)
         self.assertEqual(self.client.post('/api/my-schools/', body, format='json').status_code, 400)  # one open
-        lead = self.platform.get('/api/platform-requests/').data['results'][0]
+        lead = next(r for r in self.platform.get('/api/platform-requests/').data['results'] if r['kind'] == 'trial')
         self.assertEqual(lead['owner_account']['username'], 'admin')
+        self.assertTrue(lead['owner_account']['multi_school'])
         # ...and when the platform creates it, it joins their account (no new admin account).
         users_before = User.objects.count()
         res = self.platform.post(f"/api/platform-requests/{lead['id']}/convert/",

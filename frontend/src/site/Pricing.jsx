@@ -80,6 +80,9 @@ export function PlanCards() {
                                 <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_portal ? 'text-primary-600' : 'text-gray-300'}`} />
                                 {plan.includes_portal ? 'بوابة أولياء الأمور: الرسوم والإيصالات' : 'بوابة أولياء الأمور: إضافة اختيارية'}
                             </li>
+                            {plan.includes_multi_school && (
+                                <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> إدارة أكثر من مدرسة من حساب واحد، مع لوحة تجمع أرقامها</li>
+                            )}
                         </ul>
                         <div className="mt-auto pt-7">
                             <Link to={`/trial?plan=${plan.id}`}
