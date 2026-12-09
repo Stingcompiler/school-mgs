@@ -77,6 +77,30 @@ export function formatMoney(value) {
     });
 }
 
+export const SUBSCRIPTION_STATUS_STYLES = {
+    trial: 'bg-blue-100 text-blue-700',
+    active: 'bg-green-100 text-green-700',
+    grace: 'bg-amber-100 text-amber-700',
+    expired: 'bg-red-100 text-red-700',
+    complimentary: 'bg-purple-100 text-purple-700',
+};
+
+export const PLATFORM_EVENT_LABELS = {
+    school_created: 'إنشاء مدرسة',
+    school_renamed: 'تغيير اسم',
+    school_suspended: 'إيقاف مدرسة',
+    school_activated: 'تفعيل مدرسة',
+    trial_started: 'بداية فترة تجريبية',
+    payment_recorded: 'تسجيل دفعة',
+    payment_voided: 'إلغاء دفعة',
+    extended: 'تمديد',
+    plan_changed: 'تغيير الباقة',
+    plan_created: 'باقة جديدة',
+    plan_updated: 'تعديل باقة',
+    complimentary_on: 'جعلها مجانية',
+    complimentary_off: 'إلغاء المجانية',
+};
+
 export function formatDate(value) {
     if (!value) return '-';
     return new Date(value).toLocaleDateString('ar-SD');

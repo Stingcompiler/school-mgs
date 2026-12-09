@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Building2, Plus } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, smallInputClass } from '../../lib/format';
+import { StatusBadge } from './Platform';
 
 const STAGES = [
     { value: 'kg', label: 'رياض الأطفال' },
@@ -14,12 +15,14 @@ const STAGES = [
 
 const emptyForm = () => ({
     name: '', slug: '', phone: '', address: '', stages: ['primary'], admin_username: '', admin_password: '',
+    plan: '', trial_days: 30,
 });
 
 /** Platform administration: add schools, give each its first admin, deactivate. */
 function Schools() {
     const { isPlatformAdmin, user, switchSchool } = useAuth();
     const [schools, setSchools] = useState([]);
+    const [plans, setPlans] = useState([]);
     const [form, setForm] = useState(emptyForm());
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
@@ -30,7 +33,11 @@ function Schools() {
     };
 
     const load = () => api.getSchools().then(setSchools).catch(() => notify('error', 'تعذر تحميل المدارس'));
-    useEffect(() => { if (isPlatformAdmin) load(); }, [isPlatformAdmin]);
+    useEffect(() => {
+        if (!isPlatformAdmin) return;
+        load();
+        api.getPlans().then((list) => setPlans(list.filter((p) => p.is_active))).catch(() => {});
+    }, [isPlatformAdmin]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
 
@@ -47,8 +54,10 @@ function Schools() {
         }
         setSaving(true);
         try {
-            const school = await api.saveSchool(form);
-            notify('success', `أُنشئت «${school.name}» بصفوفها ومواد وبنود مصروفات وعام دراسي حالي`);
+            const payload = { ...form, trial_days: Number(form.trial_days) };
+            if (!payload.plan) delete payload.plan;
+            const school = await api.saveSchool(payload);
+            notify('success', `أُنشئت «${school.name}» بصفوفها وموادها وفترة تجريبية ${payload.trial_days} يوماً`);
             setForm(emptyForm());
             load();
         } catch (err) {
@@ -110,9 +119,17 @@ function Schools() {
                                     <p className="text-xs text-gray-500">
                                         <span className="font-mono">{s.slug}</span> · {s.students_count} طالب · {s.staff_count} موظف · منذ {formatDate(s.created_at)}
                                     </p>
+                                    {s.subscription && (
+                                        <p className="text-xs text-gray-500 mt-1 flex items-center gap-2">
+                                            <StatusBadge status={s.subscription.status} label={s.subscription.status_display} />
+                                            {s.subscription.plan.name}
+                                            {!s.subscription.complimentary && <span>· حتى {formatDate(s.subscription.period_end)}</span>}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
+                                <Link to={`/dashboard/schools/${s.id}`} className="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm">الاشتراك</Link>
                                 {s.is_active && user.school?.id !== s.id && (
                                     <button onClick={() => switchSchool(s.id)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">فتح</button>
                                 )}
@@ -149,6 +166,17 @@ function Schools() {
                             </label>
                         ))}
                     </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="text-sm text-gray-600">الباقة
+                        <select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })} className={smallInputClass}>
+                            <option value="">{plans[0] ? `${plans[0].name} (الافتراضية)` : '—'}</option>
+                            {plans.slice(1).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                    </label>
+                    <label className="text-sm text-gray-600">أيام الفترة التجريبية
+                        <input type="number" min="0" max="365" required value={form.trial_days} onChange={(e) => setForm({ ...form, trial_days: e.target.value })} className={smallInputClass} dir="ltr" />
+                    </label>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-gray-50">
                     <p className="sm:col-span-2 text-sm text-gray-600">حساب مدير المدرسة الأول (يضيف بقية الموظفين بنفسه):</p>

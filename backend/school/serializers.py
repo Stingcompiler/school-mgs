@@ -47,11 +47,12 @@ class UserSerializer(serializers.ModelSerializer):
     is_platform_admin = serializers.SerializerMethodField()
     school = serializers.SerializerMethodField()
     schools = serializers.SerializerMethodField()
+    subscription = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
-                  'is_platform_admin', 'school', 'schools']
+                  'is_platform_admin', 'school', 'schools', 'subscription']
         read_only_fields = fields
 
     def get_is_platform_admin(self, obj):
@@ -62,6 +63,12 @@ class UserSerializer(serializers.ModelSerializer):
         school = getattr(request, 'school', None) if request else None
         school = school or school_for(obj)
         return {'id': school.pk, 'name': school.name} if school else None
+
+    def get_subscription(self, obj):
+        from .subscriptions import summary
+        request = self.context.get('request')
+        school = (getattr(request, 'school', None) if request else None) or school_for(obj)
+        return summary(school) if school else None
 
     def get_schools(self, obj):
         """Schools a platform admin can switch between."""

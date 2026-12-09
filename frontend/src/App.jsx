@@ -15,6 +15,8 @@ import ReportCard from './pages/dashboard/ReportCard'
 import Expenses from './pages/dashboard/Expenses'
 import PayrollRun from './pages/dashboard/PayrollRun'
 import Schools from './pages/dashboard/Schools'
+import Platform from './pages/dashboard/Platform'
+import SchoolSubscription from './pages/dashboard/SchoolSubscription'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
@@ -56,6 +58,8 @@ function App() {
                         <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
                         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
                         <Route path="schools" element={<Schools />} />
+                        <Route path="schools/:id" element={<SchoolSubscription />} />
+                        <Route path="platform" element={<Platform />} />
                     </Route>
                 </Routes>
             </Router>

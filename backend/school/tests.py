@@ -8,11 +8,12 @@ from rest_framework.test import APIClient
 
 from school import services
 from school.tenancy import activate, deactivate
+from school import subscriptions
 from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
-    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage,
+    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment,
 )
 
 User = get_user_model()
@@ -899,6 +900,168 @@ class MultiSchoolTests(ExamFixture):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(User.objects.get(username='nile_cashier').staff_profile.school, self.school_b)
         self.assertEqual([u['username'] for u in self.b.get('/api/users/').data], ['nile_admin', 'nile_cashier'])
+
+
+class SubscriptionTests(Fixture):
+    """Plans, trials, payments, read-only mode and limits."""
+
+    def setUp(self):
+        super().setUp()
+        self.basic = Plan.objects.get(name='الأساسية')
+        self.basic.monthly_price = 50000
+        self.basic.save()
+        res = self.client.post('/api/schools/', {
+            'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary'],
+            'admin_username': 'rowad_admin', 'admin_password': 'Rowad-pass-2026',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.school_b = School.objects.get(slug='rowad')
+        self.sub = self.school_b.subscription
+        self.b = APIClient()
+        self.b.force_authenticate(User.objects.get(username='rowad_admin'))
+        self.today = subscriptions.today()
+
+    def set_end(self, days_from_today, is_trial=False):
+        self.sub.period_end = self.today + datetime.timedelta(days=days_from_today)
+        self.sub.is_trial = is_trial
+        self.sub.save()
+
+    def grade_b(self):
+        return self.b.get('/api/grade-levels/?active=true').data[0]['id']
+
+    def add_student(self, code):
+        return self.b.post('/api/students/', {
+            'student_code': code, 'name': code, 'parent_name': 'p', 'parent_phone': '1',
+            'grade_level': self.grade_b()}, format='json')
+
+    def test_new_school_starts_a_trial(self):
+        info = self.b.get('/api/auth/me/').data['subscription']
+        self.assertEqual((info['status'], info['plan']['name'], info['days_left']), ('trial', 'الأساسية', 30))
+        self.assertFalse(info['read_only'])
+        # The original school is complimentary and never expires.
+        me = self.client.get('/api/auth/me/').data['subscription']
+        self.assertEqual((me['status'], me['days_left']), ('complimentary', None))
+
+    def test_expired_school_is_read_only_until_paid(self):
+        self.set_end(-30)
+        self.assertEqual(self.b.get('/api/auth/me/').data['subscription']['status'], 'expired')
+        self.assertEqual(self.b.get('/api/students/').status_code, 200)
+        self.assertEqual(self.b.get('/api/dashboard/stats/').status_code, 200)
+        res = self.add_student('R1')
+        self.assertEqual(res.status_code, 403)
+        self.assertIn('القراءة فقط', str(res.data))
+        # The platform admin can still act in the school.
+        res = self.client.post('/api/students/', {
+            'student_code': 'R0', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
+            'grade_level': self.grade_b()}, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
+        self.assertEqual(res.status_code, 201, res.data)
+
+        res = self.client.post(f'/api/schools/{self.school_b.pk}/payments/',
+                               {'months': 1, 'amount': '50000', 'reference': 'TRX-1'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['period_start'], self.today.isoformat())
+        self.assertEqual(self.add_student('R1').status_code, 201)
+        self.assertEqual(self.b.get('/api/auth/me/').data['subscription']['status'], 'active')
+
+    def test_grace_period_still_allows_work(self):
+        self.set_end(-3)
+        info = self.b.get('/api/auth/me/').data['subscription']
+        self.assertEqual((info['status'], info['read_only']), ('grace', False))
+        self.assertEqual(self.add_student('G1').status_code, 201)
+
+    def test_payment_extends_from_end_of_paid_period_and_void_restores(self):
+        self.set_end(10)
+        end_before = self.sub.period_end
+        url = f'/api/schools/{self.school_b.pk}/payments/'
+        first = self.client.post(url, {'months': 2, 'amount': '100000'}, format='json').data
+        self.assertEqual(first['period_start'], (end_before + datetime.timedelta(days=1)).isoformat())
+        self.assertEqual(first['period_end'],
+                         (subscriptions.add_months(end_before + datetime.timedelta(days=1), 2)
+                          - datetime.timedelta(days=1)).isoformat())
+        second = self.client.post(url, {'months': 1, 'amount': '50000'}, format='json').data
+
+        # Only the latest payment can be voided; voiding restores the previous end.
+        res = self.client.post(f'{url}{first["id"]}/void/', {'reason': 'خطأ'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post(f'{url}{second["id"]}/void/', {'reason': ''}, format='json')
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post(f'{url}{second["id"]}/void/', {'reason': 'تحويل مرتجع'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.period_end.isoformat(), first['period_end'])
+        detail = self.client.get(f'/api/schools/{self.school_b.pk}/subscription/').data
+        self.assertEqual(len(detail['payments']), 2)
+        self.assertIn('payment_voided', [e['action'] for e in detail['events']])
+
+    def test_paying_during_trial_starts_today(self):
+        self.set_end(20, is_trial=True)
+        res = self.client.post(f'/api/schools/{self.school_b.pk}/payments/',
+                               {'months': 1, 'amount': '50000'}, format='json')
+        self.assertEqual(res.data['period_start'], self.today.isoformat())
+        self.sub.refresh_from_db()
+        self.assertFalse(self.sub.is_trial)
+
+    def test_plan_limits(self):
+        self.basic.max_students = 1
+        self.basic.max_staff = 2
+        self.basic.save()
+        self.assertEqual(self.add_student('L1').status_code, 201)
+        res = self.add_student('L2')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('الحد الأقصى', str(res.data))
+        self.assertEqual(self.b.post('/api/users/', {'username': 'r_cashier', 'password': 'Strong-pass-123',
+                                                    'role': 'finance'}, format='json').status_code, 201)
+        res = self.b.post('/api/users/', {'username': 'r_cashier2', 'password': 'Strong-pass-123',
+                                          'role': 'finance'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        # Upgrading lifts the limit.
+        big = Plan.objects.get(name='المؤسسات')
+        self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': big.pk}, format='json')
+        self.assertEqual(self.add_student('L2').status_code, 201)
+
+    def test_extend_and_complimentary(self):
+        self.set_end(-30)
+        res = self.client.post(f'/api/schools/{self.school_b.pk}/extend/', {'days': 7, 'reason': 'ظرف'},
+                               format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['days_left'], 7)
+        self.set_end(-30)
+        self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'complimentary': True}, format='json')
+        self.assertEqual(self.add_student('C1').status_code, 201)
+
+    def test_console_is_for_platform_admin_only(self):
+        for url in ['/api/platform/overview/', '/api/plans/', f'/api/schools/{self.school_b.pk}/subscription/']:
+            self.assertEqual(self.b.get(url).status_code, 403, url)
+        self.assertEqual(self.b.post(f'/api/schools/{self.school_b.pk}/payments/',
+                                     {'months': 12, 'amount': '1'}, format='json').status_code, 403)
+
+    def test_overview_figures(self):
+        self.client.post(f'/api/schools/{self.school_b.pk}/payments/', {'months': 1, 'amount': '50000'},
+                         format='json')
+        self.add_student('O1')
+        data = self.client.get('/api/platform/overview/').data
+        self.assertEqual(data['totals']['mrr'], '50000.00')
+        self.assertEqual(data['totals']['revenue_this_month'], '50000.00')
+        self.assertEqual(data['by_status']['active'], 1)
+        self.assertEqual(data['by_status']['complimentary'], 1)
+        row = next(r for r in data['schools'] if r['slug'] == 'rowad')
+        self.assertEqual((row['usage']['students'], row['usage']['staff']), (1, 1))
+        self.assertEqual(data['events'][0]['action'], 'payment_recorded')
+
+        self.set_end(-30)
+        data = self.client.get('/api/platform/overview/').data
+        self.assertEqual([r['slug'] for r in data['attention']], ['rowad'])
+        self.assertEqual(data['totals']['mrr'], '0.00')
+
+    def test_plans_are_managed_and_retired(self):
+        res = self.client.post('/api/plans/', {'name': 'خاصة', 'monthly_price': '20000', 'max_students': 100},
+                               format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(self.client.delete(f'/api/plans/{res.data["id"]}/').status_code, 405)
+        self.client.patch(f'/api/plans/{res.data["id"]}/', {'is_active': False}, format='json')
+        res = self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': res.data['id']},
+                                format='json')
+        self.assertEqual(res.status_code, 400)
 
 
 class AuthAndPublicTests(TestCase):

@@ -7,7 +7,7 @@ tenancy.py): staff always work in their own school; a platform admin
 (superuser without a staff profile) picks one with the X-School header.
 """
 
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import School, StaffProfile
 from .tenancy import activate
@@ -90,9 +90,17 @@ class RolePermission(BasePermission):
         role = get_role(request.user)
         if role is None:
             return False
-        if activate_request_school(request) is None:
+        school = activate_request_school(request)
+        if school is None:
             self.message = 'لا توجد مدرسة متاحة لهذا الحساب.'
             return False
+        # An expired subscription leaves the school readable but not writable.
+        # Platform admins can still fix things while supporting a school.
+        if request.method not in SAFE_METHODS and not is_platform_admin(request.user):
+            from .subscriptions import is_read_only
+            if is_read_only(school):
+                self.message = 'انتهى اشتراك المدرسة: النظام في وضع القراءة فقط حتى تجديد الاشتراك.'
+                return False
         role_map = getattr(view, 'role_map', {})
         action = getattr(view, 'action', None) or request.method.lower()
         allowed = role_map.get(action, role_map.get('*', (ADMIN,)))
