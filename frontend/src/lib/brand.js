@@ -2,9 +2,17 @@
 export const PLATFORM_NAME = 'سبورة المقرن';
 export const PLATFORM_NAME_EN = 'Saboura Mogran';
 export const PLATFORM_TAGLINE = 'حيث تلتقي إدارة مدرستك';
+export const TRIAL_DAYS = 30;
 
-// Domains that belong to the platform itself (not a school's public website):
-// their home page goes straight to sign-in.
-export const PLATFORM_HOSTS = ['sabouramogran.stingdev.pro', 'sabouramogran.com', 'www.sabouramogran.com'];
+// Contact channels shown on the website; leave one empty to hide it.
+// whatsapp: international digits only, e.g. '249912345678'.
+export const PLATFORM_CONTACT = {
+    whatsapp: '',
+    phone: '',
+    email: '',
+};
 
-export const isPlatformHost = () => PLATFORM_HOSTS.includes(window.location.hostname);
+// Domains that serve a school's own public website instead of the platform's.
+export const SCHOOL_SITE_HOSTS = ['stingacademy.stingdev.pro'];
+
+export const isSchoolSiteHost = () => SCHOOL_SITE_HOSTS.includes(window.location.hostname);

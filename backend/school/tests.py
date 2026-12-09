@@ -1263,3 +1263,111 @@ class AuthAndPublicTests(TestCase):
         self.assertEqual(res.data['user']['role'], 'admin')
         self.assertEqual(res.cookies['access_token']['samesite'], 'Lax')
         self.assertEqual(client.post('/api/auth/refresh/').status_code, 200)
+
+
+class PlatformRequestTests(TestCase):
+    """The public website's requests: booking, tracking, follow-up and conversion to a school."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.public = APIClient()
+        self.admin = User.objects.create_superuser('owner', 'owner@example.com', 'pw-for-tests')
+        self.console = APIClient()
+        self.console.force_authenticate(self.admin)
+
+    def book(self, **extra):
+        data = {'kind': 'trial', 'contact_name': 'أحمد', 'phone': '0912 345 678', 'email': 'ahmed@example.com',
+                'school_name': 'مدرسة النيلين', 'city': 'الخرطوم', 'students_estimate': 250, **extra}
+        return self.public.post('/api/public/requests/', data, format='json')
+
+    def test_public_plans_list_active_plans_only(self):
+        from school.models import Plan
+        Plan.objects.create(name='قديمة', monthly_price=1, is_active=False)
+        res = self.public.get('/api/public/plans/')
+        self.assertEqual(res.status_code, 200)
+        names = [p['name'] for p in res.data['plans']]
+        self.assertIn('الأساسية', names)
+        self.assertNotIn('قديمة', names)
+        self.assertIn('الخرطوم', res.data['states'])
+
+    def test_booking_gives_a_code_and_notifies(self):
+        res = self.book()
+        self.assertEqual(res.status_code, 201, res.data)
+        code = res.data['code']
+        self.assertRegex(code, r'^SM-[A-Z2-9]{6}$')
+        recipients = sorted(tuple(m.to) for m in mail.outbox)
+        self.assertEqual(recipients, [('ahmed@example.com',), ('owner@example.com',)])
+        self.assertTrue(any(code in m.body for m in mail.outbox))
+
+    def test_validation(self):
+        self.assertEqual(self.book(school_name='').status_code, 400)
+        self.assertEqual(self.book(phone='12').status_code, 400)
+        res = self.public.post('/api/public/requests/', {'kind': 'question', 'contact_name': 'سارة',
+                                                         'phone': '0912345678'}, format='json')
+        self.assertIn('message', res.data)
+
+    def test_honeypot_stores_nothing(self):
+        from school.models import PlatformRequest
+        res = self.book(website='http://spam.example')
+        self.assertEqual(res.status_code, 201)
+        self.assertFalse(PlatformRequest.objects.exists())
+
+    def test_tracking_needs_the_matching_phone(self):
+        code = self.book().data['code']
+        track = lambda phone, c=code: self.public.post('/api/public/requests/track/',
+                                                       {'code': c.lower(), 'phone': phone}, format='json')
+        self.assertEqual(track('0999999999').status_code, 404)
+        self.assertEqual(track('0912345678', 'SM-XXXXXX').status_code, 404)
+        res = track('+249 912 345 678')  # same number, international form
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['status'], 'new')
+        self.assertEqual(len(res.data['updates']), 1)
+        self.assertNotIn('internal_notes', res.data)
+        self.assertNotIn('phone', res.data)
+
+    def test_console_is_for_platform_admins_only(self):
+        self.book()
+        self.assertEqual(self.public.get('/api/platform-requests/').status_code, 401)
+        res = self.console.get('/api/platform-requests/?status=open')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.data['results']), 1)
+        self.assertEqual(res.data['counts']['new'], 1)
+        self.assertEqual(self.console.get('/api/platform/overview/').data['requests_new'], 1)
+
+    def test_progress_shows_public_notes_and_hides_internal_ones(self):
+        code = self.book().data['code']
+        lead_id = self.console.get('/api/platform-requests/').data['results'][0]['id']
+        mail.outbox.clear()
+        res = self.console.post(f'/api/platform-requests/{lead_id}/progress/', {
+            'status': 'scheduled', 'note': 'موعد العرض الأحد 10 صباحاً', 'internal_notes': 'مهتم بالباقة المتقدمة',
+        }, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['internal_notes'], 'مهتم بالباقة المتقدمة')
+        self.assertEqual(len(mail.outbox), 1)
+        tracked = self.public.post('/api/public/requests/track/', {'code': code, 'phone': '0912345678'},
+                                   format='json').data
+        self.assertEqual(tracked['status_display'], 'تم تحديد موعد')
+        self.assertEqual(tracked['updates'][-1]['note'], 'موعد العرض الأحد 10 صباحاً')
+        self.assertNotIn('مهتم', str(tracked))
+        bad = self.console.post(f'/api/platform-requests/{lead_id}/progress/', {'status': 'nope'}, format='json')
+        self.assertEqual(bad.status_code, 400)
+
+    def test_convert_creates_the_school_with_a_trial(self):
+        self.book()
+        lead_id = self.console.get('/api/platform-requests/').data['results'][0]['id']
+        res = self.console.post(f'/api/platform-requests/{lead_id}/convert/', {
+            'slug': 'nilain', 'admin_username': 'nilain_admin', 'admin_password': 'Nilain-pass-2026',
+            'stages': ['primary'], 'trial_days': 14,
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['status'], 'trial')
+        school = School.objects.get(slug='nilain')
+        self.assertEqual(school.name, 'مدرسة النيلين')
+        self.assertEqual(res.data['school'], school.id)
+        self.assertTrue(school.subscription.is_trial)
+        admin = User.objects.get(username='nilain_admin')
+        self.assertEqual(admin.email, 'ahmed@example.com')
+        self.assertEqual(admin.staff_profile.school, school)
+        again = self.console.post(f'/api/platform-requests/{lead_id}/convert/', {'slug': 'other'}, format='json')
+        self.assertEqual(again.status_code, 400)

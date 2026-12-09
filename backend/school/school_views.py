@@ -239,6 +239,10 @@ class PlatformOverviewView(views.APIView):
 
     def get(self, request):
         data = subscriptions.overview()
+        from .models import PlatformRequest
+        data['requests_open'] = PlatformRequest.objects.exclude(
+            status__in=[PlatformRequest.DONE, PlatformRequest.CLOSED]).count()
+        data['requests_new'] = PlatformRequest.objects.filter(status=PlatformRequest.NEW).count()
         data['events'] = PlatformEventSerializer(
             PlatformEvent.objects.select_related('school', 'user')[:25], many=True).data
         return Response(data)

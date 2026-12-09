@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { AlertTriangle, Building2, Plus, TrendingUp, Users, Wallet } from 'lucide-react';
+import { AlertTriangle, Building2, Inbox, Plus, TrendingUp, Users, Wallet } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -121,6 +121,15 @@ function Overview({ data }) {
     const peak = Math.max(1, ...months.map((m) => Number(m.total)));
     return (
         <div className="space-y-6">
+            {data.requests_open > 0 && (
+                <Link to="/dashboard/requests" className="flex items-center justify-between gap-3 rounded-2xl bg-white shadow-lg p-4 ring-1 ring-primary-100 hover:ring-primary-300">
+                    <span className="flex items-center gap-3 text-gray-800 font-bold">
+                        <Inbox className="w-5 h-5 text-primary-600" />
+                        {data.requests_new > 0 ? `${data.requests_new} طلب جديد من الموقع بانتظار التواصل` : `${data.requests_open} طلب مفتوح قيد المتابعة`}
+                    </span>
+                    <span className="text-sm text-primary-700 font-bold">عرض الطلبات ←</span>
+                </Link>
+            )}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <Kpi icon={Building2} label="مدارس نشطة" value={totals.active_schools}
                     hint={totals.suspended_schools ? `${totals.suspended_schools} موقوفة` : null} />
