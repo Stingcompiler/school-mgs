@@ -2047,3 +2047,27 @@ class AdminResetLinkTests(Fixture):
         teacher, _ = self.make_user(StaffProfile.ROLE_TEACHER, 'teach')
         self.assertEqual(self.platform.post(f'{url}{teacher.pk}/reset-link/').status_code, 404)
         self.assertEqual(self.platform.post(f'{url}{self.operator_user.pk}/reset-link/').status_code, 404)
+
+    def test_first_admin_for_a_school_without_one(self):
+        from django.core import mail
+        res = self.platform.post('/api/schools/', {'name': 'مدرسة بلا مدير', 'slug': 'no-head', 'stages': ['primary']},
+                                 format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.school_b = School.objects.get(slug='no-head')
+        url = f'/api/schools/{self.school_b.pk}/admins/'
+        self.assertEqual(self.platform.get(url).data, [])
+        res = self.platform.post(url, {'username': 'b-head', 'email': 'head-b@example.com'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertTrue(res.data['sent_by_email'])
+        self.assertNotIn('link', res.data)
+        self.assertEqual(mail.outbox[-1].to, ['head-b@example.com'])
+        head = User.objects.get(username='b-head')
+        self.assertFalse(head.has_usable_password())  # the operator never knows it
+        self.assertEqual(head.staff_profile.school, self.school_b)
+        self.assertEqual(head.staff_profile.role, StaffProfile.ROLE_ADMIN)
+        # One is enough: the school's admin adds the rest from inside the school.
+        self.assertEqual(self.platform.post(url, {'username': 'b-head2'}, format='json').status_code, 400)
+        # A school with an admin already refuses too; and names must be free.
+        self.assertEqual(self.platform.post(f'/api/schools/{self.school.pk}/admins/', {'username': 'x2'},
+                                            format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {'username': 'x3'}, format='json').status_code, 403)
