@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import {
     AlertTriangle, ArrowRight, Award, CheckCircle2, ChevronLeft, FileText, GraduationCap, KeyRound, Loader2, LogOut,
-    MessageSquare, Paperclip, Phone, Plus, Printer, Search, Send, UserRound, Wallet,
+    Bell, BellOff, MessageSquare, Paperclip, Phone, Plus, Printer, Search, Send, Share, UserRound, Wallet,
 } from 'lucide-react';
 import portalApi from './api';
 import BrandMark from '../components/BrandMark';
@@ -10,6 +10,7 @@ import { PLATFORM_NAME } from '../lib/brand';
 import { OUTCOME_LABELS, formatDate, formatMoney } from '../lib/format';
 import { themeOf } from '../lib/schoolThemes';
 import { ATTACH_ACCEPT, ATTACH_MAX, openBlob } from '../lib/openBlob';
+import { disablePush, enablePush, pushState, registerWorker, setSchoolManifest } from './push';
 
 const field = 'w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-gray-400 focus:ring-2 focus:ring-gray-200 outline-none transition-all';
 
@@ -112,6 +113,14 @@ export function PortalFrame() {
     }
     if (!school) return <Spinner />;
     const theme = themeOf(school.theme);
+    return <PortalShell school={school} theme={theme} />;
+}
+
+function PortalShell({ school, theme }) {
+    useEffect(() => {
+        setSchoolManifest(school.slug, theme.dark);
+        registerWorker();
+    }, [school.slug, theme.dark]);
     return (
         <div className="min-h-screen flex flex-col" style={{ background: theme.tint }} dir="rtl">
             <Outlet context={{ school, theme }} />
@@ -309,6 +318,7 @@ export function PortalSession() {
 
     const signOut = async (everywhere) => {
         if (everywhere && !window.confirm('تسجيل الخروج من كل الأجهزة التي دخلت منها؟')) return;
+        await disablePush().catch(() => {});
         try { await (everywhere ? portalApi.logoutAll() : portalApi.logout()); } catch { /* signed out anyway */ }
         navigate(`/portal/${school.slug}`, { replace: true });
     };
@@ -411,6 +421,7 @@ export function PortalHome() {
                 );
             })}
 
+            <NotifyCard theme={theme} />
             <ContactSchool school={school} />
 
             <div className="text-center print:hidden">
@@ -789,6 +800,7 @@ export function PortalMessages() {
                     {data.notice || 'إرسال الرسائل متوقف حالياً. يمكنك قراءة المحادثات السابقة.'}
                 </p>
             )}
+            {data.conversations.length > 0 && <NotifyCard theme={theme} />}
             {data.conversations.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 text-center text-gray-500">
                     <MessageSquare className="w-10 h-10 mx-auto text-gray-300" />
@@ -984,6 +996,59 @@ export function PortalConversation() {
                     {sendError && <p role="alert" className="text-sm text-red-600">{sendError}</p>}
                 </form>
             )}
+        </div>
+    );
+}
+
+// ------------------------------------------------------------- notifications
+
+export function NotifyCard({ theme }) {
+    const [state, setState] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { pushState().then(setState).catch(() => setState('unsupported')); }, []);
+
+    const turnOn = async () => {
+        setBusy(true);
+        try { setState(await enablePush()); } catch { setState('unsupported'); } finally { setBusy(false); }
+    };
+    const turnOff = async () => {
+        setBusy(true);
+        await disablePush();
+        setState('off');
+        setBusy(false);
+    };
+
+    if (!state || state === 'unsupported') return null;
+    if (state === 'install') {
+        return (
+            <div className="flex gap-3 bg-white/70 rounded-2xl p-4 text-sm text-gray-600">
+                <Share className="w-4 h-4 mt-0.5 shrink-0" style={{ color: theme.main }} />
+                <span>لتصلك إشعارات ردود المدرسة على الآيفون: اضغط زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية»، وافتح البوابة من أيقونتها.</span>
+            </div>
+        );
+    }
+    if (state === 'on') {
+        return (
+            <p className="flex items-center gap-2 text-sm text-gray-600 px-1">
+                <Bell className="w-4 h-4" style={{ color: theme.main }} /> إشعارات ردود المدرسة مفعّلة على هذا الجهاز.
+                <button onClick={turnOff} disabled={busy} className="underline text-gray-500">إيقاف</button>
+            </p>
+        );
+    }
+    if (state === 'denied') {
+        return (
+            <p className="flex gap-2 text-sm text-gray-500 bg-white/70 rounded-2xl p-4">
+                <BellOff className="w-4 h-4 mt-0.5 shrink-0" /> الإشعارات محظورة في هذا المتصفح. اسمح بها من إعدادات الموقع إن أردتها.
+            </p>
+        );
+    }
+    return (
+        <div className="flex items-center gap-3 bg-white rounded-2xl shadow-sm p-4">
+            <Bell className="w-5 h-5 shrink-0" style={{ color: theme.main }} />
+            <p className="flex-1 text-sm text-gray-700">اعرف فور رد المدرسة على رسائلك.</p>
+            <button onClick={turnOn} disabled={busy} className="shrink-0 px-4 py-2 rounded-xl text-white text-sm font-bold disabled:opacity-60" style={{ background: theme.main }}>
+                {busy ? '...' : 'تفعيل الإشعارات'}
+            </button>
         </div>
     );
 }

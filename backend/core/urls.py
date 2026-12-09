@@ -17,8 +17,20 @@ def healthz(request):
     return JsonResponse({'status': 'ok'})
 
 
+def portal_service_worker(request):
+    """Served from the site root so it may control /portal/."""
+    from pathlib import Path
+    from django.http import HttpResponse
+    body = (Path(__file__).resolve().parent.parent / 'school' / 'portal_sw.js').read_text()
+    response = HttpResponse(body, content_type='application/javascript; charset=utf-8')
+    response['Cache-Control'] = 'no-cache'
+    response['Service-Worker-Allowed'] = '/portal/'
+    return response
+
+
 urlpatterns = [
     path('healthz', healthz),
+    path('portal-sw.js', portal_service_worker),
     path('admin/', admin.site.urls),
     path('api/', include('school.urls')),
 ]

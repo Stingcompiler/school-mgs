@@ -383,6 +383,7 @@ class PortalActivateView(views.APIView):
             account.token_version += 1  # sessions from before the reset end
             account.last_login_at = now
             account.save()
+            account.push_subscriptions.all().delete()  # old devices stop getting notifications too
             _log(account, 'activated')
         token = activate(account.school)
         try:
@@ -425,6 +426,7 @@ class PortalLogoutAllView(PortalView):
         account = request.portal_account
         account.token_version += 1
         account.save(update_fields=['token_version'])
+        account.push_subscriptions.all().delete()
         _log(account, 'logout_all')
         return _sign_out(Response({'message': 'تم تسجيل الخروج من كل الأجهزة.'}))
 
@@ -630,6 +632,7 @@ class StudentPortalView(views.APIView):
             account.is_active = action == 'enable'
             if not account.is_active:
                 account.token_version += 1
+                account.push_subscriptions.all().delete()
             account.save(update_fields=['is_active', 'token_version'])
             _log(account, 'enabled' if account.is_active else 'disabled', request.user)
             return Response(self._payload(request, student))

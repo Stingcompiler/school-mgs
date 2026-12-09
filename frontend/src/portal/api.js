@@ -69,6 +69,9 @@ const portalApi = {
     reply: (id, form) => request(`/conversations/${id}/reply/`, { method: 'POST', body: form }),
     /** url as given by the API, e.g. /api/portal/attachments/5/ */
     attachment: (url) => request(url.replace(BASE, ''), { blob: true }),
+    pushStatus: (endpoint) => request(`/push/${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),
+    pushSubscribe: (sub) => request('/push/', { method: 'POST', body: sub }),
+    pushUnsubscribe: (endpoint) => request('/push/', { method: 'DELETE', body: { endpoint } }),
     results: (studentId, yearId) =>
         request(`/students/${studentId}/results/${yearId ? `?year=${yearId}` : ''}`),
 };
