@@ -53,3 +53,5 @@ coverage.xml
 
 # Locally generated Django secret key
 .secret_key
+
+backend/media/

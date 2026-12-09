@@ -19,6 +19,8 @@ id stingacademy >/dev/null 2>&1 || useradd --system --home-dir "$BASE" --shell /
 id stingacademy-deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash stingacademy-deploy
 
 install -d -o root -g root -m 755 "$BASE" "$BASE/bin" "$BASE/releases"
+# Uploads outlive releases; the app writes them, Caddy reads them.
+install -d -o stingacademy -g stingacademy -m 755 "$BASE/media"
 install -o root -g root -m 755 "$HERE/receive-release" "$HERE/deploy-entry" "$HERE/backup.sh" "$BASE/bin/"
 
 # Database and secrets: generated here, written only to the env file.
@@ -42,6 +44,7 @@ DEBUG=false
 SECRET_KEY=$SECRET
 DATABASE_URL=postgres://stingacademy:$DB_PASSWORD@127.0.0.1:5432/stingacademy
 SITE_HOSTS=$HOSTS
+MEDIA_ROOT=$BASE/media
 SITE_URL=https://sabouramogran.stingdev.pro
 TRUST_X_FORWARDED_PROTO=true
 # Password reset email (see docs): EMAIL_HOST=… EMAIL_PORT=587 EMAIL_HOST_USER=… EMAIL_HOST_PASSWORD=… DEFAULT_FROM_EMAIL=…

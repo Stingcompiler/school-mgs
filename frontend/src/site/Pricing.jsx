@@ -72,6 +72,10 @@ export function PlanCards() {
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_students, 'طالب')}</li>
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_staff, 'حساب موظف')}</li>
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> كل مزايا المنصة</li>
+                            <li className={`flex gap-2 ${plan.includes_page ? '' : 'text-gray-400'}`}>
+                                <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_page ? 'text-primary-600' : 'text-gray-300'}`} />
+                                {plan.includes_page ? 'صفحة تعريفية للمدرسة برابطها الخاص' : 'الصفحة التعريفية: إضافة اختيارية'}
+                            </li>
                         </ul>
                         <div className="mt-auto pt-7">
                             <Link to={`/trial?plan=${plan.id}`}

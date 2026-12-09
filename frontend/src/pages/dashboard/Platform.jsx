@@ -224,7 +224,7 @@ function Overview({ data }) {
     );
 }
 
-const emptyPlan = { name: '', monthly_price: '', max_students: '', max_staff: '', description: '' };
+const emptyPlan = { name: '', monthly_price: '', max_students: '', max_staff: '', description: '', includes_page: false };
 
 function Plans({ plans, reload, notify }) {
     const [editing, setEditing] = useState(null);
@@ -285,6 +285,7 @@ function Plans({ plans, reload, notify }) {
                                 <td className="p-3">
                                     <p className="font-medium text-gray-800">{plan.name}{!plan.is_active && ' (موقوفة)'}</p>
                                     <p className="text-xs text-gray-500">{plan.description}</p>
+                                    {plan.includes_page && <p className="text-xs text-primary-700">+ صفحة تعريفية للمدرسة</p>}
                                 </td>
                                 <td className="p-3">{Number(plan.monthly_price) ? formatMoney(plan.monthly_price) : <span className="text-amber-600">غير محدد</span>}</td>
                                 <td className="p-3">{plan.max_students ?? 'بلا حد'}</td>
@@ -321,6 +322,10 @@ function Plans({ plans, reload, notify }) {
                     </label>
                     <label className="text-sm text-gray-600">وصف قصير
                         <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 lg:col-span-5">
+                        <input type="checkbox" checked={!!form.includes_page} onChange={(e) => setForm({ ...form, includes_page: e.target.checked })} />
+                        تشمل الصفحة التعريفية للمدرسة (بدونها تُفعَّل كإضافة لكل مدرسة)
                     </label>
                     <div className="flex gap-2 lg:col-span-5">
                         <button type="submit" className="px-5 py-2 rounded-xl gradient-primary text-white">حفظ</button>

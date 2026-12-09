@@ -7,6 +7,7 @@ import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand'
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
     { to: '/pricing', label: 'الأسعار' },
+    { to: '/schools', label: 'المدارس' },
     { to: '/track', label: 'تتبع طلبك' },
     { to: '/contact', label: 'تواصل معنا' },
 ];

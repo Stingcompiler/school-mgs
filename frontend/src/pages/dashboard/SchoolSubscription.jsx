@@ -94,6 +94,9 @@ function SchoolSubscription() {
         if (window.confirm(message)) run(() => api.updateSubscription(id, { complimentary: !sub.complimentary }), 'تم الحفظ');
     };
 
+    const togglePageAddon = () => run(() => api.updateSubscription(id, { page_addon: !sub.page.addon }),
+        sub.page.addon ? 'أُلغيت إضافة الصفحة التعريفية' : 'فُعّلت إضافة الصفحة التعريفية');
+
     const latestActive = sub.payments.find((p) => !p.voided_at);
 
     return (
@@ -150,6 +153,19 @@ function SchoolSubscription() {
                     <p className="text-xs text-gray-500">الاستخدام</p>
                     <div className="flex justify-between text-sm"><span>طلاب العام الحالي</span><Usage used={sub.usage.students} limit={sub.complimentary ? null : sub.plan.max_students} /></div>
                     <div className="flex justify-between text-sm"><span>حسابات الموظفين</span><Usage used={sub.usage.staff} limit={sub.complimentary ? null : sub.plan.max_staff} /></div>
+                    <div className="border-t border-gray-100 pt-3">
+                        <div className="flex justify-between items-center text-sm">
+                            <span>الصفحة التعريفية</span>
+                            <span className={sub.page.enabled ? 'text-primary-700 font-bold' : 'text-gray-400'}>
+                                {sub.page.source === 'plan' ? 'مضمّنة في الباقة' : sub.page.source === 'complimentary' ? 'مفعّلة (مجانية)' : sub.page.source === 'addon' ? 'مفعّلة كإضافة' : 'غير مفعّلة'}
+                            </span>
+                        </div>
+                        {!sub.page.included && !sub.complimentary && (
+                            <button disabled={busy} onClick={togglePageAddon} className="mt-2 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">
+                                {sub.page.addon ? 'إلغاء الإضافة' : 'تفعيل الصفحة كإضافة'}
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 

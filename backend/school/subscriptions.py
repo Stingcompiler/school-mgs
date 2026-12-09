@@ -68,6 +68,28 @@ def is_read_only(school):
     return status(get_subscription(school)) == EXPIRED
 
 
+def page_access(subscription):
+    """Whether the subscription gives the school a public page, and how."""
+    if subscription is None:
+        return {'enabled': False, 'source': None}
+    if status(subscription) == EXPIRED:
+        source = None
+    elif subscription.complimentary:
+        source = 'complimentary'
+    elif subscription.plan.includes_page:
+        source = 'plan'
+    elif subscription.page_addon:
+        source = 'addon'
+    else:
+        source = None
+    return {'enabled': source is not None, 'source': source, 'addon': subscription.page_addon,
+            'included': subscription.plan.includes_page}
+
+
+def page_enabled(school):
+    return page_access(get_subscription(school))['enabled']
+
+
 # ------------------------------------------------------------------ usage & limits
 
 def usage(school):
@@ -115,6 +137,7 @@ def summary(school, subscription=None):
         'grace_ends': subscription.period_end + datetime.timedelta(days=GRACE_DAYS),
         'read_only': state == EXPIRED,
         'usage': usage(school),
+        'page': page_access(subscription),
     }
 
 

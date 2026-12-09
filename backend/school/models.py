@@ -479,7 +479,7 @@ class ContactMessage(SchoolOwned):
     """Contact message from public visitors."""
     
     name = models.CharField(max_length=200)
-    email = models.EmailField()
+    email = models.EmailField(blank=True)
     phone = models.CharField(max_length=20, blank=True)
     subject = models.CharField(max_length=300)
     message = models.TextField()
@@ -887,6 +887,8 @@ class Plan(models.Model):
     max_students = models.PositiveIntegerField(null=True, blank=True)
     max_staff = models.PositiveIntegerField(null=True, blank=True)
     description = models.CharField(max_length=300, blank=True)
+    # The school's public profile page on the platform comes with the plan.
+    includes_page = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(default=0)
 
@@ -909,6 +911,8 @@ class Subscription(models.Model):
     is_trial = models.BooleanField(default=True)
     period_end = models.DateField()
     complimentary = models.BooleanField(default=False)
+    # The public profile page as an add-on, for plans that don't include it.
+    page_addon = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1035,3 +1039,48 @@ class PlatformRequestUpdate(models.Model):
 
     class Meta:
         ordering = ['created_at', 'id']
+
+
+def _page_upload(instance, filename):
+    import os
+    import secrets
+    ext = os.path.splitext(filename)[1].lower()[:5] or '.jpg'
+    return f'schools/{instance.school_id}/{secrets.token_hex(8)}{ext}'
+
+
+class SchoolPage(models.Model):
+    """
+    A school's public profile page on the platform, at /s/<slug>. Shown
+    only when published by the school and enabled by its subscription
+    (included in the plan, or the add-on).
+    """
+
+    THEMES = [
+        ('green', 'أخضر'), ('blue', 'أزرق'), ('teal', 'فيروزي'), ('indigo', 'نيلي'),
+        ('maroon', 'عنابي'), ('orange', 'برتقالي'),
+    ]
+
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name='page')
+    is_published = models.BooleanField(default=False)
+    tagline = models.CharField(max_length=200, blank=True)
+    about = models.TextField(blank=True)
+    founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    theme = models.CharField(max_length=10, choices=THEMES, default='green')
+    logo = models.ImageField(upload_to=_page_upload, blank=True)
+    cover = models.ImageField(upload_to=_page_upload, blank=True)
+    highlights = models.JSONField(default=list, blank=True)  # [{"title": ..., "text": ...}]
+    show_stages = models.BooleanField(default=True)
+    show_student_count = models.BooleanField(default=False)
+    admissions_open = models.BooleanField(default=False)
+    admissions_note = models.CharField(max_length=300, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    whatsapp = models.CharField(max_length=30, blank=True)
+    email = models.EmailField(blank=True)
+    address = models.CharField(max_length=300, blank=True)
+    map_url = models.URLField(max_length=500, blank=True)
+    facebook_url = models.URLField(max_length=300, blank=True)
+    accept_messages = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'page: {self.school}'

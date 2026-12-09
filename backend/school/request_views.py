@@ -45,7 +45,7 @@ class PublicPlansView(views.APIView):
         return Response({
             'plans': [{
                 'id': p.id, 'name': p.name, 'monthly_price': p.monthly_price, 'max_students': p.max_students,
-                'max_staff': p.max_staff, 'description': p.description,
+                'max_staff': p.max_staff, 'description': p.description, 'includes_page': p.includes_page,
             } for p in plans],
             'states': SUDAN_STATES,
         })

@@ -27,6 +27,9 @@ class ApiService {
             },
         };
 
+        // A header set to undefined is dropped (uploads let the browser set the content type).
+        Object.keys(config.headers).forEach((key) => config.headers[key] === undefined && delete config.headers[key]);
+
         let response = await fetch(url, config);
 
         // Login/logout/refresh report their own 401s; refreshing there would
@@ -489,6 +492,39 @@ class ApiService {
 
     trackPlatformRequest(code, phone) {
         return this.request('/public/requests/track/', { method: 'POST', body: JSON.stringify({ code, phone }) });
+    }
+
+    // ---- schools' public pages
+    getPublicSchools() {
+        return this.request('/public/schools/');
+    }
+
+    getPublicSchoolPage(slug) {
+        return this.request(`/public/schools/${encodeURIComponent(slug)}/`);
+    }
+
+    sendSchoolPageMessage(slug, data) {
+        return this.request(`/public/schools/${encodeURIComponent(slug)}/messages/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getSchoolPage() {
+        return this.request('/school-page/');
+    }
+
+    updateSchoolPage(data) {
+        return this.request('/school-page/', { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    async uploadSchoolPageImage(kind, file) {
+        const body = new FormData();
+        body.append('kind', kind);
+        body.append('file', file);
+        // No JSON content type: the browser sets the multipart boundary.
+        return this.request('/school-page/image/', { method: 'POST', body, headers: { 'Content-Type': undefined } });
+    }
+
+    deleteSchoolPageImage(kind) {
+        return this.request(`/school-page/image/?kind=${kind}`, { method: 'DELETE' });
     }
 
     // ---- platform requests (console)
