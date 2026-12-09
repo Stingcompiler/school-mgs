@@ -13,7 +13,6 @@ import logging
 from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Avg, F, Q
 from django.http import FileResponse
@@ -134,14 +133,16 @@ def _notify_school(conversation):
                  .values_list('user__email', flat=True) if e})
     if not to:
         return
-    text = (f'رسالة جديدة من بوابة أولياء الأمور عن الطالب {conversation.student.name}.\n'
-            f'الموضوع: {conversation.get_topic_display()} · {conversation.subject}\n\n'
-            'افتحها من لوحة المدرسة: رسائل الطلاب وأولياء الأمور.')
-    try:
-        send_mail(f'رسالة جديدة: {conversation.subject} · {settings.PLATFORM_NAME}', text,
-                  settings.DEFAULT_FROM_EMAIL, to, fail_silently=False)
-    except Exception:
-        logger.exception('Could not send family message email')
+    from . import emails
+    site = emails.site_url()
+    emails.send(
+        to, f'رسالة جديدة: {conversation.subject}', school=school.name,
+        title='رسالة جديدة من ولي أمر',
+        paragraphs=['وصلت رسالة جديدة من بوابة أولياء الأمور. افتحها من لوحة المدرسة للرد عليها.'],
+        facts=[('الطالب', conversation.student.name), ('الموضوع', conversation.get_topic_display()),
+               ('العنوان', conversation.subject)],
+        button_label='فتح الرسائل', button_url=f'{site}/dashboard/family-messages' if site else '',
+    )
 
 
 # ------------------------------------------------------------- portal side
