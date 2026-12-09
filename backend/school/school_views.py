@@ -236,9 +236,47 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
         return (User.objects.filter(staff_profile__school=school, staff_profile__role=StaffProfile.ROLE_ADMIN)
                 .order_by('username'))
 
-    @action(detail=True, methods=['get'])
+    def _issue_link(self, request, school, admin, action_name, new_account=False):
+        """A single-use link to set the password: by email if the account has one, else handed back."""
+        from . import password_reset
+        link = password_reset.reset_link(request, admin)
+        minutes = settings.PASSWORD_RESET_TIMEOUT // 60
+        if admin.email:
+            password_reset.send_platform_link(request, admin, link, new_account=new_account)
+            subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
+            return {'sent_by_email': True, 'minutes': minutes}
+        # No email: the operator hands the link over (WhatsApp, phone). The
+        # school's admins see a notice that it happened (UserSerializer.platform_notices).
+        subscriptions.log(action_name, request.user, school, f'{admin.username} · رابط مباشر')
+        return {'sent_by_email': False, 'link': link, 'minutes': minutes}
+
+    @action(detail=True, methods=['get', 'post'])
     def admins(self, request, pk=None):
+        """GET lists the admin accounts. POST creates the first one, for a school
+        with no active admin; the operator never sets or sees its password."""
         school = self.get_object()
+        if request.method == 'POST':
+            if self._admins(school).filter(is_active=True).exists():
+                raise ValidationError({'error': 'للمدرسة مدير بالفعل. يضيف مديرها بقية الحسابات من داخل المدرسة.'})
+            username = str(request.data.get('username', '')).strip()
+            email = str(request.data.get('email', '')).strip()
+            if not username:
+                raise ValidationError({'username': 'أدخل اسم الدخول.'})
+            if User.objects.filter(username__iexact=username).exists():
+                raise ValidationError({'username': 'اسم الدخول مستخدم.'})
+            if email:
+                try:
+                    serializers.EmailField().run_validation(email)
+                except serializers.ValidationError:
+                    raise ValidationError({'email': 'بريد إلكتروني غير صالح.'})
+            with transaction.atomic():
+                admin = User(username=username, email=email,
+                             first_name=str(request.data.get('first_name', '')).strip()[:150])
+                admin.set_unusable_password()
+                admin.save()
+                StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
+            result = self._issue_link(request, school, admin, 'admin_created', new_account=True)
+            return Response({**result, 'username': admin.username}, status=status.HTTP_201_CREATED)
         return Response([{
             'id': u.pk, 'username': u.username, 'is_active': u.is_active,
             'has_email': bool(u.email), 'last_login': u.last_login,
@@ -246,21 +284,11 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
 
     @action(detail=True, methods=['post'], url_path=r'admins/(?P<user_id>\d+)/reset-link')
     def admin_reset_link(self, request, pk=None, user_id=None):
-        from . import password_reset
         school = self.get_object()
         admin = self._admins(school).filter(pk=user_id, is_active=True).first()
         if admin is None:
             return Response({'error': 'حساب مدير غير موجود أو موقوف في هذه المدرسة.'}, status=status.HTTP_404_NOT_FOUND)
-        link = password_reset.reset_link(request, admin)
-        minutes = settings.PASSWORD_RESET_TIMEOUT // 60
-        if admin.email:
-            password_reset.send_platform_link(request, admin, link)
-            subscriptions.log('admin_reset_link', request.user, school, f'{admin.username} · بالبريد')
-            return Response({'sent_by_email': True, 'minutes': minutes})
-        # No email: the operator hands the link over (WhatsApp, phone). The
-        # school's admins see a notice that it happened (UserSerializer.platform_notices).
-        subscriptions.log('admin_reset_link', request.user, school, f'{admin.username} · رابط مباشر')
-        return Response({'sent_by_email': False, 'link': link, 'minutes': minutes})
+        return Response(self._issue_link(request, school, admin, 'admin_reset_link'))
 
     @action(detail=True, methods=['post'])
     def extend(self, request, pk=None):

@@ -632,6 +632,10 @@ class ApiService {
         return this.request(`/schools/${schoolId}/admins/`);
     }
 
+    createSchoolAdmin(schoolId, data) {
+        return this.request(`/schools/${schoolId}/admins/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
     sendAdminResetLink(schoolId, userId) {
         return this.request(`/schools/${schoolId}/admins/${userId}/reset-link/`, { method: 'POST' });
     }

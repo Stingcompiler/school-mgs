@@ -269,7 +269,26 @@ function AdminAccess({ schoolId, notify, onSent }) {
     const [admins, setAdmins] = useState(null);
     const [result, setResult] = useState(null);
     const [busy, setBusy] = useState(false);
-    useEffect(() => { api.getSchoolAdmins(schoolId).then(setAdmins).catch(() => setAdmins([])); }, [schoolId]);
+    const [form, setForm] = useState({ username: '', email: '', first_name: '' });
+    const loadAdmins = () => api.getSchoolAdmins(schoolId).then(setAdmins).catch(() => setAdmins([]));
+    useEffect(() => { loadAdmins(); }, [schoolId]);
+
+    const create = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+            const res = await api.createSchoolAdmin(schoolId, form);
+            setResult(res);
+            notify('success', res.sent_by_email ? 'أُنشئ الحساب وأُرسل رابط كلمة المرور إلى بريده' : 'أُنشئ الحساب');
+            setForm({ username: '', email: '', first_name: '' });
+            await loadAdmins();
+            onSent();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إنشاء الحساب'));
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const send = async (admin) => {
         const how = admin.has_email ? 'سيُرسل الرابط إلى بريد الحساب.' : 'الحساب بلا بريد: سيظهر الرابط هنا لتسلّمه للمدير بنفسك.';
@@ -298,7 +317,33 @@ function AdminAccess({ schoolId, notify, onSent }) {
             <p className="text-sm text-gray-500 mt-1 mb-4">
                 لمدير لا يستطيع الدخول: رابط لمرة واحدة يعيّن به كلمة مرور جديدة بنفسه. لا تُعرض هنا أي بيانات من داخل المدرسة.
             </p>
-            {admins.length === 0 ? <p className="text-gray-500 text-sm">لا توجد حسابات مديرين.</p> : (
+            {!admins.some((a) => a.is_active) && (
+                <form onSubmit={create} className="mb-4 p-4 rounded-xl bg-gray-50 space-y-3">
+                    <p className="text-sm text-gray-700">
+                        لا يوجد مدير نشط لهذه المدرسة. أنشئ حساب المدير الأول؛ يختار المدير كلمة المرور بنفسه من رابط يصله
+                        (إلى بريده، أو تسلّمه له إن لم يكن له بريد). بعدها يضيف هو بقية الموظفين من داخل المدرسة.
+                    </p>
+                    <div className="grid sm:grid-cols-3 gap-3">
+                        <label className="text-sm text-gray-600">اسم الدخول
+                            <input required dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })}
+                                className={`${smallInputClass} mt-1 w-full`} autoComplete="off" />
+                        </label>
+                        <label className="text-sm text-gray-600">البريد الإلكتروني (يُفضّل)
+                            <input type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                className={`${smallInputClass} mt-1 w-full`} autoComplete="off" />
+                        </label>
+                        <label className="text-sm text-gray-600">اسم المدير
+                            <input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+                                className={`${smallInputClass} mt-1 w-full`} autoComplete="off" />
+                        </label>
+                    </div>
+                    <button type="submit" disabled={busy}
+                        className="px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-medium disabled:opacity-50">
+                        إنشاء حساب المدير
+                    </button>
+                </form>
+            )}
+            {admins.length === 0 ? null : (
                 <ul className="divide-y divide-gray-100">
                     {admins.map((a) => (
                         <li key={a.id} className="py-3 flex flex-wrap items-center gap-3">
