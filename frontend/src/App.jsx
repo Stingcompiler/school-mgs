@@ -21,6 +21,7 @@ import Platform from './pages/dashboard/Platform'
 import SchoolSubscription from './pages/dashboard/SchoolSubscription'
 import PlatformAnalytics from './pages/dashboard/PlatformAnalytics'
 import { PageTracker } from './lib/analytics'
+import { isPlatformHost } from './lib/brand'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
@@ -37,7 +38,7 @@ function App() {
                 <PageTracker />
                 <Routes>
                     {/* Public Routes */}
-                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/" element={isPlatformHost() ? <Navigate to="/dashboard" replace /> : <LandingPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />

@@ -2,14 +2,20 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3 } from 'lucide-react';
-import { useState } from 'react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import BrandMark from '../BrandMark';
+import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
 
 function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, switchSchool } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    useEffect(() => {
+        document.title = schoolName ? `${schoolName} · ${PLATFORM_NAME}` : PLATFORM_NAME;
+    }, [schoolName]);
 
     const handleLogout = async () => {
         await logout();
@@ -51,12 +57,10 @@ function DashboardLayout() {
                     {/* Logo */}
                     <div className="p-6 border-b border-gray-100">
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center shadow-lg shadow-primary-500/30">
-                                <GraduationCap className="w-7 h-7 text-white" />
-                            </div>
+                            <BrandMark className="w-12 h-12 shrink-0 drop-shadow" />
                             <div>
                                 <h1 className="font-bold text-gray-800">{schoolName || 'لا توجد مدرسة'}</h1>
-                                <p className="text-sm text-gray-500">لوحة الإدارة</p>
+                                <p className="text-xs text-gray-500">{PLATFORM_NAME}</p>
                             </div>
                         </div>
                     </div>

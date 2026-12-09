@@ -232,3 +232,6 @@ PASSWORD_RESET_TIMEOUT = 60 * 60
 
 # Address of the site used in emailed links, e.g. https://stingacdemy.pythonanywhere.com
 SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')
+
+# The platform's name, used in emails.
+PLATFORM_NAME = os.environ.get('PLATFORM_NAME', 'سبورة المقرن')

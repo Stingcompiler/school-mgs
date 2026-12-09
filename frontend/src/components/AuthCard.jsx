@@ -1,9 +1,12 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import logo from '../assets/sl.jpg';
+import BrandMark from './BrandMark';
+import { PLATFORM_NAME } from '../lib/brand';
 
 /** The centered card used by the login and password reset pages. */
 export default function AuthCard({ title, subtitle, error, success, children }) {
+    useEffect(() => { document.title = `${title} · ${PLATFORM_NAME}`; }, [title]);
     return (
         <div className="min-h-screen flex items-center justify-center gradient-hero p-4" dir="rtl">
             <div className="w-full max-w-md relative z-10">
@@ -12,11 +15,8 @@ export default function AuthCard({ title, subtitle, error, success, children }) 
                 </Link>
                 <div className="bg-white rounded-3xl shadow-2xl p-8 animate-fadeIn">
                     <div className="text-center mb-8">
-                        <div className="w-20 h-20 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary-500/30">
-                            <div className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center bg-white shadow-sm ring-1 ring-gray-100">
-                                <img src={logo} alt="" className="w-full h-full object-contain" />
-                            </div>
-                        </div>
+                        <BrandMark className="w-16 h-16 mx-auto mb-2 drop-shadow-lg" />
+                        <p className="text-sm font-bold text-primary-700 mb-4">{PLATFORM_NAME}</p>
                         <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
                         {subtitle && <p className="text-gray-500 mt-2">{subtitle}</p>}
                     </div>

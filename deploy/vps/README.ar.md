@@ -1,6 +1,7 @@
 # النشر على الخادم (VPS)
 
-الموقع: `https://stingacademy.stingdev.pro` (وقبل ربط النطاق: `https://stingacademy.51-161-178-11.sslip.io`).
+المنصة: **سبورة المقرن** على `https://sabouramogran.com`، وأيضاً `https://stingacademy.stingdev.pro`.
+قبل ربط النطاقين تعمل على `https://stingacademy.51-161-178-11.sslip.io`.
 
 ## كيف يعمل النشر التلقائي
 
