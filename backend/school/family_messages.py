@@ -27,7 +27,6 @@ from . import push, subscriptions
 from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
 from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, RolePermission, get_role
 from .portal import PortalView, _current_enrollment, _student_of
-from .support import require_family_messages
 
 logger = logging.getLogger(__name__)
 
@@ -274,12 +273,6 @@ STAFF_ROLES = (ADMIN, FINANCE, ACADEMIC, REGISTRAR)
 class StaffMessagesBase(views.APIView):
     permission_classes = [RolePermission]
     role_map = {'*': STAFF_ROLES}
-    private = True  # message content: hidden from platform support unless the school allows it
-
-    def check_permissions(self, request):
-        super().check_permissions(request)
-        if self.private:
-            require_family_messages(request)
 
     def visible(self, request):
         return Conversation.objects.filter(school=request.school, topic__in=topics_for(get_role(request.user)))
@@ -325,7 +318,6 @@ class FamilyMessagesView(StaffMessagesBase):
 
 
 class FamilyMessagesSummaryView(StaffMessagesBase):
-    private = False  # counts only
     def get(self, request):
         convs = self.visible(request)
         data = {

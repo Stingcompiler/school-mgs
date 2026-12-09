@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Layers, Receipt, UserCog, Plus, Trash2, CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react';
+import { CalendarDays, Layers, Receipt, UserCog, Plus, Trash2, CheckCircle2, KeyRound } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { FEE_KINDS, ROLE_LABELS, errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
@@ -10,7 +10,6 @@ const TABS = [
     { key: 'fees', label: 'خطط الرسوم', icon: Receipt },
     { key: 'users', label: 'المستخدمون', icon: UserCog },
     { key: 'portal', label: 'بوابة أولياء الأمور', icon: KeyRound },
-    { key: 'privacy', label: 'الخصوصية ودعم المنصة', icon: ShieldCheck },
 ];
 
 function Card({ title, children, actions }) {
@@ -547,85 +546,6 @@ function UsersTab({ notify }) {
 
 // ------------------------------------------------------------------ portal
 
-/**
- * What platform support may see, and everything it did here. Only the
- * school's own admin can change the permission; the log cannot be edited.
- */
-function PrivacyTab({ notify }) {
-    const { isPlatformAdmin } = useAuth();
-    const [data, setData] = useState(null);
-    useEffect(() => { api.supportLog().then(setData).catch(() => setData(false)); }, []);
-
-    const toggle = async () => {
-        try {
-            const res = await api.setSupportFamilyMessages(!data.family_messages_allowed);
-            setData({ ...data, ...res });
-            notify('success', 'تم الحفظ');
-        } catch (err) {
-            notify('error', errorText(err, 'تعذر الحفظ'));
-        }
-    };
-
-    if (data === null) return null;
-    if (data === false) return <Card title="الخصوصية ودعم المنصة"><p className="text-gray-500">تعذر التحميل.</p></Card>;
-    return (
-        <div className="space-y-6">
-            <Card title="ما يراه فريق دعم المنصة">
-                <ul className="text-sm text-gray-600 space-y-1.5 mb-4 list-disc pr-5">
-                    <li>يدخل فريق المنصة بياناتكم للقراءة فقط، وبعد التحقق بخطوتين.</li>
-                    <li>لا يعدّل شيئاً إلا في «وضع الدعم»: يذكر السبب، ولمدة ساعة.</li>
-                    <li>كل دخول وكل تعديل يظهر في السجل أدناه، ولا يمكن تعديل السجل أو حذفه.</li>
-                </ul>
-                <label className={`flex items-start gap-3 p-4 rounded-xl bg-gray-50 ${isPlatformAdmin ? 'opacity-60' : 'cursor-pointer'}`}>
-                    <input type="checkbox" checked={data.family_messages_allowed} onChange={toggle} disabled={isPlatformAdmin}
-                        className="mt-1 w-5 h-5 accent-primary-600" />
-                    <span>
-                        <span className="block font-medium text-gray-800">السماح لفريق المنصة بقراءة رسائل أولياء الأمور</span>
-                        <span className="block text-sm text-gray-500">
-                            مغلق افتراضياً: الرسائل بينكم وبين الأسر. فعّلوه مؤقتاً إن طلبتم مساعدة في محادثة معينة.
-                            {isPlatformAdmin && ' يغيّره مدير المدرسة فقط.'}
-                        </span>
-                    </span>
-                </label>
-            </Card>
-            <Card title="سجل دخول فريق المنصة">
-                {data.results.length === 0 ? (
-                    <p className="text-gray-500">لم يدخل فريق المنصة بيانات مدرستكم.</p>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr className="text-gray-500 border-b border-gray-100">
-                                    <th className="text-right py-2 font-medium">الوقت</th>
-                                    <th className="text-right py-2 font-medium">الحساب</th>
-                                    <th className="text-right py-2 font-medium">النوع</th>
-                                    <th className="text-right py-2 font-medium">التفاصيل</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data.results.map((r) => (
-                                    <tr key={r.id} className="border-b border-gray-50 align-top">
-                                        <td className="py-2 whitespace-nowrap text-gray-600">{new Date(r.created_at).toLocaleString('ar')}</td>
-                                        <td className="py-2" dir="ltr">{r.username}</td>
-                                        <td className="py-2">
-                                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${r.kind === 'write' ? 'bg-amber-100 text-amber-800' : r.kind === 'view' ? 'bg-gray-100 text-gray-700' : 'bg-blue-100 text-blue-800'}`}>
-                                                {r.kind_display}
-                                            </span>
-                                        </td>
-                                        <td className="py-2 text-gray-600">
-                                            {r.detail || (r.method && <span dir="ltr" className="font-mono text-xs">{r.method} {r.path}</span>)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </Card>
-        </div>
-    );
-}
-
 function PortalTab({ notify }) {
     const [data, setData] = useState(null);
     useEffect(() => { api.getPortalSettings().then(setData).catch(() => setData(false)); }, []);
@@ -782,7 +702,6 @@ function Settings() {
             {tab === 'fees' && <FeesTab notify={notify} />}
             {tab === 'users' && <UsersTab notify={notify} />}
             {tab === 'portal' && <PortalTab notify={notify} />}
-            {tab === 'privacy' && <PrivacyTab notify={notify} />}
         </div>
     );
 }

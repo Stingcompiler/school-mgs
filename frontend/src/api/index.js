@@ -4,7 +4,7 @@
 
 const API_BASE = '/api';
 
-// A platform admin works in one school at a time; staff always get their own.
+// Was the operator's chosen school; only cleared now (see AuthContext).
 export const SCHOOL_KEY = 'schoolId';
 
 class ApiService {
@@ -14,7 +14,6 @@ class ApiService {
             credentials: 'include', // Important for cookies
             headers: {
                 'Content-Type': 'application/json',
-                ...(localStorage.getItem(SCHOOL_KEY) ? { 'X-School': localStorage.getItem(SCHOOL_KEY) } : {}),
             },
         };
 
@@ -130,33 +129,13 @@ class ApiService {
         return this.request('/auth/login/otp/', { method: 'POST', body: JSON.stringify({ ticket, code }) });
     }
 
-    // Platform operator: two-step sign-in and support access (see backend/school/support.py)
+    // Platform operator: two-step sign-in (see backend/school/operator_auth.py)
     twoFactorSetup() {
         return this.request('/auth/two-factor/setup/', { method: 'POST' });
     }
 
     twoFactorEnable(code) {
         return this.request('/auth/two-factor/enable/', { method: 'POST', body: JSON.stringify({ code }) });
-    }
-
-    supportStatus() {
-        return this.request('/support/');
-    }
-
-    startSupport(reason) {
-        return this.request('/support/session/', { method: 'POST', body: JSON.stringify({ reason }) });
-    }
-
-    endSupport() {
-        return this.request('/support/session/', { method: 'DELETE' });
-    }
-
-    supportLog() {
-        return this.request('/support/log/');
-    }
-
-    setSupportFamilyMessages(allowed) {
-        return this.request('/support/log/', { method: 'PATCH', body: JSON.stringify({ family_messages: allowed }) });
     }
 
     logout() {

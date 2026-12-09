@@ -20,7 +20,7 @@ const emptyForm = () => ({
 
 /** Platform administration: add schools, give each its first admin, deactivate. */
 function Schools() {
-    const { isPlatformAdmin, user, switchSchool } = useAuth();
+    const { isPlatformAdmin } = useAuth();
     const [schools, setSchools] = useState([]);
     const [plans, setPlans] = useState([]);
     const [form, setForm] = useState(emptyForm());
@@ -98,7 +98,7 @@ function Schools() {
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">المدارس</h1>
                 <p className="text-gray-500">
-                    كل مدرسة منفصلة ببياناتها وموظفيها. موظفو المدرسة لا يرون إلا مدرستهم؛ وأنت تتنقل بينها من القائمة الجانبية.
+                    كل مدرسة منفصلة ببياناتها وموظفيها. هنا الاشتراك والأعداد فقط؛ بيانات الطلاب والرسوم والرسائل تخص المدرسة ولا تُفتح من المنصة.
                 </p>
             </div>
 
@@ -113,7 +113,6 @@ function Schools() {
                                 <div>
                                     <p className={`font-bold ${s.is_active ? 'text-gray-800' : 'text-gray-400'}`}>
                                         {s.name}
-                                        {user.school?.id === s.id && <span className="mr-2 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs font-normal">الحالية</span>}
                                         {!s.is_active && <span className="mr-2 text-xs font-normal">(موقوفة)</span>}
                                     </p>
                                     <p className="text-xs text-gray-500">
@@ -130,9 +129,6 @@ function Schools() {
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 <Link to={`/dashboard/schools/${s.id}`} className="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm">الاشتراك</Link>
-                                {s.is_active && user.school?.id !== s.id && (
-                                    <button onClick={() => switchSchool(s.id)} className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm">فتح</button>
-                                )}
                                 <button onClick={() => rename(s)} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">تعديل الاسم</button>
                                 <button onClick={() => toggleActive(s)} className={`px-3 py-1.5 rounded-lg text-sm ${s.is_active ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-700'}`}>
                                     {s.is_active ? 'إيقاف' : 'تفعيل'}

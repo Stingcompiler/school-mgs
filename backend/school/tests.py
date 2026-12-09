@@ -19,19 +19,12 @@ from school.models import (
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
-    SupportSession,
 )
 
 
-def as_operator(client, user, *schools):
-    """
-    Sign `client` in as the platform operator the way production requires:
-    a two-step sign-in, and a support session in `schools` (default: all).
-    """
+def as_operator(client, user):
+    """Sign `client` in as the platform operator the way production requires: with two-step sign-in."""
     client.force_authenticate(user, token={'mfa': True})
-    for school in (schools or School.objects.all()):
-        SupportSession.objects.create(school=school, user=user, reason='tests',
-                                      expires_at=timezone.now() + datetime.timedelta(hours=2))
 
 User = get_user_model()
 
@@ -72,9 +65,14 @@ class Fixture(TestCase):
                         due_date=datetime.date(2020, 1, n) if n <= 2 else None,
                     )
 
-        self.admin = User.objects.create_superuser('admin', 'a@example.com', 'pw-for-tests')
+        # The school's own admin; the platform operator works apart (self.platform).
+        self.admin = User.objects.create_user('admin', 'a@example.com', 'pw-for-tests')
+        StaffProfile.objects.create(user=self.admin, role=StaffProfile.ROLE_ADMIN, school=self.school)
         self.client = APIClient()
-        as_operator(self.client, self.admin)
+        self.client.force_authenticate(self.admin)
+        self.operator_user = User.objects.create_superuser('platform-op', 'op@example.com', 'pw-for-tests')
+        self.platform = APIClient()
+        as_operator(self.platform, self.operator_user)
 
     def make_user(self, role, username=None):
         user = User.objects.create_user(username or role, password='pw-for-tests')
@@ -463,8 +461,8 @@ class RoleTests(Fixture):
         school_admin, client = self.make_user(StaffProfile.ROLE_ADMIN, 'school_admin')
         res = client.patch(f'/api/users/{school_admin.pk}/', {'is_active': False}, format='json')
         self.assertEqual(res.status_code, 400)
-        # The platform admin is not one of the school's accounts.
-        self.assertEqual(self.client.patch(f'/api/users/{self.admin.pk}/', {'is_active': False},
+        # The platform operator is not one of the school's accounts.
+        self.assertEqual(self.client.patch(f'/api/users/{self.operator_user.pk}/', {'is_active': False},
                                            format='json').status_code, 404)
 
 
@@ -845,7 +843,7 @@ class MultiSchoolTests(ExamFixture):
         self.teacher_a, _ = self.make_user(StaffProfile.ROLE_TEACHER, 'teacher_a')
         ContactMessage.objects.create(name='x', email='x@example.com', subject='s', message='m')
 
-        res = self.client.post('/api/schools/', {
+        res = self.platform.post('/api/schools/', {
             'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
             'admin_username': 'nile_admin', 'admin_password': 'Nile-pass-2026',
         }, format='json')
@@ -946,28 +944,28 @@ class MultiSchoolTests(ExamFixture):
         self.assertEqual(self.b.post('/api/subjects/', {'name': self.arabic.name}, format='json').status_code, 400)
         self.assertEqual(Student._base_manager.filter(student_code=self.sci.student_code).count(), 2)
 
-    def test_school_staff_cannot_manage_schools_and_platform_admin_switches(self):
+    def test_school_staff_cannot_manage_schools_and_operator_cannot_open_schools(self):
         self.assertEqual(self.b.get('/api/schools/').status_code, 403)
         _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
         self.assertEqual(registrar.get('/api/schools/').status_code, 403)
 
-        schools = self.client.get('/api/schools/').data
+        schools = self.platform.get('/api/schools/').data
         self.assertEqual([s['slug'] for s in schools], [self.school.slug, 'nile'])
-        me = self.client.get('/api/auth/me/').data
+        me = self.platform.get('/api/auth/me/').data
         self.assertTrue(me['is_platform_admin'])
-        self.assertEqual(len(me['schools']), 2)
-        # Platform admin sees A by default and B when asking for it.
-        self.assertEqual(len(self.client.get('/api/students/?year=all').data), 2)
-        res = self.client.get('/api/students/?year=all', HTTP_X_SCHOOL=str(self.school_b.pk))
-        self.assertEqual(len(res.data), 0)
-        self.assertEqual(self.client.get('/api/auth/me/', HTTP_X_SCHOOL=str(self.school_b.pk)).data['school']['name'],
-                         'مدرسة النيل')
+        self.assertEqual((me['school'], me['schools'], me['subscription']), (None, [], None))
+        # The operator sees the platform's figures, never a school's own data.
+        for school in (self.school, self.school_b):
+            for url in ('/api/students/?year=all', '/api/dashboard/stats/', '/api/payments/', '/api/family-messages/'):
+                res = self.platform.get(url, HTTP_X_SCHOOL=str(school.pk))
+                self.assertEqual(res.status_code, 403, url)
+                self.assertIn('لا يفتح بيانات المدارس', str(res.data))
         # Staff can't switch with the header.
         res = self.b.get('/api/students/?year=all', HTTP_X_SCHOOL=str(self.school.pk))
         self.assertEqual(len(res.data), 0)
 
     def test_deactivated_school_locks_its_staff_out(self):
-        self.client.patch(f'/api/schools/{self.school_b.pk}/', {'is_active': False}, format='json')
+        self.platform.patch(f'/api/schools/{self.school_b.pk}/', {'is_active': False}, format='json')
         self.assertEqual(self.b.get('/api/students/').status_code, 403)
         res = APIClient().post('/api/auth/login/', {'username': 'nile_admin', 'password': 'Nile-pass-2026'},
                                format='json')
@@ -989,7 +987,7 @@ class SubscriptionTests(Fixture):
         self.basic = Plan.objects.get(name='الأساسية')
         self.basic.monthly_price = 50000
         self.basic.save()
-        res = self.client.post('/api/schools/', {
+        res = self.platform.post('/api/schools/', {
             'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary'],
             'admin_username': 'rowad_admin', 'admin_password': 'Rowad-pass-2026',
         }, format='json')
@@ -1029,16 +1027,13 @@ class SubscriptionTests(Fixture):
         res = self.add_student('R1')
         self.assertEqual(res.status_code, 403)
         self.assertIn('القراءة فقط', str(res.data))
-        # The platform operator can still act in the school, inside a support session.
-        new_student = {'student_code': 'R0', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
-                       'grade_level': self.grade_b()}
-        res = self.client.post('/api/students/', new_student, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
+        # The platform operator does not work inside schools; payment unlocks it.
+        res = self.platform.post('/api/students/', {'student_code': 'R0', 'name': 'x', 'parent_name': 'p',
+                                                    'parent_phone': '1', 'grade_level': self.grade_b()},
+                                 format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
         self.assertEqual(res.status_code, 403)
-        as_operator(self.client, self.admin, self.school_b)
-        res = self.client.post('/api/students/', new_student, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
-        self.assertEqual(res.status_code, 201, res.data)
 
-        res = self.client.post(f'/api/schools/{self.school_b.pk}/payments/',
+        res = self.platform.post(f'/api/schools/{self.school_b.pk}/payments/',
                                {'months': 1, 'amount': '50000', 'reference': 'TRX-1'}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data['period_start'], self.today.isoformat())
@@ -1055,29 +1050,29 @@ class SubscriptionTests(Fixture):
         self.set_end(10)
         end_before = self.sub.period_end
         url = f'/api/schools/{self.school_b.pk}/payments/'
-        first = self.client.post(url, {'months': 2, 'amount': '100000'}, format='json').data
+        first = self.platform.post(url, {'months': 2, 'amount': '100000'}, format='json').data
         self.assertEqual(first['period_start'], (end_before + datetime.timedelta(days=1)).isoformat())
         self.assertEqual(first['period_end'],
                          (subscriptions.add_months(end_before + datetime.timedelta(days=1), 2)
                           - datetime.timedelta(days=1)).isoformat())
-        second = self.client.post(url, {'months': 1, 'amount': '50000'}, format='json').data
+        second = self.platform.post(url, {'months': 1, 'amount': '50000'}, format='json').data
 
         # Only the latest payment can be voided; voiding restores the previous end.
-        res = self.client.post(f'{url}{first["id"]}/void/', {'reason': 'خطأ'}, format='json')
+        res = self.platform.post(f'{url}{first["id"]}/void/', {'reason': 'خطأ'}, format='json')
         self.assertEqual(res.status_code, 400)
-        res = self.client.post(f'{url}{second["id"]}/void/', {'reason': ''}, format='json')
+        res = self.platform.post(f'{url}{second["id"]}/void/', {'reason': ''}, format='json')
         self.assertEqual(res.status_code, 400)
-        res = self.client.post(f'{url}{second["id"]}/void/', {'reason': 'تحويل مرتجع'}, format='json')
+        res = self.platform.post(f'{url}{second["id"]}/void/', {'reason': 'تحويل مرتجع'}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.sub.refresh_from_db()
         self.assertEqual(self.sub.period_end.isoformat(), first['period_end'])
-        detail = self.client.get(f'/api/schools/{self.school_b.pk}/subscription/').data
+        detail = self.platform.get(f'/api/schools/{self.school_b.pk}/subscription/').data
         self.assertEqual(len(detail['payments']), 2)
         self.assertIn('payment_voided', [e['action'] for e in detail['events']])
 
     def test_paying_during_trial_starts_today(self):
         self.set_end(20, is_trial=True)
-        res = self.client.post(f'/api/schools/{self.school_b.pk}/payments/',
+        res = self.platform.post(f'/api/schools/{self.school_b.pk}/payments/',
                                {'months': 1, 'amount': '50000'}, format='json')
         self.assertEqual(res.data['period_start'], self.today.isoformat())
         self.sub.refresh_from_db()
@@ -1098,17 +1093,17 @@ class SubscriptionTests(Fixture):
         self.assertEqual(res.status_code, 400)
         # Upgrading lifts the limit.
         big = Plan.objects.get(name='المؤسسات')
-        self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': big.pk}, format='json')
+        self.platform.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': big.pk}, format='json')
         self.assertEqual(self.add_student('L2').status_code, 201)
 
     def test_extend_and_complimentary(self):
         self.set_end(-30)
-        res = self.client.post(f'/api/schools/{self.school_b.pk}/extend/', {'days': 7, 'reason': 'ظرف'},
+        res = self.platform.post(f'/api/schools/{self.school_b.pk}/extend/', {'days': 7, 'reason': 'ظرف'},
                                format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(res.data['days_left'], 7)
         self.set_end(-30)
-        self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'complimentary': True}, format='json')
+        self.platform.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'complimentary': True}, format='json')
         self.assertEqual(self.add_student('C1').status_code, 201)
 
     def test_console_is_for_platform_admin_only(self):
@@ -1118,10 +1113,10 @@ class SubscriptionTests(Fixture):
                                      {'months': 12, 'amount': '1'}, format='json').status_code, 403)
 
     def test_overview_figures(self):
-        self.client.post(f'/api/schools/{self.school_b.pk}/payments/', {'months': 1, 'amount': '50000'},
+        self.platform.post(f'/api/schools/{self.school_b.pk}/payments/', {'months': 1, 'amount': '50000'},
                          format='json')
         self.add_student('O1')
-        data = self.client.get('/api/platform/overview/').data
+        data = self.platform.get('/api/platform/overview/').data
         self.assertEqual(data['totals']['mrr'], '50000.00')
         self.assertEqual(data['totals']['revenue_this_month'], '50000.00')
         self.assertEqual(data['by_status']['active'], 1)
@@ -1131,17 +1126,17 @@ class SubscriptionTests(Fixture):
         self.assertEqual(data['events'][0]['action'], 'payment_recorded')
 
         self.set_end(-30)
-        data = self.client.get('/api/platform/overview/').data
+        data = self.platform.get('/api/platform/overview/').data
         self.assertEqual([r['slug'] for r in data['attention']], ['rowad'])
         self.assertEqual(data['totals']['mrr'], '0.00')
 
     def test_plans_are_managed_and_retired(self):
-        res = self.client.post('/api/plans/', {'name': 'خاصة', 'monthly_price': '20000', 'max_students': 100},
+        res = self.platform.post('/api/plans/', {'name': 'خاصة', 'monthly_price': '20000', 'max_students': 100},
                                format='json')
         self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(self.client.delete(f'/api/plans/{res.data["id"]}/').status_code, 405)
-        self.client.patch(f'/api/plans/{res.data["id"]}/', {'is_active': False}, format='json')
-        res = self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': res.data['id']},
+        self.assertEqual(self.platform.delete(f'/api/plans/{res.data["id"]}/').status_code, 405)
+        self.platform.patch(f'/api/plans/{res.data["id"]}/', {'is_active': False}, format='json')
+        res = self.platform.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': res.data['id']},
                                 format='json')
         self.assertEqual(res.status_code, 400)
 
@@ -1314,7 +1309,7 @@ class PasswordResetTests(Fixture):
         self.assertEqual(self.anon.post(url, {'uid': uid, 'token': token}, format='json').status_code, 400)
 
     def test_new_school_admin_email(self):
-        res = self.client.post('/api/schools/', {
+        res = self.platform.post('/api/schools/', {
             'name': 'مدرسة الأمل', 'slug': 'amal', 'admin_username': 'amal_admin',
             'admin_password': 'Amal-pass-2026', 'admin_email': 'head@amal.example',
         }, format='json')
@@ -1793,12 +1788,6 @@ class PortalResultsTests(ExamFixture):
 class FamilyMessageTests(PortalFixture):
     """Portal phase 3: conversations routed by topic, attachments, limits."""
 
-    def setUp(self):
-        super().setUp()
-        # Family messages belong to the school: its own admin reads them, not platform support.
-        self.operator = self.client
-        _, self.client = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
-
     def start(self, client, student=None, topic='fees', **extra):
         data = {'student': (student or self.s1).pk, 'topic': topic, 'subject': 'استفسار', 'body': 'السلام عليكم', **extra}
         return client.post('/api/portal/conversations/', data, format='multipart' if 'attachment' in extra else 'json')
@@ -1885,7 +1874,7 @@ class FamilyMessageTests(PortalFixture):
         with self.captureOnCommitCallbacks(execute=True):
             self.start(parent)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ['head@example.com'])
+        self.assertEqual(sorted(mail.outbox[0].to), ['a@example.com', 'head@example.com'])  # every admin
 
     def test_canned_replies_written_by_admin(self):
         res = self.client.post('/api/canned-replies/', {'title': 'استلام', 'body': 'تم استلام دفعتكم'}, format='json')
@@ -1897,10 +1886,6 @@ class FamilyMessageTests(PortalFixture):
 
 class PortalPushTests(PortalFixture):
     """Phase 4: notifications when the school answers, and the installable portal."""
-
-    def setUp(self):
-        super().setUp()
-        _, self.client = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
 
     SUB = {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc123',
            'keys': {'p256dh': 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
@@ -1956,16 +1941,12 @@ class PortalPushTests(PortalFixture):
 
 
 class OperatorTrustTests(Fixture):
-    """Failed sign-in limits, two-step sign-in, read-only support with a log, private family messages."""
+    """Failed sign-in limits, and the operator's two-step sign-in."""
 
     def setUp(self):
         super().setUp()
         from school import login_guard
         self.guard = login_guard
-        self.operator = APIClient()
-        self.operator.force_authenticate(self.admin, token={'mfa': True})  # two-step, no support session
-        SupportSession.objects.filter(user=self.admin).delete()  # the shared fixture opens one
-        self.head, self.principal = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
 
     def code_at(self, two_factor, offset_steps=0):
         import time
@@ -1975,28 +1956,27 @@ class OperatorTrustTests(Fixture):
         url = '/api/auth/login/'
         client = APIClient()
         for _ in range(5):
-            self.assertEqual(client.post(url, {'username': 'principal', 'password': 'wrong'}, format='json').status_code, 401)
-        res = client.post(url, {'username': 'principal', 'password': 'pw-for-tests'}, format='json')
+            self.assertEqual(client.post(url, {'username': 'admin', 'password': 'wrong'}, format='json').status_code, 401)
+        res = client.post(url, {'username': 'admin', 'password': 'pw-for-tests'}, format='json')
         self.assertEqual(res.status_code, 429)
         self.assertIn('انتظر', res.data['error'])
         # Another address is not blocked for this account.
         other = APIClient(REMOTE_ADDR='10.0.0.9')
-        self.assertEqual(other.post(url, {'username': 'principal', 'password': 'pw-for-tests'}, format='json').status_code, 200)
+        self.assertEqual(other.post(url, {'username': 'admin', 'password': 'pw-for-tests'}, format='json').status_code, 200)
 
     def test_operator_needs_two_step_sign_in(self):
         from school.models import TwoFactor
-        res = APIClient().post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json')
+        res = APIClient().post('/api/auth/login/', {'username': 'platform-op', 'password': 'pw-for-tests'}, format='json')
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data['user']['security'], {'two_factor': False, 'mfa': False})
         client = APIClient()
         client.cookies = res.cookies
         self.assertEqual(client.get('/api/platform/analytics/').status_code, 403)
-        self.assertEqual(client.get('/api/students/').status_code, 403)
-        self.assertFalse(client.get('/api/support/').data['mfa'])
+        self.assertEqual(client.get('/api/schools/').status_code, 403)
 
         setup = client.post('/api/auth/two-factor/setup/').data
         self.assertTrue(setup['uri'].startswith('otpauth://totp/'))
-        two_factor = TwoFactor.objects.get(user=self.admin)
+        two_factor = TwoFactor.objects.get(user=self.operator_user)
         self.assertEqual(client.post('/api/auth/two-factor/enable/', {'code': '000000'}, format='json').status_code, 400)
         res = client.post('/api/auth/two-factor/enable/', {'code': self.code_at(two_factor)}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
@@ -2004,12 +1984,13 @@ class OperatorTrustTests(Fixture):
         client.cookies = res.cookies
         self.assertEqual(client.get('/api/platform/analytics/').status_code, 200)
         self.assertEqual(client.post('/api/auth/refresh/').status_code, 200)  # the claim survives a refresh
-        self.assertEqual(client.get('/api/students/').status_code, 200)
+        self.assertEqual(client.get('/api/schools/').status_code, 200)
+        self.assertEqual(client.get('/api/students/').status_code, 403)  # still never a school's data
         self.assertEqual(client.post('/api/auth/two-factor/setup/').status_code, 400)
 
         # Signing in now takes the app code too, each code once.
         fresh = APIClient()
-        first = fresh.post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json').data
+        first = fresh.post('/api/auth/login/', {'username': 'platform-op', 'password': 'pw-for-tests'}, format='json').data
         self.assertTrue(first['otp_required'])
         self.assertNotIn('access_token', fresh.cookies)
         bad = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': self.code_at(two_factor)}, format='json')
@@ -2019,40 +2000,7 @@ class OperatorTrustTests(Fixture):
         self.assertTrue(res.data['user']['security']['mfa'])
         self.assertEqual(fresh.post('/api/auth/login/otp/', {'ticket': 'forged', 'code': '123456'}, format='json').status_code, 401)
 
-    def test_support_is_read_only_until_a_session_and_logged(self):
-        from school.models import SupportLog
-        self.assertEqual(self.operator.get('/api/students/').status_code, 200)
-        self.operator.get('/api/students/')
-        self.assertEqual(SupportLog.objects.filter(kind='view').count(), 1)  # once an hour
-        res = self.create_student('T1', client=self.operator)
-        self.assertEqual(res.status_code, 403)
-        self.assertIn('وضع الدعم', str(res.data))
-
-        self.assertEqual(self.operator.post('/api/support/session/', {'reason': 'x'}, format='json').status_code, 400)
-        res = self.operator.post('/api/support/session/', {'reason': 'تصحيح رسوم طالب بطلب المدير'}, format='json')
-        self.assertEqual(res.status_code, 201)
-        self.assertEqual(self.create_student('T1', client=self.operator).status_code, 201)
-        self.operator.delete('/api/support/session/')
-        self.assertEqual(self.create_student('T2', client=self.operator).status_code, 403)
-
-        log = self.principal.get('/api/support/log/').data['results']
-        self.assertEqual([r['kind'] for r in log], ['end', 'write', 'start', 'view'])
-        self.assertEqual(log[2]['detail'], 'تصحيح رسوم طالب بطلب المدير')
-        self.assertTrue(all(r['username'] == 'admin' for r in log))
-        # Staff below admin cannot read it; nobody can delete it.
-        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
-        self.assertEqual(finance.get('/api/support/log/').status_code, 403)
-        self.assertEqual(self.principal.delete('/api/support/log/').status_code, 405)
-        # The school's own staff are never logged.
-        before = SupportLog.objects.count()
-        self.principal.get('/api/students/')
-        self.assertEqual(SupportLog.objects.count(), before)
-
-    def test_family_messages_need_the_schools_permission(self):
-        self.assertEqual(self.operator.get('/api/family-messages/').status_code, 403)
-        self.assertEqual(self.operator.get('/api/family-messages/summary/').status_code, 200)
-        self.operator.post('/api/support/session/', {'reason': 'متابعة شكوى'}, format='json')
-        self.assertEqual(self.operator.patch('/api/support/log/', {'family_messages': True}, format='json').status_code, 403)
-        self.assertEqual(self.principal.patch('/api/support/log/', {'family_messages': True}, format='json').status_code, 200)
-        self.assertEqual(self.operator.get('/api/family-messages/').status_code, 200)
-        self.assertTrue(self.operator.get('/api/support/').data['family_messages_allowed'])
+    def test_school_staff_never_need_two_step(self):
+        res = APIClient().post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.data['user']['security'])

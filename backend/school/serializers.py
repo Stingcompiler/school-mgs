@@ -63,7 +63,7 @@ class UserSerializer(serializers.ModelSerializer):
         """For the operator: whether two-step sign-in is set up, and used for this session."""
         if not is_platform_admin(obj):
             return None
-        from .support import has_mfa, two_factor_enabled
+        from .operator_auth import has_mfa, two_factor_enabled
         mfa = self.context.get('mfa')
         if mfa is None:
             request = self.context.get('request')
@@ -71,22 +71,23 @@ class UserSerializer(serializers.ModelSerializer):
         return {'two_factor': two_factor_enabled(obj), 'mfa': bool(mfa)}
 
     def get_school(self, obj):
+        if is_platform_admin(obj):
+            return None  # the operator works on the platform, never inside a school
         request = self.context.get('request')
         school = getattr(request, 'school', None) if request else None
         school = school or school_for(obj)
         return {'id': school.pk, 'name': school.name} if school else None
 
     def get_subscription(self, obj):
+        if is_platform_admin(obj):
+            return None
         from .subscriptions import summary
         request = self.context.get('request')
         school = (getattr(request, 'school', None) if request else None) or school_for(obj)
         return summary(school) if school else None
 
     def get_schools(self, obj):
-        """Schools a platform admin can switch between."""
-        if not is_platform_admin(obj):
-            return []
-        return [{'id': s.pk, 'name': s.name} for s in School.objects.filter(is_active=True)]
+        return []  # kept for older screens; nobody switches between schools any more
 
     def get_role(self, obj):
         return get_role(obj)
