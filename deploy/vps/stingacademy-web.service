@@ -1,0 +1,23 @@
+# Installed as /etc/systemd/system/stingacademy-web.service by setup.sh.
+[Unit]
+Description=Sting Academy school system (Django) on 127.0.0.1:8500
+After=network.target postgresql@16-main.service
+Requires=postgresql@16-main.service
+
+[Service]
+User=stingacademy
+Group=stingacademy
+WorkingDirectory=/opt/stingacademy/current/backend
+EnvironmentFile=/opt/stingacademy/env
+ExecStart=/opt/stingacademy/current/venv/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8500 --workers 2 --timeout 60 --max-requests 500 --max-requests-jitter 50 --access-logfile -
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+MemoryHigh=300M
+MemoryMax=420M
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target
