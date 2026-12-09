@@ -2305,3 +2305,54 @@ class StageReportTests(StageScopeTests.__mro__[1]):
         self.assertEqual([r['name'] for r in data['stages']], [self.primary.name])
         self.assertIsNone(data['general'])
         self.assertEqual(Decimal(data['totals']['expenses']), 350)
+
+
+class TeacherClassesTests(StageScopeTests.__mro__[1]):
+    """A teacher sees the classes and subjects they are given, and nothing else."""
+
+    def setUp(self):
+        super().setUp()
+        self.p_student, self.p_enr = self.student('P1', self.g6)
+        self.s_student, self.s_enr = self.student('S9', self.g8)
+        self.math = Subject.objects.create(name='رياضيات تجريبية', order=901)
+        self.art = Subject.objects.create(name='فنون تجريبية', order=902)
+        GradeSubject.objects.create(grade_level=self.g6, subject=self.math, max_score=100, pass_score=50)
+        self.teacher, self.t = self.make_user(StaffProfile.ROLE_TEACHER, 'math-teacher')
+
+    def test_assignment_and_what_the_teacher_sees(self):
+        body = {'user': self.teacher.pk, 'grade_level': self.g6.pk, 'subject': self.art.pk}
+        res = self.client.post('/api/teacher-assignments/', body, format='json')
+        self.assertEqual(res.status_code, 400)  # not a subject of the grade
+        res = self.client.post('/api/teacher-assignments/', {**body, 'subject': self.math.pk}, format='json')
+        self.assertEqual(res.status_code, 201)
+
+        mine = self.t.get('/api/teacher-assignments/mine/').data
+        self.assertEqual(len(mine['classes']), 1)
+        cls = mine['classes'][0]
+        self.assertEqual(cls['grade_name'], self.g6.name)
+        self.assertEqual(cls['subjects'], ['رياضيات تجريبية'])
+        self.assertEqual([s['code'] for s in cls['students']], ['P1'])
+        stats = self.t.get('/api/dashboard/stats/').data
+        self.assertEqual(stats['total_students'], 1)
+        self.assertIsNone(stats['finance'])
+        self.assertIsNone(stats['total_uniforms_delivered'])
+        for url in ('/api/students/', '/api/payments/', f'/api/students/{self.s_student.pk}/'):
+            self.assertEqual(self.t.get(url).status_code, 403, url)
+        self.assertEqual(self.client.get('/api/teacher-assignments/mine/').status_code, 403)
+
+    def test_stage_manager_assigns_in_their_stage(self):
+        manager, mgr = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        GradeSubject.objects.create(grade_level=self.g8, subject=self.math, max_score=100, pass_score=50)
+        teachers = {t['id'] for t in mgr.get('/api/teacher-assignments/teachers/').data}
+        self.assertIn(self.teacher.pk, teachers)  # teachers serve every stage
+        body = {'user': self.teacher.pk, 'subject': self.math.pk}
+        self.assertEqual(mgr.post('/api/teacher-assignments/', {**body, 'grade_level': self.g6.pk},
+                                  format='json').status_code, 201)
+        self.assertEqual(mgr.post('/api/teacher-assignments/', {**body, 'grade_level': self.g8.pk},
+                                  format='json').status_code, 400)
+        other = self.client.post('/api/teacher-assignments/', {**body, 'grade_level': self.g8.pk}, format='json')
+        self.assertEqual(other.status_code, 201)
+        self.assertEqual(len(mgr.get('/api/teacher-assignments/').data), 1)  # their stage's only
+        self.assertEqual(mgr.delete(f"/api/teacher-assignments/{other.data['id']}/").status_code, 404)
+        self.assertEqual(len(self.t.get('/api/teacher-assignments/mine/').data['classes']), 2)

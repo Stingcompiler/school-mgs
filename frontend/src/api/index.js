@@ -401,6 +401,10 @@ class ApiService {
         return this.request('/teacher-assignments/');
     }
 
+    getMyClasses() {
+        return this.request('/teacher-assignments/mine/');
+    }
+
     createTeacherAssignment(data) {
         return this.request('/teacher-assignments/', { method: 'POST', body: JSON.stringify(data) });
     }
