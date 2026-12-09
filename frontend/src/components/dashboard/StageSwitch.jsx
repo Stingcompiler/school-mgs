@@ -14,7 +14,7 @@ function StageSwitch() {
     const chosen = localStorage.getItem(STAGE_KEY) || '';
 
     useEffect(() => {
-        if (!user?.school) return;
+        if (!user?.school || user.role === 'teacher') return;  // teachers see their own classes
         if (Array.isArray(user.stages)) {
             setStages(user.stages);
             return;

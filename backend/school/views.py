@@ -765,6 +765,9 @@ class DashboardStatsView(views.APIView):
         role = effective_role(request.user)
         limited = getattr(request, 'stage_scope', None) is not None  # figures of their stages only
         enrollments = Enrollment.objects.filter(academic_year=year) if year else Enrollment.objects.none()
+        if role == TEACHER:  # the students of their classes only
+            enrollments = enrollments.filter(
+                grade_level__in=TeacherAssignment.objects.filter(user=request.user).values('grade_level'))
         active = enrollments.exclude(
             status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]
         )
@@ -779,7 +782,7 @@ class DashboardStatsView(views.APIView):
                 {'id': g['grade_level_id'], 'name': g['grade_level__name'], 'count': g['count']}
                 for g in by_grade
             ],
-            'total_uniforms_delivered': UniformStatus.objects.filter(
+            'total_uniforms_delivered': None if role == TEACHER else UniformStatus.objects.filter(
                 is_delivered=True, student__enrollments__in=active
             ).distinct().count(),
             'unread_messages': None,

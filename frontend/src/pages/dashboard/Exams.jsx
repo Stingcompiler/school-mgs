@@ -181,6 +181,11 @@ function Curriculum({ notify }) {
     const [teachers, setTeachers] = useState([]);
     const [assignments, setAssignments] = useState([]);
     const [assign, setAssign] = useState({ user: '', grade_level: '', subject: '' });
+    const [assignSubjects, setAssignSubjects] = useState([]);
+    useEffect(() => {
+        setAssignSubjects([]);
+        if (assign.grade_level) api.getGradeSubjects(assign.grade_level).then(setAssignSubjects).catch(() => {});
+    }, [assign.grade_level]);
 
     const loadSubjects = () => api.getSubjects().then(setSubjects);
     const loadAssignments = () => api.getTeacherAssignments().then(setAssignments);
@@ -244,8 +249,16 @@ function Curriculum({ notify }) {
         const ok = await run(() => api.createTeacherAssignment({
             user: Number(assign.user), grade_level: Number(assign.grade_level), subject: Number(assign.subject),
         }), 'تم التكليف');
-        if (ok) loadAssignments();
+        if (ok) {
+            setAssign({ ...assign, subject: '' });
+            loadAssignments();
+        }
     };
+    // One line per teacher: their classes and subjects.
+    const byTeacher = Object.values(assignments.reduce((acc, a) => {
+        (acc[a.user] ||= { user: a.user, name: a.user_name, items: [] }).items.push(a);
+        return acc;
+    }, {}));
 
     return (
         <div className="space-y-6">
@@ -327,19 +340,26 @@ function Curriculum({ notify }) {
             <div className="bg-white rounded-2xl shadow-lg p-6">
                 <h2 className="font-bold text-gray-800 mb-1">تكليف المعلمين</h2>
                 <p className="text-sm text-gray-500 mb-4">
-                    المعلم يرى امتحانات صفوفه فقط ويرصد درجات المواد المكلف بها. تُنشأ حسابات المعلمين من الإعدادات ← المستخدمون بصلاحية «معلم».
+                    المعلم حساب واحد لكل المراحل: يرى صفوفه وطلابها في لوحته، وامتحانات صفوفه فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حسابات المعلمين من الإعدادات ← المستخدمون.
                 </p>
                 <div className="divide-y divide-gray-100">
                     {assignments.length === 0 && <p className="text-gray-500 py-2 text-sm">لا توجد تكليفات.</p>}
-                    {assignments.map((a) => (
-                        <div key={a.id} className="py-2 flex items-center justify-between text-sm">
-                            <span><span className="font-medium text-gray-800">{a.user_name}</span> — {a.subject_name} · {a.grade_name}</span>
-                            <button
-                                onClick={async () => { if (await run(() => api.deleteTeacherAssignment(a.id), 'أُلغي التكليف')) loadAssignments(); }}
-                                aria-label="إلغاء التكليف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                            >
-                                <Trash2 className="w-4 h-4" />
-                            </button>
+                    {byTeacher.map((t) => (
+                        <div key={t.user} className="py-3 text-sm">
+                            <p className="font-medium text-gray-800 mb-1">{t.name}</p>
+                            <div className="flex flex-wrap gap-2">
+                                {t.items.map((a) => (
+                                    <span key={a.id} className="inline-flex items-center gap-1 ps-3 pe-1 py-1 rounded-lg bg-gray-50 border border-gray-100">
+                                        {a.subject_name} · {a.grade_name}
+                                        <button
+                                            onClick={async () => { if (await run(() => api.deleteTeacherAssignment(a.id), 'أُلغي التكليف')) loadAssignments(); }}
+                                            aria-label={`إلغاء تكليف ${t.name}: ${a.subject_name} · ${a.grade_name}`} className="p-1 text-red-500 hover:bg-red-50 rounded"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -351,15 +371,17 @@ function Curriculum({ notify }) {
                         </select>
                     </label>
                     <label className="text-sm text-gray-600">الصف
-                        <select required value={assign.grade_level} onChange={(e) => setAssign({ ...assign, grade_level: e.target.value })} className={smallInputClass}>
+                        <select required value={assign.grade_level} onChange={(e) => setAssign({ ...assign, grade_level: e.target.value, subject: '' })} className={smallInputClass}>
                             <option value="">اختر</option>
                             {grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                         </select>
                     </label>
                     <label className="text-sm text-gray-600">المادة
                         <select required value={assign.subject} onChange={(e) => setAssign({ ...assign, subject: e.target.value })} className={smallInputClass}>
-                            <option value="">اختر</option>
-                            {activeSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            <option value="">{!assign.grade_level ? 'اختر الصف أولاً' : assignSubjects.length ? 'اختر' : 'لا مواد لهذا الصف'}</option>
+                            {[...new Map(assignSubjects.map((gs) => [gs.subject, gs])).values()].map((gs) => (
+                                <option key={gs.subject} value={gs.subject}>{gs.subject_name}</option>
+                            ))}
                         </select>
                     </label>
                     <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">

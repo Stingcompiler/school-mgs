@@ -91,6 +91,8 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
             user=attrs['user'], grade_level=attrs['grade_level'], subject=attrs['subject'],
         ).exists():
             raise ValidationError('هذا التكليف موجود مسبقاً.')
+        if not GradeSubject.objects.filter(grade_level=attrs['grade_level'], subject=attrs['subject']).exists():
+            raise ValidationError({'subject': 'هذه المادة ليست من مواد الصف؛ أضفها لمواد الصف أولاً.'})
         return attrs
 
 
@@ -187,7 +189,7 @@ class GradeSubjectViewSet(viewsets.ModelViewSet):
 class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin,
                                viewsets.GenericViewSet):
     permission_classes = [RolePermission]
-    role_map = {'list': EXAM_READERS, '*': EXAM_STAFF}
+    role_map = {'list': EXAM_READERS, 'mine': (TEACHER,), '*': EXAM_STAFF}
     serializer_class = TeacherAssignmentSerializer
 
     def get_queryset(self):
@@ -196,6 +198,33 @@ class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, m
         if get_role(self.request.user) == TEACHER:
             qs = qs.filter(user=self.request.user)
         return qs
+
+    @action(detail=False, methods=['get'])
+    def mine(self, request):
+        """
+        The teacher's classes this year: each grade with the subjects they
+        teach in it and its students (name and code only).
+        """
+        year = AcademicYear.get_current()
+        rows = {}
+        for a in TeacherAssignment.objects.filter(user=request.user).select_related(
+                'grade_level__school_stage', 'subject').order_by('grade_level__order', 'subject__order'):
+            g = a.grade_level
+            row = rows.setdefault(g.pk, {
+                'grade': g.pk, 'grade_name': g.name,
+                'stage_name': g.school_stage.name if g.school_stage_id else '', 'subjects': [], 'students': [],
+            })
+            row['subjects'].append(a.subject.name)
+        if year and rows:
+            enrollments = Enrollment.objects.filter(academic_year=year, grade_level__in=rows).exclude(
+                status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED],
+            ).select_related('student', 'grade_level').order_by('student__name')
+            for e in enrollments:
+                rows[e.grade_level_id]['students'].append({
+                    'name': e.student.name, 'code': e.student.student_code,
+                    'track': e.get_specialization_display() if e.grade_level.has_specialization else '',
+                })
+        return Response({'year': year.name if year else None, 'classes': list(rows.values())})
 
     @action(detail=False, methods=['get'])
     def teachers(self, request):

@@ -3,10 +3,52 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../lib/format';
-import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet } from 'lucide-react';
+import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen } from 'lucide-react';
+
+/** A teacher's classes this year: the subjects they teach in each and its students. */
+function MyClasses() {
+    const [data, setData] = useState(null);
+    const [open, setOpen] = useState(null);
+    useEffect(() => { api.getMyClasses().then(setData).catch(() => setData({ classes: [] })); }, []);
+    if (!data) return null;
+    return (
+        <div className="bg-white rounded-2xl p-6 shadow-lg">
+            <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary-600" /> صفوفي</h2>
+            <p className="text-sm text-gray-500 mb-4">الصفوف والمواد المكلّف بها{data.year ? ` في العام ${data.year}` : ''}. ترصد درجاتها من «الامتحانات والنتائج».</p>
+            {data.classes.length === 0 ? (
+                <p className="text-gray-500 text-sm py-4 text-center">لم تُكلَّف بصفوف بعد. يكلّفك المالك أو مدير المرحلة من صفحة الامتحانات.</p>
+            ) : (
+                <div className="divide-y divide-gray-100">
+                    {data.classes.map((c) => (
+                        <div key={c.grade} className="py-3">
+                            <button type="button" onClick={() => setOpen(open === c.grade ? null : c.grade)} aria-expanded={open === c.grade}
+                                className="w-full flex flex-wrap items-center justify-between gap-2 text-right">
+                                <span>
+                                    <span className="font-medium text-gray-800">{c.grade_name}</span>
+                                    {c.stage_name && <span className="text-xs text-gray-400"> · {c.stage_name}</span>}
+                                    <span className="block text-sm text-primary-700">{c.subjects.join('، ')}</span>
+                                </span>
+                                <span className="text-sm text-gray-500">{c.students.length} طالب {open === c.grade ? '▴' : '▾'}</span>
+                            </button>
+                            {open === c.grade && (
+                                <ol className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm list-decimal list-inside text-gray-700">
+                                    {c.students.map((s) => (
+                                        <li key={s.code}>{s.name} <span className="text-xs text-gray-400 font-mono">{s.code}</span>
+                                            {s.track && <span className="text-xs text-gray-500"> · {s.track}</span>}</li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
 
 function DashboardHome() {
-    const { schoolName } = useAuth();
+    const { schoolName, hasRole } = useAuth();
+    const isTeacher = hasRole('teacher');
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -31,12 +73,12 @@ function DashboardHome() {
 
     const statCards = [
         {
-            title: 'الطلاب المقيدون',
+            title: isTeacher ? 'طلاب صفوفي' : 'الطلاب المقيدون',
             value: stats?.total_students || 0,
             icon: Users,
             color: 'from-primary-500 to-primary-600',
         },
-        {
+        !isTeacher && {
             title: 'الزي المسلم',
             value: stats?.total_uniforms_delivered || 0,
             icon: Shirt,
@@ -130,6 +172,8 @@ function DashboardHome() {
                     );
                 })}
             </div>
+
+            {isTeacher && <MyClasses />}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Students by grade */}
