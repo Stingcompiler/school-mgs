@@ -14,9 +14,11 @@ from django.db.models import Count, Q
 from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
-from . import subscriptions
+from . import analytics, subscriptions
 from .models import Plan, PlatformEvent, School, StaffProfile, Student, SubscriptionPayment
 from .permissions import PlatformAdminPermission
 from .seed import STAGES, seed_school
@@ -238,3 +240,35 @@ class PlatformOverviewView(views.APIView):
         data['events'] = PlatformEventSerializer(
             PlatformEvent.objects.select_related('school', 'user')[:25], many=True).data
         return Response(data)
+
+
+# ------------------------------------------------------------------ visitor statistics
+
+class TrackThrottle(AnonRateThrottle):
+    # Its own bucket: page views must not use up the contact form's quota.
+    scope = 'analytics_track'
+    rate = '120/min'
+
+
+class TrackVisitView(views.APIView):
+    """Page views from the website and dashboard. Public, unauthenticated and rate limited."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [TrackThrottle]
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        analytics.record(request, data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlatformAnalyticsView(views.APIView):
+    permission_classes = [PlatformAdminPermission]
+
+    def get(self, request):
+        try:
+            days = min(max(int(request.query_params.get('days', 30)), 1), 365)
+        except ValueError:
+            days = 30
+        section = request.query_params.get('section')
+        return Response(analytics.stats(days, section if section in ('public', 'dashboard') else None))

@@ -951,3 +951,30 @@ class PlatformEvent(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+class Visit(models.Model):
+    """
+    One page view, for the platform's statistics. No IP address is stored:
+    the visitor is a random id the browser keeps, and the country comes
+    from a proxy header or the browser's time zone.
+    """
+
+    SECTIONS = [('public', 'الموقع العام'), ('dashboard', 'لوحة الإدارة')]
+    DEVICES = [('mobile', 'هاتف'), ('tablet', 'جهاز لوحي'), ('desktop', 'حاسوب')]
+
+    visitor_id = models.CharField(max_length=36, db_index=True)
+    session_id = models.CharField(max_length=36)
+    section = models.CharField(max_length=10, choices=SECTIONS)
+    path = models.CharField(max_length=200)
+    referrer = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=2, blank=True)
+    device = models.CharField(max_length=10, choices=DEVICES)
+    os = models.CharField(max_length=30, blank=True)
+    brand = models.CharField(max_length=30, blank=True)
+    model = models.CharField(max_length=50, blank=True)
+    browser = models.CharField(max_length=30, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']

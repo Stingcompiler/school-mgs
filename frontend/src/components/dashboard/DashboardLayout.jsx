@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2, Gauge } from 'lucide-react';
+    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate } from '../../lib/format';
 
@@ -26,6 +26,7 @@ function DashboardLayout() {
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
         { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل', platform: true },
         { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات', platform: true },
+        { path: '/dashboard/analytics', icon: BarChart3, label: 'إحصائيات المنصة', platform: true },
     ].filter((item) => (item.platform ? isPlatformAdmin : !item.roles || hasRole(...item.roles)));
 
     return (
