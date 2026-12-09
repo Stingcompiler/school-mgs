@@ -98,6 +98,7 @@ export const PLATFORM_EVENT_LABELS = {
     plan_created: 'باقة جديدة',
     plan_updated: 'تعديل باقة',
     complimentary_on: 'جعلها مجانية',
+    admin_reset_link: 'رابط كلمة مرور لمدير',
     complimentary_off: 'إلغاء المجانية',
     request_received: 'طلب جديد من الموقع',
     request_status: 'متابعة طلب',

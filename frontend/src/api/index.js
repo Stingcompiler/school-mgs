@@ -628,6 +628,14 @@ class ApiService {
         return this.request(`/schools/${schoolId}/subscription/`);
     }
 
+    getSchoolAdmins(schoolId) {
+        return this.request(`/schools/${schoolId}/admins/`);
+    }
+
+    sendAdminResetLink(schoolId, userId) {
+        return this.request(`/schools/${schoolId}/admins/${userId}/reset-link/`, { method: 'POST' });
+    }
+
     updateSubscription(schoolId, data) {
         return this.request(`/schools/${schoolId}/subscription/`, { method: 'PATCH', body: JSON.stringify(data) });
     }

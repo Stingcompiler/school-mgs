@@ -226,6 +226,16 @@ function DashboardLayout() {
                 </header>
 
                 <SubscriptionBanner subscription={user?.subscription} isAdmin={hasRole('admin')} />
+                {user?.platform_notices?.length > 0 && (
+                    <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 text-sm print:hidden">
+                        {user.platform_notices.map((n) => (
+                            <p key={n.id}>
+                                أرسلت إدارة المنصة رابط تعيين كلمة مرور جديدة للحساب <strong dir="ltr">{n.account}</strong> بتاريخ {formatDate(n.created_at)}.
+                            </p>
+                        ))}
+                        <p className="mt-1 text-blue-800">إن لم يطلبه أحد في مدرستكم فتواصلوا مع إدارة المنصة.</p>
+                    </div>
+                )}
 
                 {/* Page Content */}
                 <main

@@ -57,9 +57,7 @@ def request_reset(request, identifier):
     for user in users:
         if get_role(user) is None:
             continue
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        token = default_token_generator.make_token(user)
-        link = f'{_site(request)}/reset-password?uid={uid}&token={token}'
+        link = reset_link(request, user)
         minutes = settings.PASSWORD_RESET_TIMEOUT // 60
         _send(user, 'استعادة كلمة المرور', (
             f'مرحباً {user.first_name or user.username}،\n\n'
@@ -67,6 +65,24 @@ def request_reset(request, identifier):
             f'لتعيين كلمة مرور جديدة افتح الرابط التالي خلال {minutes} دقيقة:\n\n{link}\n\n'
             'إذا لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.\n'
         ))
+
+
+def reset_link(request, user):
+    """A single-use link to set a new password, valid for PASSWORD_RESET_TIMEOUT."""
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    return f'{_site(request)}/reset-password?uid={uid}&token={token}'
+
+
+def send_platform_link(request, user, link):
+    """Email a link the platform's team issued at the school's request."""
+    minutes = settings.PASSWORD_RESET_TIMEOUT // 60
+    _send(user, 'إعادة تعيين كلمة المرور', (
+        f'مرحباً {user.first_name or user.username}،\n\n'
+        f'بناءً على طلب مدرستكم ({_school_name(user)}) أرسلت إدارة المنصة رابطاً لتعيين كلمة مرور جديدة '
+        f'لحسابك ({user.username}). افتحه خلال {minutes} دقيقة:\n\n{link}\n\n'
+        'إذا لم يطلب أحد في مدرستكم ذلك فتجاهل الرسالة وتواصل مع إدارة المنصة.\n'
+    ))
 
 
 def _user_from(uidb64, token):

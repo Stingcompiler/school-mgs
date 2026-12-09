@@ -49,15 +49,32 @@ class UserSerializer(serializers.ModelSerializer):
     schools = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     security = serializers.SerializerMethodField()
+    platform_notices = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
-                  'is_platform_admin', 'school', 'schools', 'subscription', 'security']
+                  'is_platform_admin', 'school', 'schools', 'subscription', 'security', 'platform_notices']
         read_only_fields = fields
 
     def get_is_platform_admin(self, obj):
         return is_platform_admin(obj)
+
+    def get_platform_notices(self, obj):
+        """For a school's admins: password links the platform issued for the school's accounts, last 14 days."""
+        if is_platform_admin(obj) or get_role(obj) != StaffProfile.ROLE_ADMIN:
+            return []
+        import datetime
+        from django.utils import timezone
+        from .models import PlatformEvent
+        school = school_for(obj)
+        if school is None:
+            return []
+        events = PlatformEvent.objects.filter(
+            school=school, action='admin_reset_link',
+            created_at__gte=timezone.now() - datetime.timedelta(days=14),
+        )[:5]
+        return [{'id': e.pk, 'account': e.details.split(' · ')[0], 'created_at': e.created_at} for e in events]
 
     def get_security(self, obj):
         """For the operator: whether two-step sign-in is set up, and used for this session."""
