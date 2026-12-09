@@ -196,3 +196,25 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
 # Which school the public website and its contact form belong to.
 PUBLIC_SCHOOL_SLUG = os.environ.get('PUBLIC_SCHOOL_SLUG', '')
+
+# ---------------------------------------------------------------- email
+# Password reset emails. Set EMAIL_HOST (and the rest) on the server; without
+# it emails are only printed to the server log.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_SSL = EMAIL_PORT == 465
+    EMAIL_USE_TLS = not EMAIL_USE_SSL
+    EMAIL_TIMEOUT = 15
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or os.environ.get('EMAIL_HOST_USER') or 'no-reply@localhost'
+
+# Reset links are valid for one hour.
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# Address of the site used in emailed links, e.g. https://stingacdemy.pythonanywhere.com
+SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')

@@ -5,7 +5,7 @@ URL configuration for School app.
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
-    LoginView, LogoutView, MeView, RefreshTokenView,
+    LoginView, LogoutView, MeView, RefreshTokenView, PasswordResetRequestView, PasswordResetConfirmView,
     AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet,
     StudentViewSet, EnrollmentViewSet, ChargeViewSet, PaymentViewSet, ReceiptViewSet,
     ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet,
@@ -56,6 +56,8 @@ urlpatterns = [
     path('auth/logout/', LogoutView.as_view(), name='logout'),
     path('auth/me/', MeView.as_view(), name='me'),
     path('auth/refresh/', RefreshTokenView.as_view(), name='refresh'),
+    path('auth/password-reset/', PasswordResetRequestView.as_view(), name='password-reset'),
+    path('auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
 
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),

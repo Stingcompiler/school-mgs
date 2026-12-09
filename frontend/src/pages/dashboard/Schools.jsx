@@ -14,7 +14,7 @@ const STAGES = [
 ];
 
 const emptyForm = () => ({
-    name: '', slug: '', phone: '', address: '', stages: ['primary'], admin_username: '', admin_password: '',
+    name: '', slug: '', phone: '', address: '', stages: ['primary'], admin_username: '', admin_password: '', admin_email: '',
     plan: '', trial_days: 30,
 });
 
@@ -182,6 +182,9 @@ function Schools() {
                     <p className="sm:col-span-2 text-sm text-gray-600">حساب مدير المدرسة الأول (يضيف بقية الموظفين بنفسه):</p>
                     <label className="text-sm text-gray-600">اسم الدخول
                         <input value={form.admin_username} onChange={(e) => setForm({ ...form, admin_username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
+                    </label>
+                    <label className="text-sm text-gray-600">البريد الإلكتروني (لاستعادة كلمة المرور)
+                        <input type="email" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                     </label>
                     <label className="text-sm text-gray-600">كلمة المرور
                         <input type="password" minLength={8} required={!!form.admin_username} value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} className={smallInputClass} autoComplete="new-password" />

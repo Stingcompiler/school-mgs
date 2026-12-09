@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import services, subscriptions
+from . import password_reset, services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
     TeacherAssignment,
@@ -126,6 +126,43 @@ class MeView(views.APIView):
 
     def get(self, request):
         return Response(UserSerializer(request.user, context={'request': request}).data)
+
+
+class PasswordResetThrottle(AnonRateThrottle):
+    scope = 'password_reset'
+    rate = '10/hour'
+
+
+class PasswordResetRequestView(views.APIView):
+    """Email a reset link. Same answer whether or not an account matched."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetThrottle]
+
+    def post(self, request):
+        password_reset.request_reset(request, request.data.get('identifier'))
+        return Response({'message': 'إذا كان هناك حساب مرتبط بهذه البيانات وله بريد إلكتروني، '
+                                    'فستصله رسالة فيها رابط الاستعادة خلال دقائق.'})
+
+
+class PasswordResetConfirmThrottle(AnonRateThrottle):
+    scope = 'password_reset_confirm'
+    rate = '30/hour'
+
+
+class PasswordResetConfirmView(views.APIView):
+    """Without a password: checks the link. With one: sets it."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetConfirmThrottle]
+
+    def post(self, request):
+        uid, token, password = request.data.get('uid'), request.data.get('token'), request.data.get('password')
+        if not password:
+            user = password_reset.check(uid, token)
+            return Response({'valid': True, 'username': user.username})
+        password_reset.confirm(uid, token, password)
+        return Response({'message': 'تم تغيير كلمة المرور. يمكنك تسجيل الدخول الآن.'})
 
 
 class RefreshTokenView(views.APIView):

@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -1152,6 +1153,93 @@ class AnalyticsTests(TestCase):
         self.track()
         self.assertEqual(analytics.prune(400), 1)
         self.assertEqual(Visit.objects.count(), 1)
+
+
+@override_settings(SITE_URL='https://school.example')
+class PasswordResetTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()  # rate-limit counters live in the cache
+        self.user, _ = self.make_user(StaffProfile.ROLE_FINANCE, 'cashier')
+        self.user.email = 'cashier@example.com'
+        self.user.first_name = 'أمين'
+        self.user.set_password('Old-pass-2026')
+        self.user.save()
+        self.anon = APIClient()
+
+    def request_reset(self, identifier):
+        return self.anon.post('/api/auth/password-reset/', {'identifier': identifier}, format='json')
+
+    def link_parts(self):
+        import re
+        found = re.search(r'/reset-password\?uid=([^&\s]+)&token=(\S+)', mail.outbox[-1].body)
+        return found.group(1), found.group(2)
+
+    def test_reset_by_email_or_username(self):
+        res = self.request_reset('CASHIER@example.com')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ['cashier@example.com'])
+        self.assertIn('https://school.example/reset-password?uid=', message.body)
+        self.assertIn(self.school.name, message.body)
+        self.request_reset('cashier')
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_same_answer_and_no_email_for_unknown_or_unusable_accounts(self):
+        known = self.request_reset('cashier@example.com').data
+        mail.outbox.clear()
+        self.assertEqual(self.request_reset('nobody@example.com').data, known)
+        # No email address, inactive, or no dashboard role: nothing is sent.
+        no_email, _ = self.make_user(StaffProfile.ROLE_REGISTRAR, 'noemail')
+        self.request_reset('noemail')
+        inactive, _ = self.make_user(StaffProfile.ROLE_REGISTRAR, 'gone')
+        inactive.email, inactive.is_active = 'gone@example.com', False
+        inactive.save()
+        self.request_reset('gone@example.com')
+        User.objects.create_user('website_user', email='plain@example.com', password='x')
+        self.request_reset('plain@example.com')
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self.request_reset('').status_code, 400)
+
+    def test_confirm_sets_password_once(self):
+        self.request_reset('cashier')
+        uid, token = self.link_parts()
+        url = '/api/auth/password-reset/confirm/'
+        check = self.anon.post(url, {'uid': uid, 'token': token}, format='json')
+        self.assertEqual((check.status_code, check.data['username']), (200, 'cashier'))
+        weak = self.anon.post(url, {'uid': uid, 'token': token, 'password': '123'}, format='json')
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn('password', weak.data)
+        res = self.anon.post(url, {'uid': uid, 'token': token, 'password': 'New-pass-2026!'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIn('تم تغيير كلمة المرور', mail.outbox[-1].subject)
+        login = self.anon.post('/api/auth/login/', {'username': 'cashier', 'password': 'New-pass-2026!'}, format='json')
+        self.assertEqual(login.status_code, 200)
+        # The link can't be used again.
+        again = self.anon.post(url, {'uid': uid, 'token': token, 'password': 'Other-pass-2026!'}, format='json')
+        self.assertEqual(again.status_code, 400)
+
+    def test_bad_or_expired_links(self):
+        url = '/api/auth/password-reset/confirm/'
+        self.assertEqual(self.anon.post(url, {'uid': 'xx', 'token': 'yy'}, format='json').status_code, 400)
+        self.request_reset('cashier')
+        uid, token = self.link_parts()
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            self.assertEqual(self.anon.post(url, {'uid': uid, 'token': token}, format='json').status_code, 400)
+        # Deactivating the account kills its links.
+        self.user.is_active = False
+        self.user.save()
+        self.assertEqual(self.anon.post(url, {'uid': uid, 'token': token}, format='json').status_code, 400)
+
+    def test_new_school_admin_email(self):
+        res = self.client.post('/api/schools/', {
+            'name': 'مدرسة الأمل', 'slug': 'amal', 'admin_username': 'amal_admin',
+            'admin_password': 'Amal-pass-2026', 'admin_email': 'head@amal.example',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(username='amal_admin').email, 'head@amal.example')
 
 
 class AuthAndPublicTests(TestCase):
