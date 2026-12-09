@@ -371,22 +371,6 @@ class ResultSerializer(serializers.ModelSerializer):
         fields = ['id', 'student', 'total_score', 'subjects', 'created_at', 'updated_at']
         read_only_fields = ['id', 'created_at', 'updated_at']
 
-    def validate(self, data):
-        # Once subjects exist the total is derived from them; a manual
-        # total would silently disagree with the detail.
-        if 'total_score' in data and self.instance and self.instance.subjects.exists():
-            raise serializers.ValidationError(
-                {'total_score': 'المجموع يُحسب تلقائياً من درجات المواد ولا يمكن تعديله يدوياً.'}
-            )
-        return data
-
-
-class AddSubjectSerializer(serializers.Serializer):
-    student_id = serializers.IntegerField()
-    subject_name = serializers.CharField(max_length=100, trim_whitespace=True)
-    score = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0)
-
-
 # --------------------------------------------------------------- students
 
 def _current_enrollment(student, context):
@@ -517,15 +501,12 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     academic_year = serializers.PrimaryKeyRelatedField(
         queryset=AcademicYear.objects.all(), write_only=True, required=False
     )
-    total_score = serializers.DecimalField(
-        max_digits=5, decimal_places=2, required=False, write_only=True, min_value=0
-    )
 
     class Meta:
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'grade_level', 'specialization', 'academic_year', 'total_score',
+            'grade_level', 'specialization', 'academic_year',
         ]
 
     def validate(self, attrs):
@@ -540,33 +521,18 @@ class StudentWriteSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'grade_level': 'اختر الصف الدراسي.'})
         return attrs
 
-    def _apply_total(self, student, total_score):
-        if total_score is None:
-            return
-        result = Result.objects.filter(student=student).first()
-        if result and result.subjects.exists():
-            if total_score != result.total_score:
-                raise serializers.ValidationError(
-                    {'total_score': 'المجموع يُحسب تلقائياً من درجات المواد ولا يمكن تعديله يدوياً.'}
-                )
-            return
-        Result.objects.update_or_create(student=student, defaults={'total_score': total_score})
-
     @transaction.atomic
     def create(self, validated_data):
-        total_score = validated_data.pop('total_score', None)
         grade = validated_data.pop('grade_level')
         spec = validated_data.pop('specialization', 'Gen')
         year = validated_data.pop('academic_year')
         student = super().create(validated_data)
         user = self.context['request'].user if 'request' in self.context else None
         services.enroll(student, year, grade, spec, user)
-        self._apply_total(student, total_score)
         return student
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        total_score = validated_data.pop('total_score', None)
         grade = validated_data.pop('grade_level', None)
         spec = validated_data.pop('specialization', None)
         validated_data.pop('academic_year', None)
@@ -582,7 +548,6 @@ class StudentWriteSerializer(serializers.ModelSerializer):
                 enrollment, grade or enrollment.grade_level,
                 spec if spec is not None else enrollment.specialization, user,
             )
-        self._apply_total(student, total_score)
         return student
 
 

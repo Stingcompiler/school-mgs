@@ -266,10 +266,23 @@ function StudentDetail() {
                                 <p className="text-sm text-accent-600 print:text-black">التخصص</p>
                                 <p className="font-bold text-accent-700 text-lg print:text-black">{shown?.has_specialization ? shown.specialization_display : '-'}</p>
                             </div>
-                            <div className="p-4 rounded-xl bg-amber-50 print:bg-transparent print:border print:border-gray-200">
-                                <p className="text-sm text-amber-600 print:text-black">الدرجة</p>
-                                <p className="font-bold text-amber-700 text-lg print:text-black">{student.result?.total_score ?? '-'}</p>
-                            </div>
+                            {hasRole('admin', 'registrar', 'academic') ? (
+                                <Link
+                                    to={`/dashboard/students/${student.id}/report-card${shown ? `?year=${shown.academic_year}` : ''}`}
+                                    className="p-4 rounded-xl bg-amber-50 hover:bg-amber-100 transition-colors print:hidden"
+                                >
+                                    <p className="text-sm text-amber-600">النتائج</p>
+                                    <p className="font-bold text-amber-700 text-lg">كشف الدرجات ←</p>
+                                </Link>
+                            ) : <div />}
+                            {student.result && (
+                                <div className="sm:col-span-3 p-3 rounded-xl bg-gray-50 text-sm text-gray-600 print:hidden">
+                                    نتيجة مسجلة قبل نظام الامتحانات: المجموع {student.result.total_score}
+                                    {(student.result.subjects || []).length > 0 && (
+                                        <> — {student.result.subjects.map((s) => `${s.subject_name}: ${Number(s.score)}`).join('، ')}</>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 

@@ -24,12 +24,13 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
 from .models import (
-    AcademicYear, Charge, ContactMessage, Enrollment, FeePlan, GradeLevel, Payment,
+    AcademicYear, Charge, ContactMessage, Enrollment, Exam, FeePlan, GradeLevel, Payment, Score,
+    TeacherAssignment,
     PaymentAllocation, Receipt, Result, Student, SubjectResult, UniformStatus,
 )
-from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, RolePermission, get_role
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, get_role
 from .serializers import (
-    AcademicYearSerializer, AddSubjectSerializer, ChargeSerializer, CloseEnrollmentSerializer,
+    AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
     ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,
     FeePlanSerializer, GradeLevelSerializer, NewEnrollmentSerializer, PaymentCreateSerializer,
     PaymentSerializer, ReceiptSerializer, ResultSerializer, StaffUserSerializer,
@@ -286,6 +287,10 @@ class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
 
 # ---------------------------------------------------------------- students
 
+# Everyone but teachers, who only use the exams screens.
+OFFICE_ROLES = (ADMIN, REGISTRAR, FINANCE, ACADEMIC)
+
+
 class StudentViewSet(viewsets.ModelViewSet):
     """
     Students. The list is filtered to one academic year (current by
@@ -293,7 +298,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     """
     permission_classes = [RolePermission]
     role_map = {
-        'list': ALL_ROLES, 'retrieve': ALL_ROLES,
+        'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
         'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,),
     }
@@ -378,6 +383,7 @@ class StudentViewSet(viewsets.ModelViewSet):
             Payment.objects.filter(enrollment__student=student).exists()
             or student.receipts.exists()
             or SubjectResult.objects.filter(result__student=student).exists()
+            or Score.objects.filter(enrollment__student=student).exists()
         )
         if has_history:
             return Response(
@@ -577,9 +583,13 @@ class ArrearsReportView(views.APIView):
 
 # --------------------------------------------------------------- results
 
-class ResultViewSet(viewsets.ModelViewSet):
+class ResultViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Results recorded before exams existed (one total per student). Kept
+    for reference only; new results are entered through exams.
+    """
     permission_classes = [RolePermission]
-    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN, ACADEMIC)}
+    role_map = {'*': OFFICE_ROLES}
     serializer_class = ResultSerializer
     queryset = Result.objects.all()
 
@@ -589,31 +599,6 @@ class ResultViewSet(viewsets.ModelViewSet):
         if student_id:
             queryset = queryset.filter(student_id=student_id)
         return queryset
-
-    @action(detail=False, methods=['post'])
-    def add_subject(self, request):
-        serializer = AddSubjectSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        try:
-            student = Student.objects.get(id=data['student_id'])
-        except Student.DoesNotExist:
-            return Response({'error': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
-
-        try:
-            with transaction.atomic():
-                result, _ = Result.objects.get_or_create(student=student)
-                SubjectResult.objects.create(
-                    result=result, subject_name=data['subject_name'], score=data['score']
-                )
-        except IntegrityError:
-            return Response(
-                {'error': 'هذه المادة مسجلة مسبقاً لهذا الطالب.'}, status=status.HTTP_400_BAD_REQUEST
-            )
-
-        result.refresh_from_db()
-        return Response(ResultSerializer(result).data, status=status.HTTP_201_CREATED)
 
 
 # ------------------------------------------------------------- dashboard
@@ -646,7 +631,16 @@ class DashboardStatsView(views.APIView):
             'unread_messages': None,
             'recent_messages': [],
             'finance': None,
+            'exams': None,
         }
+
+        if role in (ADMIN, ACADEMIC, TEACHER):
+            exams = Exam.objects.filter(academic_year=year) if year else Exam.objects.none()
+            if role == TEACHER:
+                exams = exams.filter(grade_level__in=TeacherAssignment.objects.filter(
+                    user=request.user).values('grade_level'))
+            counts = dict(exams.values_list('status').annotate(c=Count('id')))
+            data['exams'] = {key: counts.get(key, 0) for key, _ in Exam.STATUSES}
 
         if role in (ADMIN, REGISTRAR):
             data['unread_messages'] = ContactMessage.objects.filter(is_read=False).count()

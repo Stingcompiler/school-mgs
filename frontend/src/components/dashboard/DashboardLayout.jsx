@@ -18,9 +18,9 @@ function DashboardLayout() {
 
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
-        { path: '/dashboard/students', icon: Users, label: 'الطلاب' },
+        { path: '/dashboard/students', icon: Users, label: 'الطلاب', roles: ['admin', 'registrar', 'finance', 'academic'] },
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
-        { path: '/dashboard/results', icon: FileText, label: 'النتائج' },
+        { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/messages', icon: Mail, label: 'الرسائل', roles: ['admin', 'registrar'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
     ].filter((item) => !item.roles || hasRole(...item.roles));

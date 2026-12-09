@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
@@ -9,11 +9,17 @@ import StudentList from './pages/dashboard/StudentList'
 import StudentDetail from './pages/dashboard/StudentDetail'
 import StudentForm from './pages/dashboard/StudentForm'
 import Finance from './pages/dashboard/Finance'
-import Results from './pages/dashboard/Results'
+import Exams from './pages/dashboard/Exams'
+import ExamSheet from './pages/dashboard/ExamSheet'
+import ReportCard from './pages/dashboard/ReportCard'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
 import RequireAuth from './components/RequireAuth'
+
+// Teachers only use the exam screens.
+const OFFICE = ['admin', 'registrar', 'finance', 'academic']
+const EXAMS = ['admin', 'academic', 'teacher']
 
 function App() {
     return (
@@ -32,13 +38,16 @@ function App() {
                         </RequireAuth>
                     }>
                         <Route index element={<DashboardHome />} />
-                        <Route path="students" element={<StudentList />} />
-                        <Route path="students/:id" element={<StudentDetail />} />
+                        <Route path="students" element={<RequireAuth roles={OFFICE}><StudentList /></RequireAuth>} />
+                        <Route path="students/:id" element={<RequireAuth roles={OFFICE}><StudentDetail /></RequireAuth>} />
+                        <Route path="students/:id/report-card" element={<RequireAuth roles={['admin', 'registrar', 'academic']}><ReportCard /></RequireAuth>} />
                         <Route path="students/new" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
                         <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
-                        <Route path="results" element={<Results />} />
+                        <Route path="exams" element={<RequireAuth roles={EXAMS}><Exams /></RequireAuth>} />
+                        <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />
+                        <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />
                         <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
                         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
                     </Route>

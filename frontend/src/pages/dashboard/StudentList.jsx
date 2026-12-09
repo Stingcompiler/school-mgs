@@ -285,7 +285,6 @@ function StudentList() {
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الاسم</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الصف</th>
                                         <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">التخصص</th>
-                                        <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">النتيجة</th>
                                         {showMoney && <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">المدفوع</th>}
                                         <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">الزي</th>
                                         <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الإجراءات</th>
@@ -313,9 +312,6 @@ function StudentList() {
                                                     }`}>
                                                     {specOf(student) ? getSpecLabel(specOf(student)) : '-'}
                                                 </span>
-                                            </td>
-                                            <td className="hidden xl:table-cell px-4 py-4">
-                                                <span className="font-bold text-gray-700">{student.total_score ?? '-'}</span>
                                             </td>
                                             {showMoney && (
                                                 <td className="px-4 py-4">

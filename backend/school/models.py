@@ -61,11 +61,13 @@ class StaffProfile(models.Model):
     ROLE_REGISTRAR = 'registrar'
     ROLE_FINANCE = 'finance'
     ROLE_ACADEMIC = 'academic'
+    ROLE_TEACHER = 'teacher'
     ROLES = [
         (ROLE_ADMIN, 'الإدارة'),
         (ROLE_REGISTRAR, 'التسجيل'),
         (ROLE_FINANCE, 'المالية'),
         (ROLE_ACADEMIC, 'الشؤون الأكاديمية'),
+        (ROLE_TEACHER, 'معلم'),
     ]
 
     user = models.OneToOneField(
@@ -364,7 +366,10 @@ class BookStatus(models.Model):
 
 
 class Result(models.Model):
-    """Student academic result (aggregate)."""
+    """
+    Legacy single-total result from before exams existed. Kept read-only
+    as history; new results come from Exam scores.
+    """
     
     student = models.OneToOneField(Student, on_delete=models.PROTECT, related_name='result')
     total_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
@@ -425,3 +430,203 @@ class ContactMessage(models.Model):
     
     def __str__(self):
         return f"{self.name} - {self.subject[:50]}"
+
+
+# ------------------------------------------------------------------ exams
+
+class Subject(models.Model):
+    """A subject in the school's catalog (Arabic, Mathematics, ...)."""
+
+    name = models.CharField(max_length=100, unique=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+SUBJECT_TRACKS = [('', 'كل الطلاب')] + list(Student.SPECIALIZATIONS[1:])
+
+
+class GradeSubject(models.Model):
+    """
+    A subject taught in a grade, with its default marks. `specialization`
+    limits it to one track ('' means every student of the grade).
+    """
+
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='subjects')
+    subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name='grade_subjects')
+    specialization = models.CharField(max_length=3, choices=SUBJECT_TRACKS, blank=True, default='')
+    max_score = models.DecimalField(
+        max_digits=6, decimal_places=2, default=100, validators=[MinValueValidator(Decimal('1'))]
+    )
+    pass_score = models.DecimalField(
+        max_digits=6, decimal_places=2, default=50, validators=[MinValueValidator(Decimal('0'))]
+    )
+
+    class Meta:
+        ordering = ['grade_level__order', 'subject__order', 'subject__name']
+        unique_together = ['grade_level', 'subject', 'specialization']
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(pass_score__lte=models.F('max_score')),
+                name='grade_subject_pass_not_above_max',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.grade_level} - {self.subject}"
+
+
+class TeacherAssignment(models.Model):
+    """A teacher may enter scores for this subject in this grade."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='teaching')
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='teachers')
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='teachers')
+
+    class Meta:
+        unique_together = ['user', 'grade_level', 'subject']
+
+    def __str__(self):
+        return f"{self.user} - {self.grade_level} - {self.subject}"
+
+
+class Exam(models.Model):
+    """
+    One assessment (monthly test, mid-year, final...) for one grade in one
+    year. Its subjects copy the grade's marks when created, so later
+    curriculum changes never alter an old exam.
+
+    Workflow: draft (scores entered) -> submitted (under review) ->
+    approved -> published. Scores can only change in draft; reopening an
+    approved or published exam needs an admin and a recorded reason.
+    """
+
+    KINDS = [
+        ('monthly', 'اختبار شهري'),
+        ('midterm', 'امتحان نصف العام'),
+        ('final', 'امتحان نهاية العام'),
+        ('other', 'أخرى'),
+    ]
+    STATUS_DRAFT = 'draft'
+    STATUS_SUBMITTED = 'submitted'
+    STATUS_APPROVED = 'approved'
+    STATUS_PUBLISHED = 'published'
+    STATUSES = [
+        (STATUS_DRAFT, 'رصد الدرجات'),
+        (STATUS_SUBMITTED, 'قيد المراجعة'),
+        (STATUS_APPROVED, 'معتمد'),
+        (STATUS_PUBLISHED, 'منشور'),
+    ]
+
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name='exams')
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.PROTECT, related_name='exams')
+    name = models.CharField(max_length=100)
+    kind = models.CharField(max_length=20, choices=KINDS, default='final')
+    exam_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUSES, default=STATUS_DRAFT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-academic_year__start_date', 'grade_level__order', '-created_at']
+        unique_together = ['academic_year', 'grade_level', 'name']
+
+    def __str__(self):
+        return f"{self.name} - {self.grade_level} - {self.academic_year}"
+
+
+class ExamSubject(models.Model):
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='subjects')
+    subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name='+')
+    specialization = models.CharField(max_length=3, choices=SUBJECT_TRACKS, blank=True, default='')
+    max_score = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal('1'))])
+    pass_score = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+
+    class Meta:
+        ordering = ['subject__order', 'subject__name']
+        unique_together = ['exam', 'subject', 'specialization']
+
+    def __str__(self):
+        return f"{self.exam} - {self.subject}"
+
+    def applies_to(self, enrollment):
+        return not self.specialization or self.specialization == enrollment.specialization
+
+
+class Score(models.Model):
+    """
+    One student's mark in one exam subject. Absent and exempt are kept
+    apart from a zero: absent counts as not passed, exempt is left out of
+    the totals.
+    """
+
+    PRESENT = 'present'
+    ABSENT = 'absent'
+    EXEMPT = 'exempt'
+    STATUSES = [(PRESENT, 'حاضر'), (ABSENT, 'غائب'), (EXEMPT, 'معفى')]
+
+    exam_subject = models.ForeignKey(ExamSubject, on_delete=models.PROTECT, related_name='scores')
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name='scores')
+    status = models.CharField(max_length=10, choices=STATUSES, default=PRESENT)
+    score = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0'))],
+    )
+    entered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ['exam_subject', 'enrollment']
+
+    def __str__(self):
+        return f"{self.enrollment.student} - {self.exam_subject.subject}: {self.score}"
+
+
+class ScoreChange(models.Model):
+    """Every change to an already entered score, with who and why."""
+
+    score = models.ForeignKey(Score, on_delete=models.CASCADE, related_name='changes')
+    old_status = models.CharField(max_length=10)
+    old_score = models.DecimalField(max_digits=6, decimal_places=2, null=True)
+    new_status = models.CharField(max_length=10)
+    new_score = models.DecimalField(max_digits=6, decimal_places=2, null=True)
+    reason = models.CharField(max_length=300, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-changed_at']
+
+
+class ExamEvent(models.Model):
+    """Workflow history of an exam (submitted, approved, reopened...)."""
+
+    ACTIONS = [
+        ('created', 'إنشاء'),
+        ('submitted', 'إرسال للمراجعة'),
+        ('returned', 'إعادة للرصد'),
+        ('approved', 'اعتماد'),
+        ('published', 'نشر'),
+        ('reopened', 'إعادة فتح'),
+    ]
+
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='events')
+    action = models.CharField(max_length=20, choices=ACTIONS)
+    reason = models.CharField(max_length=300, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
