@@ -7,11 +7,12 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from school import services
+from school.tenancy import activate, deactivate
 from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
-    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance,
+    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage,
 )
 
 User = get_user_model()
@@ -21,7 +22,10 @@ class Fixture(TestCase):
     """Two years, the three secondary grades, a 5 x 100,000 plan per grade."""
 
     def setUp(self):
-        # The data migration seeds grades and a year; start from a clean slate.
+        # The data migrations create the original school with grades and a
+        # year; tests run inside that school, starting from a clean slate.
+        self.school = School.objects.order_by('id').first()
+        self.addCleanup(deactivate, activate(self.school))
         FeePlanItem.objects.all().delete()
         FeePlan.objects.all().delete()
         AcademicYear.objects.all().delete()
@@ -56,7 +60,7 @@ class Fixture(TestCase):
 
     def make_user(self, role, username=None):
         user = User.objects.create_user(username or role, password='pw-for-tests')
-        StaffProfile.objects.create(user=user, role=role)
+        StaffProfile.objects.create(user=user, role=role, school=self.school)
         client = APIClient()
         client.force_authenticate(user)
         return user, client
@@ -375,8 +379,13 @@ class RoleTests(Fixture):
 
         self.assertEqual(self.client.post('/api/users/', {'username': 'x', 'password': '123',
                                                           'role': 'finance'}, format='json').status_code, 400)
-        res = self.client.patch(f'/api/users/{self.admin.pk}/', {'is_active': False}, format='json')
+        # A school admin can't lock themselves out.
+        school_admin, client = self.make_user(StaffProfile.ROLE_ADMIN, 'school_admin')
+        res = client.patch(f'/api/users/{school_admin.pk}/', {'is_active': False}, format='json')
         self.assertEqual(res.status_code, 400)
+        # The platform admin is not one of the school's accounts.
+        self.assertEqual(self.client.patch(f'/api/users/{self.admin.pk}/', {'is_active': False},
+                                           format='json').status_code, 404)
 
 
 class StudentDeleteTests(Fixture):
@@ -737,6 +746,159 @@ class PayrollTests(Fixture):
                          ('250000.00', '80000.00', '30000.00', '320000.00'))
         self.assertEqual(sep['net'], '-180000.00')
         self.assertEqual(res.data['by_category'], [{'name': 'إيجار', 'total': '80000.00'}])
+
+
+class MultiSchoolTests(ExamFixture):
+    """School B must see and touch nothing of school A (the fixture's school)."""
+
+    def setUp(self):
+        super().setUp()
+        # School A data: a paid student with exam scores, finance records, a message.
+        self.exam_a, ar, ma, ph = self.exam()
+        self.fill(self.exam_a, ar, ma, ph)
+        self.pay(self.e_sci, 50000)
+        self.payment_a = Payment.objects.get()
+        self.category_a = ExpenseCategory.objects.first()
+        self.expense_a = Expense.objects.create(category=self.category_a, amount=1000, description='A')
+        self.employee_a = Employee.objects.create(name='موظف أ', base_salary=1000)
+        self.run_a = PayrollRun.objects.create(year=2025, month=1)
+        self.teacher_a, _ = self.make_user(StaffProfile.ROLE_TEACHER, 'teacher_a')
+        ContactMessage.objects.create(name='x', email='x@example.com', subject='s', message='m')
+
+        res = self.client.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_password': 'Nile-pass-2026',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.school_b = School.objects.get(slug='nile')
+        self.admin_b = User.objects.get(username='nile_admin')
+        self.b = APIClient()
+        self.b.force_authenticate(self.admin_b)
+
+    def test_new_school_is_seeded_and_empty(self):
+        me = self.b.get('/api/auth/me/').data
+        self.assertEqual((me['school']['name'], me['role'], me['is_platform_admin']), ('مدرسة النيل', 'admin', False))
+        grades = self.b.get('/api/grade-levels/?active=true').data
+        self.assertEqual({g['stage'] for g in grades}, {'primary'})
+        self.assertEqual(len(self.b.get('/api/grade-levels/').data), 14)
+        self.assertEqual(len(self.b.get('/api/academic-years/').data), 1)
+        self.assertEqual(len(self.b.get('/api/subjects/').data), 13)
+        self.assertEqual(self.b.get('/api/dashboard/stats/').data['total_students'], 0)
+
+    def test_lists_show_nothing_of_another_school(self):
+        endpoints = [
+            '/api/students/?year=all', '/api/enrollments/', '/api/charges/', '/api/payments/', '/api/receipts/',
+            '/api/results/', '/api/fee-plans/', '/api/exams/', '/api/teacher-assignments/', '/api/users/',
+            '/api/expenses/', '/api/employees/', '/api/salary-advances/', '/api/payroll-runs/',
+            '/api/contact-messages/', '/api/grade-subjects/', '/api/teacher-assignments/teachers/',
+        ]
+        users = [u['username'] for u in self.b.get('/api/users/').data]
+        self.assertEqual(users, ['nile_admin'])  # its own admin only
+        endpoints.remove('/api/users/')
+        for url in endpoints:
+            res = self.b.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            data = res.data['results'] if isinstance(res.data, dict) and 'results' in res.data else res.data
+            self.assertEqual(len(data), 0, f'{url} leaked {data}')
+        names = {g['name'] for g in self.b.get('/api/grade-levels/').data}
+        self.assertNotIn(self.g8.name, names)  # fixture grades belong to A only
+        self.assertEqual(self.b.get('/api/reports/arrears/').data['rows'], [])
+        self.assertEqual(self.b.get('/api/reports/cash-summary/').data['totals']['income'], '0.00')
+        stats = self.b.get('/api/dashboard/stats/').data
+        self.assertEqual((stats['total_students'], stats['finance']['total_collected']), (0, Decimal('0')))
+
+    def test_objects_of_another_school_are_not_found(self):
+        receipt = Receipt.objects.get()
+        for url in [
+            f'/api/students/{self.sci.pk}/', f'/api/enrollments/{self.e_sci.pk}/',
+            f'/api/payments/{self.payment_a.pk}/', f'/api/receipts/{receipt.pk}/',
+            f'/api/exams/{self.exam_a.pk}/', f'/api/exams/{self.exam_a.pk}/sheet/',
+            f'/api/academic-years/{self.y1.pk}/', f'/api/grade-levels/{self.g8.pk}/',
+            f'/api/expenses/{self.expense_a.pk}/', f'/api/employees/{self.employee_a.pk}/',
+            f'/api/payroll-runs/{self.run_a.pk}/', f'/api/users/{self.teacher_a.pk}/',
+            f'/api/students/{self.sci.pk}/report-card/',
+        ]:
+            self.assertEqual(self.b.get(url).status_code, 404, url)
+        # Writes aimed at A's records fail too.
+        self.assertEqual(self.b.delete(f'/api/students/{self.sci.pk}/').status_code, 404)
+        self.assertEqual(self.b.post(f'/api/expenses/{self.expense_a.pk}/void/', {'reason': 'x'},
+                                     format='json').status_code, 404)
+        self.assertEqual(self.b.post(f'/api/exams/{self.exam_a.pk}/transition/', {'action': 'submit'},
+                                     format='json').status_code, 404)
+        self.assertEqual(self.b.patch(f'/api/users/{self.teacher_a.pk}/', {'is_active': False},
+                                      format='json').status_code, 404)
+        self.assertTrue(User.objects.get(pk=self.teacher_a.pk).is_active)
+
+    def test_cannot_reference_another_schools_records(self):
+        b_grade = self.b.get('/api/grade-levels/?active=true').data[0]['id']
+        b_year = self.b.get('/api/academic-years/').data[0]['id']
+        checks = [
+            ('/api/students/', {'student_code': 'X', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
+                                'grade_level': self.g8.pk}),
+            ('/api/payments/', {'enrollment_id': self.e_sci.pk, 'amount': 10}),
+            ('/api/exams/', {'academic_year': self.y1.pk, 'grade_level': b_grade, 'name': 'x'}),
+            ('/api/exams/', {'academic_year': b_year, 'grade_level': self.g8.pk, 'name': 'x'}),
+            ('/api/fee-plans/', {'academic_year': self.y1.pk, 'grade_level': b_grade, 'items': []}),
+            ('/api/expenses/', {'category': self.category_a.pk, 'amount': 5, 'description': 'x'}),
+            ('/api/salary-advances/', {'employee': self.employee_a.pk, 'amount': 5, 'monthly_deduction': 5}),
+            ('/api/grade-subjects/', {'grade_level': self.g8.pk, 'subject': self.arabic.pk}),
+            ('/api/enrollments/', {'student': self.sci.pk, 'academic_year': b_year, 'grade_level': b_grade}),
+        ]
+        for url, data in checks:
+            res = self.b.post(url, data, format='json')
+            self.assertEqual(res.status_code, 400, f'{url} {data} -> {res.status_code} {res.data}')
+        res = self.b.post(f'/api/academic-years/{b_year}/promote_all/', {'to_year': self.y1.pk}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.b.get(f'/api/students/?year={self.y1.pk}').status_code, 400)
+
+        # A teacher of school A can't be assigned in school B.
+        subject_b = self.b.get('/api/subjects/').data[0]['id']
+        res = self.b.post('/api/teacher-assignments/', {
+            'user': self.teacher_a.pk, 'grade_level': b_grade, 'subject': subject_b}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+    def test_same_codes_and_names_allowed_in_each_school(self):
+        b_grade = self.b.get('/api/grade-levels/?active=true').data[0]['id']
+        res = self.create_student(self.sci.student_code, client=self.b, grade_level=b_grade)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(self.create_student(self.sci.student_code, client=self.b, grade_level=b_grade).status_code, 400)
+        self.assertEqual(self.b.post('/api/subjects/', {'name': self.arabic.name}, format='json').status_code, 201)
+        self.assertEqual(self.b.post('/api/subjects/', {'name': self.arabic.name}, format='json').status_code, 400)
+        self.assertEqual(Student._base_manager.filter(student_code=self.sci.student_code).count(), 2)
+
+    def test_school_staff_cannot_manage_schools_and_platform_admin_switches(self):
+        self.assertEqual(self.b.get('/api/schools/').status_code, 403)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        self.assertEqual(registrar.get('/api/schools/').status_code, 403)
+
+        schools = self.client.get('/api/schools/').data
+        self.assertEqual([s['slug'] for s in schools], [self.school.slug, 'nile'])
+        me = self.client.get('/api/auth/me/').data
+        self.assertTrue(me['is_platform_admin'])
+        self.assertEqual(len(me['schools']), 2)
+        # Platform admin sees A by default and B when asking for it.
+        self.assertEqual(len(self.client.get('/api/students/?year=all').data), 2)
+        res = self.client.get('/api/students/?year=all', HTTP_X_SCHOOL=str(self.school_b.pk))
+        self.assertEqual(len(res.data), 0)
+        self.assertEqual(self.client.get('/api/auth/me/', HTTP_X_SCHOOL=str(self.school_b.pk)).data['school']['name'],
+                         'مدرسة النيل')
+        # Staff can't switch with the header.
+        res = self.b.get('/api/students/?year=all', HTTP_X_SCHOOL=str(self.school.pk))
+        self.assertEqual(len(res.data), 0)
+
+    def test_deactivated_school_locks_its_staff_out(self):
+        self.client.patch(f'/api/schools/{self.school_b.pk}/', {'is_active': False}, format='json')
+        self.assertEqual(self.b.get('/api/students/').status_code, 403)
+        res = APIClient().post('/api/auth/login/', {'username': 'nile_admin', 'password': 'Nile-pass-2026'},
+                               format='json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_new_staff_account_joins_the_admins_school(self):
+        res = self.b.post('/api/users/', {'username': 'nile_cashier', 'password': 'Strong-pass-123',
+                                          'role': 'finance'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(username='nile_cashier').staff_profile.school, self.school_b)
+        self.assertEqual([u['username'] for u in self.b.get('/api/users/').data], ['nile_admin', 'nile_cashier'])
 
 
 class AuthAndPublicTests(TestCase):

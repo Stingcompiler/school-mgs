@@ -24,11 +24,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
 from .models import (
-    AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
+    AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
     TeacherAssignment,
     PaymentAllocation, Receipt, Result, Student, SubjectResult, UniformStatus,
 )
-from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, get_role
+from .tenancy import current_school
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, activate_request_school, get_role
 from .serializers import (
     AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
     ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,
@@ -38,6 +39,13 @@ from .serializers import (
 )
 
 User = get_user_model()
+
+
+def public_school():
+    """The school whose public website this is (PUBLIC_SCHOOL_SLUG, else the first one)."""
+    slug = getattr(settings, 'PUBLIC_SCHOOL_SLUG', '')
+    schools = School.objects.filter(is_active=True).order_by('id')
+    return (schools.filter(slug=slug).first() if slug else None) or schools.first()
 MONEY = DecimalField(max_digits=14, decimal_places=2)
 
 
@@ -102,13 +110,22 @@ class LogoutView(views.APIView):
         return response
 
 
+class MeAllowed(RolePermission):
+    """Any dashboard user; a platform admin even before any school exists."""
+
+    def has_permission(self, request, view):
+        if get_role(request.user) is None:
+            return False
+        activate_request_school(request)
+        return True
+
+
 class MeView(views.APIView):
-    """Current signed-in user, including their role."""
-    permission_classes = [RolePermission]
-    role_map = {'*': ALL_ROLES}
+    """Current signed-in user, including their role and school."""
+    permission_classes = [MeAllowed]
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={'request': request}).data)
 
 
 class RefreshTokenView(views.APIView):
@@ -183,7 +200,9 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
     serializer_class = AcademicYearSerializer
-    queryset = AcademicYear.objects.all()
+
+    def get_queryset(self):
+        return AcademicYear.objects.all()
 
     def perform_create(self, serializer):
         year = serializer.save()
@@ -223,7 +242,6 @@ class GradeLevelViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
     serializer_class = GradeLevelSerializer
-    queryset = GradeLevel.objects.all()
 
     def get_queryset(self):
         qs = GradeLevel.objects.all()
@@ -280,8 +298,9 @@ class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
     serializer_class = StaffUserSerializer
 
     def get_queryset(self):
+        # Staff of the current school only; platform admins are not listed.
         return User.objects.filter(
-            Q(staff_profile__isnull=False) | Q(is_superuser=True)
+            staff_profile__school=current_school(),
         ).select_related('staff_profile').order_by('username')
 
 
@@ -591,7 +610,6 @@ class ResultViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'*': OFFICE_ROLES}
     serializer_class = ResultSerializer
-    queryset = Result.objects.all()
 
     def get_queryset(self):
         queryset = Result.objects.select_related('student').prefetch_related('subjects')
@@ -688,6 +706,10 @@ class ContactMessageViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             return [ContactMessageThrottle()]
         return []
+
+    def perform_create(self, serializer):
+        # The public site belongs to one school.
+        serializer.save(school=public_school())
 
     def get_queryset(self):
         queryset = ContactMessage.objects.all()

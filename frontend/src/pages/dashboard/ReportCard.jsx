@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Printer } from 'lucide-react';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { OUTCOME_LABELS, formatDate, formatMark } from '../../lib/format';
 
 function scoreText(subject) {
@@ -12,6 +13,7 @@ function scoreText(subject) {
 
 /** A student's published results for one year, laid out for printing. */
 function ReportCard() {
+    const { schoolName } = useAuth();
     const { id } = useParams();
     const [params, setParams] = useSearchParams();
     const [card, setCard] = useState(null);
@@ -60,7 +62,7 @@ function ReportCard() {
 
             <div className="bg-white rounded-2xl shadow-lg p-8 print:shadow-none print:p-0 space-y-6">
                 <div className="text-center border-b border-gray-200 pb-4">
-                    <h1 className="text-xl font-bold text-gray-900">أكاديمية ستينج الخاصة بنين - بنات</h1>
+                    <h1 className="text-xl font-bold text-gray-900">{schoolName}</h1>
                     <p className="text-gray-600 mt-1">كشف درجات الطالب</p>
                 </div>
 

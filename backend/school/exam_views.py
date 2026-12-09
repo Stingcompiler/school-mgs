@@ -15,6 +15,8 @@ from .models import (
     AcademicYear, Enrollment, Exam, ExamEvent, ExamSubject, GradeLevel, GradeSubject, Score,
     ScoreChange, Student, Subject, TeacherAssignment,
 )
+from .serializers import unique_in_school
+from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, REGISTRAR, TEACHER, RolePermission, get_role
 
 EXAM_STAFF = (ADMIN, ACADEMIC)
@@ -35,6 +37,9 @@ class SubjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Subject
         fields = ['id', 'name', 'order', 'is_active']
+
+    def validate_name(self, value):
+        return unique_in_school(self, Subject, 'name', value, 'توجد مادة بهذا الاسم.')
 
 
 class GradeSubjectSerializer(serializers.ModelSerializer):
@@ -79,7 +84,8 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
         return obj.user.get_full_name() or obj.user.username
 
     def validate(self, attrs):
-        if get_role(attrs['user']) != TEACHER:
+        profile = getattr(attrs['user'], 'staff_profile', None)
+        if get_role(attrs['user']) != TEACHER or profile is None or profile.school_id != current_school().pk:
             raise ValidationError({'user': 'اختر حساباً بصلاحية «معلم».'})
         if TeacherAssignment.objects.filter(
             user=attrs['user'], grade_level=attrs['grade_level'], subject=attrs['subject'],
@@ -149,7 +155,9 @@ class SubjectViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': EXAM_STAFF}
     serializer_class = SubjectSerializer
-    queryset = Subject.objects.all()
+
+    def get_queryset(self):
+        return Subject.objects.all()
 
     def destroy(self, request, *args, **kwargs):
         subject = self.get_object()
@@ -192,7 +200,8 @@ class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, m
     def teachers(self, request):
         """Active teacher accounts, for the assignment form."""
         users = get_user_model().objects.filter(
-            is_active=True, staff_profile__role=TEACHER).order_by('first_name', 'username')
+            is_active=True, staff_profile__role=TEACHER,
+            staff_profile__school=current_school()).order_by('first_name', 'username')
         return Response([{'id': u.pk, 'name': u.get_full_name() or u.username} for u in users])
 
 
@@ -201,7 +210,9 @@ class ExamSubjectViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
     permission_classes = [RolePermission]
     role_map = {'*': EXAM_STAFF}
     serializer_class = ExamSubjectSerializer
-    queryset = ExamSubject.objects.select_related('exam', 'subject')
+
+    def get_queryset(self):
+        return ExamSubject.objects.select_related('exam', 'subject')
 
 
 # -------------------------------------------------------------- exams

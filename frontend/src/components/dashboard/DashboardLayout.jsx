@@ -2,11 +2,11 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet } from 'lucide-react';
+    Settings, LogOut, GraduationCap, Menu, X, Mail, Wallet, Building2 } from 'lucide-react';
 import { useState } from 'react';
 
 function DashboardLayout() {
-    const { user, logout, hasRole } = useAuth();
+    const { user, logout, hasRole, isPlatformAdmin, schoolName, switchSchool } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -23,7 +23,8 @@ function DashboardLayout() {
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/messages', icon: Mail, label: 'الرسائل', roles: ['admin', 'registrar'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
-    ].filter((item) => !item.roles || hasRole(...item.roles));
+        { path: '/dashboard/schools', icon: Building2, label: 'المدارس', platform: true },
+    ].filter((item) => (item.platform ? isPlatformAdmin : !item.roles || hasRole(...item.roles)));
 
     return (
         <div className="min-h-screen bg-gray-50 flex" dir="rtl">
@@ -51,11 +52,25 @@ function DashboardLayout() {
                                 <GraduationCap className="w-7 h-7 text-white" />
                             </div>
                             <div>
-                                <h1 className="font-bold text-gray-800"> أكاديمية ستينج الخاصة بنين - بنات    </h1>
+                                <h1 className="font-bold text-gray-800">{schoolName || 'لا توجد مدرسة'}</h1>
                                 <p className="text-sm text-gray-500">لوحة الإدارة</p>
                             </div>
                         </div>
                     </div>
+
+                    {isPlatformAdmin && user.schools.length > 1 && (
+                        <div className="px-4 pt-4">
+                            <label className="text-xs text-gray-500">المدرسة الحالية
+                                <select
+                                    value={user.school?.id || ''}
+                                    onChange={(e) => switchSchool(e.target.value)}
+                                    className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-800"
+                                >
+                                    {user.schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                            </label>
+                        </div>
+                    )}
 
                     {/* Navigation */}
                     <nav className="flex-1 p-4 space-y-1">

@@ -17,7 +17,7 @@ from .models import (
     AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance,
 )
 from .permissions import ADMIN, FINANCE, RolePermission
-from .serializers import money
+from .serializers import money, unique_in_school
 
 MONEY_ROLES = (ADMIN, FINANCE)
 METHOD_LABELS = dict(Payment.METHODS)
@@ -33,6 +33,9 @@ class ExpenseCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ExpenseCategory
         fields = ['id', 'name', 'order', 'is_active']
+
+    def validate_name(self, value):
+        return unique_in_school(self, ExpenseCategory, 'name', value, 'يوجد بند بهذا الاسم.')
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
@@ -169,7 +172,9 @@ class ExpenseCategoryViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mix
     permission_classes = [RolePermission]
     role_map = {'list': MONEY_ROLES, '*': (ADMIN,)}
     serializer_class = ExpenseCategorySerializer
-    queryset = ExpenseCategory.objects.all()
+
+    def get_queryset(self):
+        return ExpenseCategory.objects.all()
 
 
 class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
@@ -250,7 +255,9 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
     permission_classes = [RolePermission]
     role_map = {'approve': (ADMIN,), 'reopen': (ADMIN,), 'destroy': (ADMIN,), '*': MONEY_ROLES}
     serializer_class = PayrollRunSerializer
-    queryset = PayrollRun.objects.select_related('approved_by', 'paid_by').prefetch_related('lines')
+
+    def get_queryset(self):
+        return PayrollRun.objects.select_related('approved_by', 'paid_by').prefetch_related('lines')
 
     def create(self, request, *args, **kwargs):
         try:

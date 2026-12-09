@@ -21,7 +21,10 @@ from .finance_views import (
     SalaryAdvanceViewSet,
 )
 
+from .school_views import SchoolViewSet
+
 router = DefaultRouter()
+router.register(r'schools', SchoolViewSet, basename='school')
 router.register(r'expense-categories', ExpenseCategoryViewSet, basename='expense-category')
 router.register(r'expenses', ExpenseViewSet, basename='expense')
 router.register(r'employees', EmployeeViewSet, basename='employee')

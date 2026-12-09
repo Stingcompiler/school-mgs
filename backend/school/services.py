@@ -274,7 +274,7 @@ def _release_uniform_and_books(enrollment):
 
 @transaction.atomic
 def set_current_year(year):
-    AcademicYear.objects.filter(is_current=True).exclude(pk=year.pk).update(is_current=False)
+    AcademicYear.objects.filter(school=year.school_id, is_current=True).exclude(pk=year.pk).update(is_current=False)
     if not year.is_current:
         year.is_current = True
         year.save(update_fields=['is_current'])

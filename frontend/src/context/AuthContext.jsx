@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import api from '../api';
+import api, { SCHOOL_KEY } from '../api';
 
 const AuthContext = createContext(null);
 
@@ -29,6 +29,15 @@ export function AuthProvider({ children }) {
     const checkAuth = async () => {
         try {
             const userData = await api.getMe();
+            // A remembered school that no longer exists or is inactive: fall back to the default.
+            const stored = localStorage.getItem(SCHOOL_KEY);
+            if (stored && (!userData.is_platform_admin || String(userData.school?.id) !== stored)) {
+                localStorage.removeItem(SCHOOL_KEY);
+                if (userData.is_platform_admin) {
+                    setUser(await api.getMe());
+                    return;
+                }
+            }
             setUser(userData);
         } catch {
             setUser(null);
@@ -45,7 +54,14 @@ export function AuthProvider({ children }) {
 
     const logout = async () => {
         await api.logout();
+        localStorage.removeItem(SCHOOL_KEY);
         setUser(null);
+    };
+
+    // Reload so every screen starts fresh in the chosen school.
+    const switchSchool = (schoolId) => {
+        localStorage.setItem(SCHOOL_KEY, String(schoolId));
+        window.location.href = '/dashboard';
     };
 
     // Hides what the user's role cannot do. The server enforces the same
@@ -58,6 +74,9 @@ export function AuthProvider({ children }) {
         login,
         logout,
         hasRole,
+        switchSchool,
+        isPlatformAdmin: !!user?.is_platform_admin,
+        schoolName: user?.school?.name || '',
         isAuthenticated: !!user,
     };
 
