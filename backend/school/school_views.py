@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -233,8 +233,10 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
     # The operator sees only the admin accounts' names, never the school's data.
 
     def _admins(self, school):
-        return (User.objects.filter(staff_profile__school=school, staff_profile__role=StaffProfile.ROLE_ADMIN)
-                .order_by('username'))
+        # Its own owners, and owners of other schools linked to it.
+        return (User.objects.filter(staff_profile__role=StaffProfile.ROLE_ADMIN)
+                .filter(Q(staff_profile__school=school) | Q(school_ownerships__school=school))
+                .distinct().order_by('username'))
 
     def _issue_link(self, request, school, admin, action_name, new_account=False):
         """A single-use link to set the password: by email if the account has one, else handed back."""
@@ -301,6 +303,86 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
             raise ValidationError({'days': 'أدخل عدد الأيام.'})
         subscriptions.extend(school, request.user, days, str(request.data.get('reason', '')))
         return Response(subscriptions.summary(school))
+
+
+# ------------------------------------------------------------------ owners
+
+def _masked(email):
+    """st***@gmail.com: enough for the operator to confirm it with the owner, not to copy it."""
+    if not email or '@' not in email:
+        return ''
+    name, domain = email.split('@', 1)
+    return f'{name[:2]}***@{domain}'
+
+
+class OwnerAccountsView(views.APIView):
+    """
+    The platform's list of owner accounts (المالك) and the schools each runs.
+    Account details only: never anything from inside the schools.
+    """
+    permission_classes = [PlatformAdminPermission]
+
+    def get(self, request):
+        from .models import SchoolOwnership
+        from .operator_auth import two_factor_enabled
+        owners = (User.objects.filter(staff_profile__role=StaffProfile.ROLE_ADMIN)
+                  .select_related('staff_profile__school').order_by('staff_profile__school__name', 'username'))
+        extra = {}
+        for o in SchoolOwnership.objects.select_related('school'):
+            extra.setdefault(o.user_id, []).append(o.school)
+        rows = []
+        for u in owners:
+            home = u.staff_profile.school
+            schools = [{'id': home.pk, 'name': home.name, 'is_active': home.is_active, 'home': True}]
+            schools += [{'id': s.pk, 'name': s.name, 'is_active': s.is_active, 'home': False}
+                        for s in sorted(extra.get(u.pk, []), key=lambda s: s.name) if s.pk != home.pk]
+            rows.append({
+                'id': u.pk, 'username': u.username, 'name': u.get_full_name(), 'email': _masked(u.email),
+                'is_active': u.is_active, 'activated': u.has_usable_password(), 'last_login': u.last_login,
+                'two_factor': two_factor_enabled(u), 'schools': schools,
+            })
+        return Response(rows)
+
+
+class OwnerSchoolsView(views.APIView):
+    """POST {school}: the owner also runs this school. DELETE ?school=: no longer."""
+    permission_classes = [PlatformAdminPermission]
+
+    def _owner(self, user_id):
+        owner = User.objects.filter(pk=user_id, staff_profile__role=StaffProfile.ROLE_ADMIN).select_related(
+            'staff_profile__school').first()
+        if owner is None:
+            raise NotFound('حساب مالك غير موجود.')
+        return owner
+
+    def _school(self, value):
+        try:
+            school = School.objects.filter(pk=int(value)).first()
+        except (TypeError, ValueError):
+            school = None
+        if school is None:
+            raise ValidationError({'school': 'اختر مدرسة.'})
+        return school
+
+    def post(self, request, user_id):
+        from .models import SchoolOwnership
+        owner, school = self._owner(user_id), self._school(request.data.get('school'))
+        if school.pk == owner.staff_profile.school_id or SchoolOwnership.objects.filter(
+                user=owner, school=school).exists():
+            raise ValidationError({'school': 'يدير هذه المدرسة بالفعل.'})
+        SchoolOwnership.objects.create(user=owner, school=school, added_by=request.user)
+        subscriptions.log('owner_linked', request.user, school, owner.username)
+        return Response(status=status.HTTP_201_CREATED)
+
+    def delete(self, request, user_id):
+        from .models import SchoolOwnership
+        owner, school = self._owner(user_id), self._school(request.query_params.get('school'))
+        if school.pk == owner.staff_profile.school_id:
+            raise ValidationError({'school': 'هذه مدرسته الأصلية؛ تُدار من حسابات المدرسة نفسها.'})
+        deleted, _ = SchoolOwnership.objects.filter(user=owner, school=school).delete()
+        if deleted:
+            subscriptions.log('owner_unlinked', request.user, school, owner.username)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ------------------------------------------------------------------ console

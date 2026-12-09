@@ -8,7 +8,7 @@ from .views import (
     LoginView, LogoutView, MeView, RefreshTokenView, PasswordResetRequestView, PasswordResetConfirmView,
     AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet, StageViewSet,
     StudentViewSet, EnrollmentViewSet, ChargeViewSet, PaymentViewSet, ReceiptViewSet,
-    ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet,
+    ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet, MySchoolsView,
 )
 
 from .exam_views import (
@@ -22,7 +22,8 @@ from .finance_views import (
 )
 
 from .school_views import (
-    PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet, TrackVisitView,
+    OwnerAccountsView, OwnerSchoolsView, PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet,
+    TrackVisitView,
 )
 
 from .request_views import (
@@ -112,6 +113,9 @@ urlpatterns = [
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
     path('reports/cash-summary/', CashSummaryView.as_view(), name='report-cash-summary'),
     path('reports/stages/', StageReportView.as_view(), name='report-stages'),
+    path('my-schools/', MySchoolsView.as_view(), name='my-schools'),
+    path('platform/owners/', OwnerAccountsView.as_view(), name='platform-owners'),
+    path('platform/owners/<int:user_id>/schools/', OwnerSchoolsView.as_view(), name='platform-owner-schools'),
     path('students/<int:student_id>/report-card/', ReportCardView.as_view(), name='report-card'),
 
     # Dashboard stats

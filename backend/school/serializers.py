@@ -79,7 +79,7 @@ class UserSerializer(serializers.ModelSerializer):
         import datetime
         from django.utils import timezone
         from .models import PlatformEvent
-        school = school_for(obj)
+        school = self._school(obj)
         if school is None:
             return []
         events = PlatformEvent.objects.filter(
@@ -102,21 +102,27 @@ class UserSerializer(serializers.ModelSerializer):
     def get_school(self, obj):
         if is_platform_admin(obj):
             return None  # the operator works on the platform, never inside a school
+        school = self._school(obj)
+        return {'id': school.pk, 'name': school.name} if school else None
+
+    def _school(self, obj):
+        """The school this request works in (an owner of several picks it with X-School)."""
         request = self.context.get('request')
         school = getattr(request, 'school', None) if request else None
-        school = school or school_for(obj)
-        return {'id': school.pk, 'name': school.name} if school else None
+        return school or school_for(obj, request.headers.get('X-School') if request else None)
 
     def get_subscription(self, obj):
         if is_platform_admin(obj):
             return None
         from .subscriptions import summary
-        request = self.context.get('request')
-        school = (getattr(request, 'school', None) if request else None) or school_for(obj)
+        school = self._school(obj)
         return summary(school) if school else None
 
     def get_schools(self, obj):
-        return []  # kept for older screens; nobody switches between schools any more
+        """An owner's schools when they run more than one (for the switcher); else empty."""
+        from .permissions import schools_of
+        schools = [s for s in schools_of(obj) if s.is_active] if not is_platform_admin(obj) else []
+        return [{'id': s.pk, 'name': s.name} for s in schools] if len(schools) > 1 else []
 
     def get_role(self, obj):
         return get_role(obj)

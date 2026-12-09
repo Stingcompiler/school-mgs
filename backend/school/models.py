@@ -129,6 +129,25 @@ class StaffProfile(models.Model):
         return ids or None
 
 
+class SchoolOwnership(models.Model):
+    """
+    Another school an owner (المالك) runs from the same account. Their
+    first school stays StaffProfile.school; the platform links the others.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='school_ownerships')
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='extra_owners')
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ['user', 'school']
+
+    def __str__(self):
+        return f'{self.user} - {self.school}'
+
+
 class AcademicYear(SchoolOwned):
     """A school year, e.g. 2025-2026. Exactly one may be marked current."""
 

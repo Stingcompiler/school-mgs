@@ -17,6 +17,7 @@ import ReportCard from './pages/dashboard/ReportCard'
 import Expenses from './pages/dashboard/Expenses'
 import PayrollRun from './pages/dashboard/PayrollRun'
 import Schools from './pages/dashboard/Schools'
+import Owners from './pages/dashboard/Owners'
 import Platform from './pages/dashboard/Platform'
 import SchoolSubscription from './pages/dashboard/SchoolSubscription'
 import PlatformAnalytics from './pages/dashboard/PlatformAnalytics'
@@ -104,6 +105,7 @@ function App() {
                         <Route path="school-page" element={<RequireAuth roles={['admin']} ownerOnly><SchoolPageEditor /></RequireAuth>} />
                         <Route path="schools" element={<Schools />} />
                         <Route path="schools/:id" element={<SchoolSubscription />} />
+                        <Route path="owners" element={<Owners />} />
                         <Route path="platform" element={<Platform />} />
                         <Route path="analytics" element={<PlatformAnalytics />} />
                         <Route path="requests" element={<PlatformRequests />} />
