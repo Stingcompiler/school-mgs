@@ -4,41 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
+<!-- The platform's fonts (Cairo, as on the site). Apple Mail, iPhone and
+     Samsung mail load them; Gmail and Outlook fall back to Tahoma/Arial. -->
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Tajawal:wght@400;700&display=swap');
+  body, table, td, p, a, div, span { font-family: 'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif; }
+</style>
 <title>{{ subject }}</title>
 </head>
-<body style="margin:0;padding:0;background:#eef2f0;-webkit-text-size-adjust:100%;">
-{% if preheader %}<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{ preheader }}</div>{% endif %}
+<body style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;margin:0;padding:0;background:#eef2f0;-webkit-text-size-adjust:100%;">
+{% if preheader %}<div style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{ preheader }}</div>{% endif %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f0;">
-<tr><td align="center" style="padding:28px 12px;">
+<tr><td align="center" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:28px 12px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"
-         style="max-width:560px;font-family:Tahoma,'Segoe UI',Arial,sans-serif;color:#1f2937;">
+         style="max-width:560px;font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;color:#1f2937;">
 
     <!-- Brand -->
-    <tr><td align="center" style="padding:0 0 18px;">
+    <tr><td align="center" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:0 0 18px;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        {% if logo_url %}<td style="padding-left:10px;"><img src="{{ logo_url }}" width="40" height="40" alt="" style="display:block;border-radius:10px;border:0;"></td>{% endif %}
-        <td style="font-size:18px;font-weight:bold;color:#14532d;">{{ platform }}</td>
+        {% if logo_url %}<td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding-left:10px;"><img src="{{ logo_url }}" width="40" height="40" alt="" style="display:block;border-radius:10px;border:0;"></td>{% endif %}
+        <td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;font-size:18px;font-weight:bold;color:#14532d;">{{ platform }}</td>
       </tr></table>
     </td></tr>
 
     <!-- Card -->
-    <tr><td style="background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(16,24,40,.06);">
+    <tr><td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(16,24,40,.06);">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        <tr><td style="background:#16a34a;background-image:linear-gradient(135deg,#15803d,#22c55e);padding:26px 28px;">
-          {% if school %}<div style="font-size:13px;color:#dcfce7;margin-bottom:6px;">{{ school }}</div>{% endif %}
-          <div style="font-size:22px;line-height:1.5;font-weight:bold;color:#ffffff;">{{ title }}</div>
+        <tr><td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;background:#16a34a;background-image:linear-gradient(135deg,#15803d,#22c55e);padding:26px 28px;">
+          {% if school %}<div style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;font-size:13px;color:#dcfce7;margin-bottom:6px;">{{ school }}</div>{% endif %}
+          <div style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:1.5;font-weight:bold;color:#ffffff;">{{ title }}</div>
         </td></tr>
-        <tr><td style="padding:28px 28px 8px;font-size:15px;line-height:1.9;text-align:right;">
-          {% if greeting %}<p style="margin:0 0 14px;font-weight:bold;color:#111827;">{{ greeting }}</p>{% endif %}
-          {% for p in paragraphs %}<p style="margin:0 0 14px;color:#374151;">{{ p }}</p>{% endfor %}
+        <tr><td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:28px 28px 8px;font-size:15px;line-height:1.9;text-align:right;">
+          {% if greeting %}<p style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;margin:0 0 14px;font-weight:bold;color:#111827;">{{ greeting }}</p>{% endif %}
+          {% for p in paragraphs %}<p style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;margin:0 0 14px;color:#374151;">{{ p }}</p>{% endfor %}
 
           {% if facts %}
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                  style="margin:6px 0 18px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;">
             {% for label, value in facts %}
             <tr>
-              <td style="padding:10px 14px;font-size:13px;color:#6b7280;white-space:nowrap;vertical-align:top;{% if not forloop.last %}border-bottom:1px solid #eef0f2;{% endif %}">{{ label }}</td>
-              <td style="padding:10px 14px;font-size:14px;color:#111827;font-weight:bold;{% if not forloop.last %}border-bottom:1px solid #eef0f2;{% endif %}">{{ value }}</td>
+              <td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:10px 14px;font-size:13px;color:#6b7280;white-space:nowrap;vertical-align:top;{% if not forloop.last %}border-bottom:1px solid #eef0f2;{% endif %}">{{ label }}</td>
+              <td style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:10px 14px;font-size:14px;color:#111827;font-weight:bold;{% if not forloop.last %}border-bottom:1px solid #eef0f2;{% endif %}">{{ value }}</td>
             </tr>
             {% endfor %}
           </table>
@@ -46,21 +53,21 @@
 
           {% if button_url %}
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px auto 20px;">
-            <tr><td align="center" style="border-radius:12px;background:#16a34a;">
+            <tr><td align="center" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;border-radius:12px;background:#16a34a;">
               <a href="{{ button_url }}" target="_blank"
-                 style="display:inline-block;padding:14px 34px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:12px;">{{ button_label }}</a>
+                 style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;display:inline-block;padding:14px 34px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:12px;">{{ button_label }}</a>
             </td></tr>
           </table>
           {% endif %}
 
           {% if note %}
-          <div style="margin:0 0 18px;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;font-size:13px;line-height:1.8;color:#92400e;">{{ note }}</div>
+          <div style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;margin:0 0 18px;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;font-size:13px;line-height:1.8;color:#92400e;">{{ note }}</div>
           {% endif %}
 
           {% if button_url %}
-          <p style="margin:0 0 18px;font-size:12px;line-height:1.7;color:#9ca3af;">
+          <p style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;margin:0 0 18px;font-size:12px;line-height:1.7;color:#9ca3af;">
             إن لم يعمل الزر فانسخ هذا الرابط إلى المتصفح:<br>
-            <a href="{{ button_url }}" style="color:#15803d;word-break:break-all;" dir="ltr">{{ button_url }}</a>
+            <a href="{{ button_url }}" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;color:#15803d;word-break:break-all;" dir="ltr">{{ button_url }}</a>
           </p>
           {% endif %}
         </td></tr>
@@ -68,9 +75,9 @@
     </td></tr>
 
     <!-- Footer -->
-    <tr><td align="center" style="padding:18px 10px 0;font-size:12px;line-height:1.8;color:#6b7280;">
+    <tr><td align="center" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;padding:18px 10px 0;font-size:12px;line-height:1.8;color:#6b7280;">
       {{ platform }} — نظام إدارة المدارس السودانية<br>
-      {% if site %}<a href="{{ site }}" style="color:#15803d;text-decoration:none;" dir="ltr">{{ site_host }}</a><br>{% endif %}
+      {% if site %}<a href="{{ site }}" style="font-family:'Cairo','Tajawal',Tahoma,'Segoe UI',Arial,sans-serif;color:#15803d;text-decoration:none;" dir="ltr">{{ site_host }}</a><br>{% endif %}
       رسالة آلية، لا ترد عليها.
     </td></tr>
   </table>
