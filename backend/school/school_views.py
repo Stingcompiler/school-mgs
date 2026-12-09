@@ -6,6 +6,7 @@ without a staff profile); school staff never see it.
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -227,6 +228,39 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
             return Response({'error': 'دفعة غير موجودة.'}, status=status.HTTP_404_NOT_FOUND)
         subscriptions.void_payment(payment, request.user, str(request.data.get('reason', '')))
         return Response(SubscriptionPaymentSerializer(payment).data)
+
+    # A school admin who can't sign in: the platform sends them a reset link.
+    # The operator sees only the admin accounts' names, never the school's data.
+
+    def _admins(self, school):
+        return (User.objects.filter(staff_profile__school=school, staff_profile__role=StaffProfile.ROLE_ADMIN)
+                .order_by('username'))
+
+    @action(detail=True, methods=['get'])
+    def admins(self, request, pk=None):
+        school = self.get_object()
+        return Response([{
+            'id': u.pk, 'username': u.username, 'is_active': u.is_active,
+            'has_email': bool(u.email), 'last_login': u.last_login,
+        } for u in self._admins(school)])
+
+    @action(detail=True, methods=['post'], url_path=r'admins/(?P<user_id>\d+)/reset-link')
+    def admin_reset_link(self, request, pk=None, user_id=None):
+        from . import password_reset
+        school = self.get_object()
+        admin = self._admins(school).filter(pk=user_id, is_active=True).first()
+        if admin is None:
+            return Response({'error': 'حساب مدير غير موجود أو موقوف في هذه المدرسة.'}, status=status.HTTP_404_NOT_FOUND)
+        link = password_reset.reset_link(request, admin)
+        minutes = settings.PASSWORD_RESET_TIMEOUT // 60
+        if admin.email:
+            password_reset.send_platform_link(request, admin, link)
+            subscriptions.log('admin_reset_link', request.user, school, f'{admin.username} · بالبريد')
+            return Response({'sent_by_email': True, 'minutes': minutes})
+        # No email: the operator hands the link over (WhatsApp, phone). The
+        # school's admins see a notice that it happened (UserSerializer.platform_notices).
+        subscriptions.log('admin_reset_link', request.user, school, f'{admin.username} · رابط مباشر')
+        return Response({'sent_by_email': False, 'link': link, 'minutes': minutes})
 
     @action(detail=True, methods=['post'])
     def extend(self, request, pk=None):

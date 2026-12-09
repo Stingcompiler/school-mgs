@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Copy, KeyRound, MessageCircle } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
@@ -250,10 +250,92 @@ function SchoolSubscription() {
                 )}
             </div>
 
+            <AdminAccess schoolId={school.id} notify={notify} onSent={load} />
+
             <div>
                 <h2 className="font-bold text-gray-800 mb-2">السجل</h2>
                 <Events events={sub.events} />
             </div>
+        </div>
+    );
+}
+
+/**
+ * A school admin who can't sign in: send them a single-use link to set a
+ * new password. By email when the account has one; otherwise the link is
+ * shown here to hand over. The school's admins are told either way.
+ */
+function AdminAccess({ schoolId, notify, onSent }) {
+    const [admins, setAdmins] = useState(null);
+    const [result, setResult] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api.getSchoolAdmins(schoolId).then(setAdmins).catch(() => setAdmins([])); }, [schoolId]);
+
+    const send = async (admin) => {
+        const how = admin.has_email ? 'سيُرسل الرابط إلى بريد الحساب.' : 'الحساب بلا بريد: سيظهر الرابط هنا لتسلّمه للمدير بنفسك.';
+        if (!window.confirm(`إرسال رابط تعيين كلمة مرور جديدة للحساب ${admin.username}؟\n${how}\nسيظهر لمديري المدرسة أن المنصة أرسلت الرابط.`)) return;
+        setBusy(true);
+        try {
+            const res = await api.sendAdminResetLink(schoolId, admin.id);
+            setResult({ ...res, username: admin.username });
+            if (res.sent_by_email) notify('success', 'أُرسل الرابط إلى بريد الحساب');
+            onSent();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إنشاء الرابط'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const copy = async () => {
+        try { await navigator.clipboard.writeText(result.link); notify('success', 'نُسخ الرابط'); } catch { /* old browser */ }
+    };
+
+    if (admins === null) return null;
+    return (
+        <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="flex items-center gap-2 font-bold text-gray-800"><KeyRound className="w-5 h-5 text-primary-600" /> حسابات مديري المدرسة</h2>
+            <p className="text-sm text-gray-500 mt-1 mb-4">
+                لمدير لا يستطيع الدخول: رابط لمرة واحدة يعيّن به كلمة مرور جديدة بنفسه. لا تُعرض هنا أي بيانات من داخل المدرسة.
+            </p>
+            {admins.length === 0 ? <p className="text-gray-500 text-sm">لا توجد حسابات مديرين.</p> : (
+                <ul className="divide-y divide-gray-100">
+                    {admins.map((a) => (
+                        <li key={a.id} className="py-3 flex flex-wrap items-center gap-3">
+                            <span className="flex-1 min-w-40">
+                                <span className="font-medium text-gray-800" dir="ltr">{a.username}</span>
+                                <span className="block text-xs text-gray-500">
+                                    {a.has_email ? 'له بريد' : 'بلا بريد'} · {a.last_login ? `آخر دخول ${formatDate(a.last_login)}` : 'لم يدخل بعد'}
+                                    {!a.is_active && ' · موقوف'}
+                                </span>
+                            </span>
+                            {a.is_active && (
+                                <button type="button" onClick={() => send(a)} disabled={busy}
+                                    className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium disabled:opacity-50">
+                                    إرسال رابط كلمة مرور جديدة
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {result && !result.sent_by_email && (
+                <div className="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                    <p className="font-bold">رابط للحساب {result.username}، صالح {result.minutes} دقيقة ولمرة واحدة:</p>
+                    <code dir="ltr" className="block mt-2 p-2 rounded bg-white text-gray-800 break-all text-xs">{result.link}</code>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-200">
+                            <Copy className="w-4 h-4" /> نسخ
+                        </button>
+                        <a href={`https://wa.me/?text=${encodeURIComponent(`رابط تعيين كلمة مرور جديدة لحسابك (${result.username}):\n${result.link}`)}`}
+                            target="_blank" rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 text-white">
+                            <MessageCircle className="w-4 h-4" /> إرسال عبر واتساب
+                        </a>
+                    </div>
+                    <p className="mt-3 text-xs">سلّمه للمدير نفسه فقط. لا تفتحه أنت: من يفتحه يعيّن كلمة المرور.</p>
+                </div>
+            )}
         </div>
     );
 }
