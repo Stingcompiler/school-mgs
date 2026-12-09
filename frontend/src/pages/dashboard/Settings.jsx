@@ -1,0 +1,567 @@
+import { useEffect, useState } from 'react';
+import { CalendarDays, Layers, Receipt, UserCog, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import api from '../../api';
+import { useAuth } from '../../context/AuthContext';
+import { FEE_KINDS, ROLE_LABELS, errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
+
+const TABS = [
+    { key: 'years', label: 'الأعوام الدراسية', icon: CalendarDays },
+    { key: 'grades', label: 'الصفوف', icon: Layers },
+    { key: 'fees', label: 'خطط الرسوم', icon: Receipt },
+    { key: 'users', label: 'المستخدمون', icon: UserCog },
+];
+
+function Card({ title, children, actions }) {
+    return (
+        <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 className="font-bold text-gray-800">{title}</h2>
+                {actions}
+            </div>
+            {children}
+        </div>
+    );
+}
+
+function Button({ children, variant = 'primary', ...props }) {
+    const styles = {
+        primary: 'gradient-primary text-white',
+        light: 'bg-gray-100 text-gray-700 hover:bg-gray-200',
+        danger: 'bg-red-50 text-red-600 hover:bg-red-100',
+    };
+    return (
+        <button
+            {...props}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50 ${styles[variant]} ${props.className || ''}`}
+        >
+            {children}
+        </button>
+    );
+}
+
+// ------------------------------------------------------------------ years
+
+function YearsTab({ notify }) {
+    const [years, setYears] = useState([]);
+    const [form, setForm] = useState({ name: '', start_date: '', end_date: '' });
+    const [promote, setPromote] = useState({ from: '', to: '' });
+    const [busy, setBusy] = useState(false);
+
+    const load = () => api.getAcademicYears().then(setYears).catch(() => notify('error', 'تعذر تحميل الأعوام'));
+    useEffect(() => { load(); }, []);
+
+    useEffect(() => {
+        const current = years.find((y) => y.is_current);
+        const later = years.filter((y) => current && y.start_date > current.start_date);
+        setPromote({
+            from: current ? String(current.id) : '',
+            to: later.length ? String(later[later.length - 1].id) : '',
+        });
+    }, [years]);
+
+    const create = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+            await api.createAcademicYear(form);
+            setForm({ name: '', start_date: '', end_date: '' });
+            notify('success', 'تمت إضافة العام الدراسي');
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إضافة العام'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const makeCurrent = async (year) => {
+        if (!window.confirm(`جعل ${year.name} العام الحالي؟ ستعرض الشاشات بياناته افتراضياً.`)) return;
+        try {
+            await api.setCurrentYear(year.id);
+            notify('success', `${year.name} هو العام الحالي الآن`);
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر التغيير'));
+        }
+    };
+
+    const runPromotion = async () => {
+        const from = years.find((y) => y.id === Number(promote.from));
+        const to = years.find((y) => y.id === Number(promote.to));
+        if (!from || !to) return;
+        if (!window.confirm(
+            `نقل كل الطلاب المقيدين في ${from.name} (ممن لم يُتخذ لهم قرار) إلى الصف التالي في ${to.name}؟\n` +
+            'طلاب الصف الأعلى يُسجلون متخرجين. تبقى رسوم العام السابق ومدفوعاته كما هي.'
+        )) return;
+        setBusy(true);
+        try {
+            const r = await api.promoteAll(from.id, to.id);
+            notify('success', `تم: ${r.promoted} منقول، ${r.graduated} متخرج، ${r.skipped} مقيد مسبقاً`);
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر النقل'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const suggestName = (start) => {
+        if (!start) return;
+        const y = Number(start.slice(0, 4));
+        setForm((f) => ({
+            ...f,
+            start_date: start,
+            name: f.name || `${y}-${y + 1}`,
+            end_date: f.end_date || `${y + 1}${start.slice(4)}`,
+        }));
+    };
+
+    return (
+        <div className="space-y-6">
+            <Card title="الأعوام الدراسية">
+                <div className="divide-y divide-gray-100">
+                    {years.length === 0 && <p className="text-gray-500 py-4">لا توجد أعوام بعد.</p>}
+                    {years.map((y) => (
+                        <div key={y.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="font-bold text-gray-800">
+                                    {y.name}
+                                    {y.is_current && <span className="mr-2 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs">الحالي</span>}
+                                </p>
+                                <p className="text-sm text-gray-500">{formatDate(y.start_date)} — {formatDate(y.end_date)}</p>
+                            </div>
+                            {!y.is_current && <Button variant="light" onClick={() => makeCurrent(y)}>اجعله العام الحالي</Button>}
+                        </div>
+                    ))}
+                </div>
+                <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                    <label className="text-sm text-gray-600">البداية
+                        <input type="date" required value={form.start_date} onChange={(e) => suggestName(e.target.value)} className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">النهاية
+                        <input type="date" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">الاسم
+                        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="2026-2027" className={smallInputClass} />
+                    </label>
+                    <Button type="submit" disabled={busy}><Plus className="w-4 h-4" /> إضافة عام</Button>
+                </form>
+            </Card>
+
+            <Card title="نقل الطلاب إلى العام الجديد">
+                <p className="text-sm text-gray-600 mb-4">
+                    سجّل أولاً قرارات الإعادة والانسحاب لكل طالب من صفحته، ثم انقل الباقين دفعة واحدة.
+                    تُنشأ رسوم العام الجديد من خطط الرسوم، فأعدّها قبل النقل.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <label className="text-sm text-gray-600">من العام
+                        <select value={promote.from} onChange={(e) => setPromote({ ...promote, from: e.target.value })} className={smallInputClass}>
+                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                        </select>
+                    </label>
+                    <label className="text-sm text-gray-600">إلى العام
+                        <select value={promote.to} onChange={(e) => setPromote({ ...promote, to: e.target.value })} className={smallInputClass}>
+                            <option value="">اختر</option>
+                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                        </select>
+                    </label>
+                    <Button onClick={runPromotion} disabled={busy || !promote.from || !promote.to || promote.from === promote.to}>
+                        تنفيذ النقل
+                    </Button>
+                </div>
+            </Card>
+        </div>
+    );
+}
+
+// ----------------------------------------------------------------- grades
+
+function GradesTab({ notify }) {
+    const [grades, setGrades] = useState([]);
+    const [form, setForm] = useState({ stage: 'primary', name: '', order: '', has_specialization: false });
+
+    const load = () => api.getGradeLevels().then(setGrades).catch(() => notify('error', 'تعذر تحميل الصفوف'));
+    useEffect(() => { load(); }, []);
+
+    const update = async (grade, data) => {
+        try {
+            await api.updateGradeLevel(grade.id, data);
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر الحفظ'));
+        }
+    };
+
+    const create = async (e) => {
+        e.preventDefault();
+        try {
+            await api.createGradeLevel({ ...form, order: Number(form.order), is_active: true });
+            setForm({ stage: 'primary', name: '', order: '', has_specialization: false });
+            notify('success', 'تمت إضافة الصف');
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إضافة الصف'));
+        }
+    };
+
+    const stages = [...new Map(grades.map((g) => [g.stage, g.stage_display])).entries()];
+
+    return (
+        <Card title="سلّم الصفوف">
+            <p className="text-sm text-gray-600 mb-4">
+                فعّل الصفوف التي تدرّسها المدرسة. ترتيب الصف يحدد الصف التالي عند النقل
+                (مثلاً السادس الابتدائي ← الأول المتوسط).
+            </p>
+            {stages.map(([stage, label]) => (
+                <div key={stage} className="mb-4">
+                    <h3 className="text-sm font-bold text-gray-500 mb-2">{label}</h3>
+                    <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
+                        {grades.filter((g) => g.stage === stage).map((g) => (
+                            <div key={g.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs text-gray-400 font-mono w-8">{g.order}</span>
+                                    <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-400'}`}>{g.name}</span>
+                                </div>
+                                <div className="flex items-center gap-4 text-sm">
+                                    <label className="flex items-center gap-1 text-gray-600">
+                                        <input type="checkbox" checked={g.has_specialization} onChange={(e) => update(g, { has_specialization: e.target.checked })} />
+                                        تخصصات
+                                    </label>
+                                    <label className="flex items-center gap-1 text-gray-600">
+                                        <input type="checkbox" checked={g.is_active} onChange={(e) => update(g, { is_active: e.target.checked })} />
+                                        مفعّل
+                                    </label>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            ))}
+            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                <label className="text-sm text-gray-600">المرحلة
+                    <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className={smallInputClass}>
+                        <option value="kg">رياض الأطفال</option>
+                        <option value="primary">الابتدائي</option>
+                        <option value="intermediate">المتوسط</option>
+                        <option value="secondary">الثانوي</option>
+                    </select>
+                </label>
+                <label className="text-sm text-gray-600 sm:col-span-2">اسم الصف
+                    <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
+                </label>
+                <label className="text-sm text-gray-600">الترتيب
+                    <input type="number" required min="1" value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} className={smallInputClass} />
+                </label>
+                <Button type="submit"><Plus className="w-4 h-4" /> إضافة صف</Button>
+            </form>
+        </Card>
+    );
+}
+
+// ------------------------------------------------------------------- fees
+
+const emptyItem = (n) => ({
+    kind: 'tuition', description: `القسط ${n}`, installment_number: n, amount: '', due_date: '',
+});
+
+function FeePlanEditor({ plan, yearId, grade, onSaved, notify }) {
+    const [items, setItems] = useState(
+        plan ? plan.items.map((i) => ({ ...i, due_date: i.due_date || '' })) : [1, 2, 3].map(emptyItem)
+    );
+    const [saving, setSaving] = useState(false);
+    const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+
+    const setItem = (index, key, value) =>
+        setItems((list) => list.map((it, i) => (i === index ? { ...it, [key]: value } : it)));
+
+    const save = async () => {
+        setSaving(true);
+        try {
+            const saved = await api.saveFeePlan({
+                id: plan?.id,
+                academic_year: Number(yearId),
+                grade_level: grade.id,
+                items: items.map((i) => ({
+                    kind: i.kind,
+                    description: i.description,
+                    installment_number: i.installment_number ? Number(i.installment_number) : null,
+                    amount: Number(i.amount),
+                    due_date: i.due_date || null,
+                })),
+            });
+            notify('success', `تم حفظ خطة ${grade.name}`);
+            onSaved(saved);
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر حفظ الخطة'));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const apply = async () => {
+        if (!window.confirm(`إصدار مطالبات ${grade.name} للطلاب المقيدين الذين ليست لديهم مطالبات في هذا العام؟`)) return;
+        try {
+            const r = await api.applyFeePlan(plan.id);
+            notify('success', `أُصدرت المطالبات لـ ${r.enrollments_updated} طالب`);
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر التطبيق'));
+        }
+    };
+
+    return (
+        <div className="space-y-3">
+            <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[640px]">
+                    <thead>
+                        <tr className="text-gray-500">
+                            <th className="text-right font-medium pb-2">النوع</th>
+                            <th className="text-right font-medium pb-2">الوصف</th>
+                            <th className="text-right font-medium pb-2 w-20">رقم القسط</th>
+                            <th className="text-right font-medium pb-2 w-32">المبلغ</th>
+                            <th className="text-right font-medium pb-2 w-40">تاريخ الاستحقاق</th>
+                            <th className="w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {items.map((item, index) => (
+                            <tr key={index}>
+                                <td className="pl-2 py-1">
+                                    <select value={item.kind} onChange={(e) => setItem(index, 'kind', e.target.value)} className={smallInputClass}>
+                                        {FEE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                                    </select>
+                                </td>
+                                <td className="pl-2 py-1"><input value={item.description} onChange={(e) => setItem(index, 'description', e.target.value)} className={smallInputClass} /></td>
+                                <td className="pl-2 py-1"><input type="number" min="1" value={item.installment_number ?? ''} onChange={(e) => setItem(index, 'installment_number', e.target.value)} className={smallInputClass} /></td>
+                                <td className="pl-2 py-1"><input type="number" min="1" step="0.01" value={item.amount} onChange={(e) => setItem(index, 'amount', e.target.value)} className={smallInputClass} /></td>
+                                <td className="pl-2 py-1"><input type="date" value={item.due_date} onChange={(e) => setItem(index, 'due_date', e.target.value)} className={smallInputClass} /></td>
+                                <td className="py-1">
+                                    <button onClick={() => setItems((l) => l.filter((_, i) => i !== index))} aria-label="حذف البند" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button variant="light" onClick={() => setItems((l) => [...l, emptyItem(l.length + 1)])}>
+                    <Plus className="w-4 h-4" /> بند
+                </Button>
+                <p className="text-sm text-gray-700">الإجمالي: <span className="font-bold">{formatMoney(total)} ج.س</span></p>
+                <div className="flex gap-2">
+                    {plan && <Button variant="light" onClick={apply}>إصدار للطلاب بلا مطالبات</Button>}
+                    <Button onClick={save} disabled={saving || items.length === 0}>{saving ? 'جاري الحفظ...' : 'حفظ الخطة'}</Button>
+                </div>
+            </div>
+            <p className="text-xs text-gray-500">
+                تعديل الخطة لا يغيّر مطالبات صدرت سابقاً للطلاب؛ يُطبّق على القيود الجديدة فقط.
+            </p>
+        </div>
+    );
+}
+
+function FeesTab({ notify }) {
+    const [years, setYears] = useState([]);
+    const [grades, setGrades] = useState([]);
+    const [yearId, setYearId] = useState('');
+    const [plans, setPlans] = useState([]);
+    const [openGrade, setOpenGrade] = useState(null);
+
+    useEffect(() => {
+        Promise.all([api.getAcademicYears(), api.getGradeLevels(true)]).then(([y, g]) => {
+            setYears(y);
+            setGrades(g);
+            const current = y.find((x) => x.is_current) || y[0];
+            if (current) setYearId(String(current.id));
+        }).catch(() => notify('error', 'تعذر التحميل'));
+    }, []);
+
+    const loadPlans = () => yearId && api.getFeePlans(yearId).then(setPlans).catch(() => {});
+    useEffect(() => { loadPlans(); setOpenGrade(null); }, [yearId]);
+
+    return (
+        <Card
+            title="خطط الرسوم"
+            actions={
+                <select value={yearId} onChange={(e) => setYearId(e.target.value)} aria-label="العام الدراسي" className="px-3 py-2 rounded-lg border border-gray-200 text-sm">
+                    {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                </select>
+            }
+        >
+            <p className="text-sm text-gray-600 mb-4">
+                لكل صف في كل عام خطة رسوم. عند قيد طالب تُنشأ مطالباته منها تلقائياً.
+            </p>
+            <div className="space-y-3">
+                {grades.map((grade) => {
+                    const plan = plans.find((p) => p.grade_level === grade.id);
+                    const open = openGrade === grade.id;
+                    return (
+                        <div key={grade.id} className="border border-gray-100 rounded-xl">
+                            <button
+                                onClick={() => setOpenGrade(open ? null : grade.id)}
+                                className="w-full p-4 flex items-center justify-between text-right hover:bg-gray-50 rounded-xl"
+                            >
+                                <span className="font-medium text-gray-800">{grade.name}</span>
+                                {plan ? (
+                                    <span className="text-sm text-green-700 flex items-center gap-1">
+                                        <CheckCircle2 className="w-4 h-4" /> {formatMoney(plan.total)} ج.س · {plan.items.length} بند
+                                    </span>
+                                ) : (
+                                    <span className="text-sm text-amber-600">لا توجد خطة</span>
+                                )}
+                            </button>
+                            {open && (
+                                <div className="p-4 border-t border-gray-100">
+                                    <FeePlanEditor
+                                        key={`${yearId}-${grade.id}-${plan?.id || 'new'}`}
+                                        plan={plan}
+                                        yearId={yearId}
+                                        grade={grade}
+                                        notify={notify}
+                                        onSaved={() => loadPlans()}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </Card>
+    );
+}
+
+// ------------------------------------------------------------------ users
+
+function UsersTab({ notify }) {
+    const { user: me } = useAuth();
+    const [users, setUsers] = useState([]);
+    const [form, setForm] = useState({ username: '', first_name: '', password: '', role: 'registrar' });
+
+    const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل المستخدمين'));
+    useEffect(() => { load(); }, []);
+
+    const create = async (e) => {
+        e.preventDefault();
+        try {
+            await api.createUser(form);
+            setForm({ username: '', first_name: '', password: '', role: 'registrar' });
+            notify('success', 'تم إنشاء الحساب');
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إنشاء الحساب'));
+        }
+    };
+
+    const update = async (u, data, message) => {
+        try {
+            await api.updateUser(u.id, data);
+            notify('success', message);
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر الحفظ'));
+        }
+    };
+
+    const resetPassword = (u) => {
+        const password = window.prompt(`كلمة مرور جديدة لـ ${u.username} (8 أحرف على الأقل):`);
+        if (password) update(u, { password }, 'تم تغيير كلمة المرور');
+    };
+
+    return (
+        <Card title="حسابات الموظفين">
+            <p className="text-sm text-gray-600 mb-4">
+                التسجيل: الطلاب والقيد · المالية: التحصيل والإيصالات · الشؤون الأكاديمية: الدرجات · الإدارة: كل شيء.
+            </p>
+            <div className="divide-y divide-gray-100">
+                {users.map((u) => (
+                    <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
+                                {u.first_name || u.username} <span className="text-xs text-gray-400 font-mono">@{u.username}</span>
+                            </p>
+                            <p className="text-xs text-gray-500">آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                value={u.role || ''}
+                                disabled={u.id === me?.id}
+                                onChange={(e) => update(u, { role: e.target.value }, 'تم تغيير الصلاحية')}
+                                aria-label="الصلاحية"
+                                className="px-3 py-2 rounded-lg border border-gray-200 text-sm"
+                            >
+                                {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </select>
+                            <Button variant="light" onClick={() => resetPassword(u)}>كلمة المرور</Button>
+                            {u.id !== me?.id && (
+                                <Button
+                                    variant={u.is_active ? 'danger' : 'light'}
+                                    onClick={() => update(u, { is_active: !u.is_active }, u.is_active ? 'تم تعطيل الحساب' : 'تم تفعيل الحساب')}
+                                >
+                                    {u.is_active ? 'تعطيل' : 'تفعيل'}
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                <label className="text-sm text-gray-600">اسم الدخول
+                    <input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
+                </label>
+                <label className="text-sm text-gray-600">الاسم
+                    <input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} className={smallInputClass} />
+                </label>
+                <label className="text-sm text-gray-600">كلمة المرور
+                    <input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={smallInputClass} autoComplete="new-password" />
+                </label>
+                <label className="text-sm text-gray-600">الصلاحية
+                    <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={smallInputClass}>
+                        {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                </label>
+                <Button type="submit"><Plus className="w-4 h-4" /> إضافة حساب</Button>
+            </form>
+        </Card>
+    );
+}
+
+// ------------------------------------------------------------------- page
+
+function Settings() {
+    const [tab, setTab] = useState('years');
+    const [toast, setToast] = useState(null);
+
+    const notify = (type, message) => {
+        setToast({ type, message });
+        setTimeout(() => setToast(null), 4000);
+    };
+
+    return (
+        <div className="space-y-6 animate-fadeIn">
+            {toast && (
+                <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>
+            )}
+            <div>
+                <h1 className="text-2xl font-bold text-gray-800">الإعدادات</h1>
+                <p className="text-gray-500">الأعوام والصفوف والرسوم وحسابات الموظفين</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {TABS.map((t) => (
+                    <button
+                        key={t.key}
+                        onClick={() => setTab(t.key)}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${tab === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    >
+                        <t.icon className="w-4 h-4" /> {t.label}
+                    </button>
+                ))}
+            </div>
+            {tab === 'years' && <YearsTab notify={notify} />}
+            {tab === 'grades' && <GradesTab notify={notify} />}
+            {tab === 'fees' && <FeesTab notify={notify} />}
+            {tab === 'users' && <UsersTab notify={notify} />}
+        </div>
+    );
+}
+
+export default Settings;

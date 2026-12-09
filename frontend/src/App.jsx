@@ -11,6 +11,8 @@ import StudentForm from './pages/dashboard/StudentForm'
 import Finance from './pages/dashboard/Finance'
 import Results from './pages/dashboard/Results'
 import Messages from './pages/dashboard/Messages'
+import Settings from './pages/dashboard/Settings'
+import ReceiptView from './pages/dashboard/ReceiptView'
 import RequireAuth from './components/RequireAuth'
 
 function App() {
@@ -31,12 +33,14 @@ function App() {
                     }>
                         <Route index element={<DashboardHome />} />
                         <Route path="students" element={<StudentList />} />
-                        <Route path="students/new" element={<StudentForm />} />
                         <Route path="students/:id" element={<StudentDetail />} />
-                        <Route path="students/:id/edit" element={<StudentForm />} />
-                        <Route path="finance" element={<Finance />} />
+                        <Route path="students/new" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
+                        <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
+                        <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
+                        <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
                         <Route path="results" element={<Results />} />
-                        <Route path="messages" element={<Messages />} />
+                        <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
+                        <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
                     </Route>
                 </Routes>
             </Router>

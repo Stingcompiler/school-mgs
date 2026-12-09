@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { FileText, Save, AlertCircle, Plus, ChevronDown, ChevronUp, CloudCog } from 'lucide-react';
 
 function Results() {
@@ -9,6 +10,8 @@ function Results() {
     const [newSubject, setNewSubject] = useState({ name: '', score: '' });
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState(null);
+    const { hasRole } = useAuth();
+    const canEnter = hasRole('admin', 'academic');
 
     useEffect(() => {
         loadStudents();
@@ -50,10 +53,6 @@ function Results() {
         setMessage(null);
     };
 
-    const getLevelLabel = (level) => {
-        const labels = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث' };
-        return labels[level] || level;
-    };
 
     return (
         <div className="space-y-6 animate-fadeIn">
@@ -111,7 +110,7 @@ function Results() {
 
                                     <div className="flex items-center gap-6">
                                         <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-600 text-sm">
-                                            {getLevelLabel(student.academic_level)}
+                                            {student.enrollment?.grade_level_name || 'غير مقيد'}
                                         </span>
                                         <div className="text-left">
                                             <p className="text-xs text-gray-500">المجموع الكلي</p>
@@ -140,6 +139,7 @@ function Results() {
                                             )}
 
                                             {/* Add New Subject Form */}
+                                            {canEnter && (
                                             <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-200">
                                                 <input
                                                     type="text"
@@ -166,6 +166,7 @@ function Results() {
                                                     <span>إضافة</span>
                                                 </button>
                                             </div>
+                                            )}
                                         </div>
                                     </div>
                                 )}
