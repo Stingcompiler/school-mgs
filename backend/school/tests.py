@@ -11,6 +11,7 @@ from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
+    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance,
 )
 
 User = get_user_model()
@@ -608,6 +609,134 @@ class ExamTests(ExamFixture):
         self.assertEqual(res.status_code, 200, res.data)
         empty, _ = self.save(exam, [(ma, self.e_sci, {'score': ''})]), None
         self.assertFalse(Score.objects.exists())  # empty cell clears the score
+
+
+class ExpenseTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.rent = ExpenseCategory.objects.get(name='إيجار')
+
+    def spend(self, amount, client=None, **extra):
+        data = {'category': self.rent.pk, 'amount': amount, 'description': 'إيجار نوفمبر',
+                'spent_on': '2025-11-01'}
+        data.update(extra)
+        return (client or self.client).post('/api/expenses/', data, format='json')
+
+    def test_expenses_entered_and_voided_not_deleted(self):
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        res = self.spend(300000, finance)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['amount'], '300000.00')
+        self.assertEqual(self.spend(1000, finance, method='bankak').status_code, 400)  # needs reference
+        self.assertEqual(self.spend(0, finance).status_code, 400)
+        self.assertEqual(self.spend(1000, finance, spent_on='2999-01-01').status_code, 400)
+        pk = res.data['id']
+        self.assertEqual(finance.delete(f'/api/expenses/{pk}/').status_code, 405)
+        self.assertEqual(finance.patch(f'/api/expenses/{pk}/', {'amount': 1}, format='json').status_code, 405)
+        self.assertEqual(finance.post(f'/api/expenses/{pk}/void/', {'reason': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(f'/api/expenses/{pk}/void/', {}, format='json').status_code, 400)
+        res = self.client.post(f'/api/expenses/{pk}/void/', {'reason': 'مكرر'}, format='json')
+        self.assertTrue(res.data['is_void'])
+        self.assertEqual(Expense.objects.count(), 1)
+
+    def test_other_roles_cannot_see_money_out(self):
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        for url in ('/api/expenses/', '/api/employees/', '/api/payroll-runs/', '/api/reports/cash-summary/'):
+            self.assertEqual(registrar.get(url).status_code, 403, url)
+
+
+class PayrollTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.ahmed = Employee.objects.create(name='أحمد', base_salary=200000)
+        self.huda = Employee.objects.create(name='هدى', base_salary=150000)
+        Employee.objects.create(name='سابق', base_salary=1, is_active=False)
+        _, self.finance = self.make_user(StaffProfile.ROLE_FINANCE)
+
+    def run_for(self, month, client=None):
+        res = (client or self.finance).post('/api/payroll-runs/', {'year': 2025, 'month': month}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def lines(self, run_id):
+        return {l['employee_name']: l for l in self.client.get(f'/api/payroll-runs/{run_id}/').data['lines']}
+
+    def act(self, run_id, action, client=None, **data):
+        return (client or self.client).post(f'/api/payroll-runs/{run_id}/{action}/', data, format='json')
+
+    def test_advance_repaid_through_payroll(self):
+        res = self.finance.post('/api/salary-advances/', {
+            'employee': self.ahmed.pk, 'amount': 100000, 'monthly_deduction': 60000, 'given_on': '2025-09-15',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+
+        run1 = self.run_for(9)
+        lines = self.lines(run1)
+        self.assertEqual(set(lines), {'أحمد', 'هدى'})  # inactive left out
+        self.assertEqual(lines['أحمد']['advance_deduction'], '60000.00')
+        self.assertEqual(lines['أحمد']['net'], '140000.00')
+
+        # Too large a deduction, or deductions above the salary, are refused.
+        url = f'/api/payroll-runs/{run1}/lines/{lines["أحمد"]["id"]}/'
+        self.assertEqual(self.finance.patch(url, {'advance_deduction': 100001}, format='json').status_code, 400)
+        self.assertEqual(self.finance.patch(url, {'deductions': 150000}, format='json').status_code, 400)
+        res = self.finance.patch(url, {'allowances': 10000}, format='json')
+        self.assertEqual(res.data['net'], '150000.00')
+
+        self.assertEqual(self.act(run1, 'approve', self.finance).status_code, 403)
+        self.assertEqual(self.act(run1, 'pay', self.finance).status_code, 400)  # not approved yet
+        self.assertEqual(self.act(run1, 'approve').status_code, 200)
+        self.assertEqual(self.finance.patch(url, {'allowances': 0}, format='json').status_code, 400)  # locked
+        res = self.act(run1, 'pay', self.finance, method='bankak', paid_on='2025-09-30')
+        self.assertEqual((res.status_code, res.data['status']), (200, 'paid'))
+        self.assertEqual(self.act(run1, 'reopen').status_code, 400)  # paid is final
+        self.assertEqual(self.client.delete(f'/api/payroll-runs/{run1}/').status_code, 400)
+
+        # Next month only the remaining 40,000 is suggested, then nothing.
+        run2 = self.run_for(10)
+        self.assertEqual(self.lines(run2)['أحمد']['advance_deduction'], '40000.00')
+        self.act(run2, 'approve')
+        run3 = self.run_for(11)
+        self.assertEqual(self.lines(run3)['أحمد']['advance_deduction'], '0.00')
+        self.assertEqual(self.client.get('/api/employees/').data[0]['advance_balance'], '0.00')
+
+        # An advance already deducted cannot be deleted.
+        adv = SalaryAdvance.objects.get()
+        self.assertEqual(self.client.delete(f'/api/salary-advances/{adv.pk}/').status_code, 400)
+        self.assertEqual(self.finance.post(
+            '/api/payroll-runs/', {'year': 2025, 'month': 9}, format='json').status_code, 400)  # duplicate month
+
+    def test_draft_lines_can_be_added_and_removed(self):
+        run = self.run_for(9)
+        late = Employee.objects.create(name='جديد', base_salary=90000)
+        res = self.finance.post(f'/api/payroll-runs/{run}/add_employee/', {'employee': late.pk}, format='json')
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(self.finance.post(f'/api/payroll-runs/{run}/add_employee/', {'employee': late.pk},
+                                           format='json').status_code, 400)
+        line_id = res.data['id']
+        self.assertEqual(self.finance.delete(f'/api/payroll-runs/{run}/lines/{line_id}/').status_code, 204)
+        self.assertEqual(PayrollRun.objects.get().lines.count(), 2)
+
+    def test_cash_summary(self):
+        student, e = self.student()
+        self.pay(e, 250000)
+        Payment.objects.update(paid_at=datetime.datetime(2025, 9, 10, 10, tzinfo=datetime.timezone.utc))
+        rent = ExpenseCategory.objects.get(name='إيجار')
+        Expense.objects.create(category=rent, amount=80000, spent_on='2025-09-05', description='x')
+        Expense.objects.create(category=rent, amount=999, spent_on='2025-09-06', description='void',
+                               voided_at='2025-09-07T00:00:00Z')
+        SalaryAdvance.objects.create(employee=self.huda, amount=30000, monthly_deduction=30000, given_on='2025-09-20')
+        run = self.run_for(9)
+        self.act(run, 'approve')
+        self.act(run, 'pay', paid_on='2025-09-30')
+        res = self.finance.get(f'/api/reports/cash-summary/?year={self.y1.pk}')
+        self.assertEqual(res.status_code, 200, res.data)
+        sep = next(m for m in res.data['months'] if m['month'] == '2025-09')
+        # Salaries 200,000 + (150,000 - 30,000 advance deduction) = 320,000 net.
+        self.assertEqual((sep['income'], sep['expenses'], sep['advances'], sep['salaries']),
+                         ('250000.00', '80000.00', '30000.00', '320000.00'))
+        self.assertEqual(sep['net'], '-180000.00')
+        self.assertEqual(res.data['by_category'], [{'name': 'إيجار', 'total': '80000.00'}])
 
 
 class AuthAndPublicTests(TestCase):

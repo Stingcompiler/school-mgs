@@ -92,3 +92,23 @@ export const inputClass =
     'w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all';
 export const smallInputClass =
     'w-full px-3 py-2 rounded-lg border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm';
+
+export const MONTHS = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
+/** "2025-09" or (2025, 9) -> "سبتمبر 2025". */
+export function monthLabel(yearOrKey, month) {
+    if (month === undefined) {
+        const [y, m] = String(yearOrKey).split('-').map(Number);
+        return `${MONTHS[m - 1]} ${y}`;
+    }
+    return `${MONTHS[month - 1]} ${yearOrKey}`;
+}
+
+export const PAYROLL_STATUS_STYLES = {
+    draft: 'bg-amber-100 text-amber-700',
+    approved: 'bg-purple-100 text-purple-700',
+    paid: 'bg-green-100 text-green-700',
+};

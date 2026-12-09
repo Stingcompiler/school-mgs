@@ -1,0 +1,352 @@
+"""
+API for expenses, employees, salary advances, payroll and the cash summary.
+Salaries are visible to admins and finance only.
+"""
+
+import datetime
+
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework import mixins, serializers, status, views, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+
+from . import payroll as svc
+from .models import (
+    AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance,
+)
+from .permissions import ADMIN, FINANCE, RolePermission
+from .serializers import money
+
+MONEY_ROLES = (ADMIN, FINANCE)
+METHOD_LABELS = dict(Payment.METHODS)
+
+
+def user_name(user):
+    return (user.get_full_name() or user.username) if user else None
+
+
+# ----------------------------------------------------------- serializers
+
+class ExpenseCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseCategory
+        fields = ['id', 'name', 'order', 'is_active']
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    method_display = serializers.CharField(source='get_method_display', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    voided_by_name = serializers.SerializerMethodField()
+    is_void = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Expense
+        fields = ['id', 'category', 'category_name', 'amount', 'spent_on', 'description', 'payee',
+                  'method', 'method_display', 'reference', 'created_by_name', 'created_at',
+                  'is_void', 'voided_at', 'voided_by_name', 'void_reason']
+        read_only_fields = ['id', 'created_at', 'voided_at', 'void_reason']
+
+    def get_created_by_name(self, obj):
+        return user_name(obj.created_by)
+
+    def get_voided_by_name(self, obj):
+        return user_name(obj.voided_by)
+
+    def get_is_void(self, obj):
+        return obj.voided_at is not None
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data['amount'] = money(obj.amount)
+        return data
+
+    def validate(self, attrs):
+        if attrs.get('method', 'cash') != 'cash' and not attrs.get('reference', '').strip():
+            raise ValidationError({'reference': 'أدخل رقم العملية للدفع غير النقدي.'})
+        category = attrs.get('category')
+        if category is not None and not category.is_active:
+            raise ValidationError({'category': 'هذا البند موقوف.'})
+        if attrs.get('spent_on') and attrs['spent_on'] > timezone.localdate():
+            raise ValidationError({'spent_on': 'لا يمكن تسجيل مصروف بتاريخ لاحق.'})
+        return attrs
+
+
+class EmployeeSerializer(serializers.ModelSerializer):
+    advance_balance = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Employee
+        fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'hired_on', 'is_active', 'notes',
+                  'advance_balance']
+
+    def get_advance_balance(self, obj):
+        return money(svc.advance_balance(obj))
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data['base_salary'] = money(obj.base_salary)
+        return data
+
+
+class SalaryAdvanceSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source='employee.name', read_only=True)
+    method_display = serializers.CharField(source='get_method_display', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SalaryAdvance
+        fields = ['id', 'employee', 'employee_name', 'amount', 'monthly_deduction', 'given_on', 'method',
+                  'method_display', 'notes', 'created_by_name', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def get_created_by_name(self, obj):
+        return user_name(obj.created_by)
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data['amount'] = money(obj.amount)
+        data['monthly_deduction'] = money(obj.monthly_deduction)
+        return data
+
+    def validate(self, attrs):
+        if attrs['monthly_deduction'] > attrs['amount']:
+            raise ValidationError({'monthly_deduction': 'القسط الشهري لا يتجاوز مبلغ السلفة.'})
+        if not attrs['employee'].is_active:
+            raise ValidationError({'employee': 'الموظف غير نشط.'})
+        return attrs
+
+
+class PayrollLineSerializer(serializers.ModelSerializer):
+    employee_name = serializers.CharField(source='employee.name', read_only=True)
+    job_title = serializers.CharField(source='employee.job_title', read_only=True)
+
+    class Meta:
+        model = PayrollLine
+        fields = ['id', 'employee', 'employee_name', 'job_title', 'base_salary', 'allowances', 'deductions',
+                  'advance_deduction', 'notes']
+        read_only_fields = ['id', 'employee']
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        for f in ('base_salary', 'allowances', 'deductions', 'advance_deduction'):
+            data[f] = money(getattr(obj, f))
+        data['net'] = money(obj.net)
+        data['advance_balance'] = money(svc.advance_balance(obj.employee, exclude_run=obj.run))
+        return data
+
+
+class PayrollRunSerializer(serializers.ModelSerializer):
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    paid_method_display = serializers.CharField(source='get_paid_method_display', read_only=True)
+    totals = serializers.SerializerMethodField()
+    approved_by_name = serializers.SerializerMethodField()
+    paid_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PayrollRun
+        fields = ['id', 'year', 'month', 'status', 'status_display', 'notes', 'totals', 'created_at',
+                  'approved_by_name', 'approved_at', 'paid_by_name', 'paid_on', 'paid_method',
+                  'paid_method_display']
+        read_only_fields = fields
+
+    def get_totals(self, obj):
+        return {k: money(v) if k != 'employees' else v for k, v in svc.run_totals(obj).items()}
+
+    def get_approved_by_name(self, obj):
+        return user_name(obj.approved_by)
+
+    def get_paid_by_name(self, obj):
+        return user_name(obj.paid_by)
+
+
+# ----------------------------------------------------------------- views
+
+class ExpenseCategoryViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin,
+                             viewsets.GenericViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': MONEY_ROLES, '*': (ADMIN,)}
+    serializer_class = ExpenseCategorySerializer
+    queryset = ExpenseCategory.objects.all()
+
+
+class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+                     viewsets.GenericViewSet):
+    """Expenses are entered and listed; never edited or deleted, only voided."""
+    permission_classes = [RolePermission]
+    role_map = {'void': (ADMIN,), '*': MONEY_ROLES}
+    serializer_class = ExpenseSerializer
+
+    def get_queryset(self):
+        qs = Expense.objects.select_related('category', 'created_by', 'voided_by')
+        p = self.request.query_params
+        if p.get('from'):
+            qs = qs.filter(spent_on__gte=p['from'])
+        if p.get('to'):
+            qs = qs.filter(spent_on__lte=p['to'])
+        if p.get('category'):
+            qs = qs.filter(category_id=p['category'])
+        if p.get('search'):
+            qs = qs.filter(Q(description__icontains=p['search']) | Q(payee__icontains=p['search'])
+                           | Q(reference__icontains=p['search']))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=['post'])
+    def void(self, request, pk=None):
+        expense = self.get_object()
+        reason = (request.data.get('reason') or '').strip()
+        if expense.voided_at:
+            raise ValidationError('المصروف ملغى مسبقاً.')
+        if not reason:
+            raise ValidationError({'reason': 'اذكر سبب الإلغاء.'})
+        expense.voided_at = timezone.now()
+        expense.voided_by = request.user
+        expense.void_reason = reason[:300]
+        expense.save()
+        return Response(ExpenseSerializer(expense).data)
+
+
+class EmployeeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+                      mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Employees are deactivated, not deleted, to keep payroll history."""
+    permission_classes = [RolePermission]
+    role_map = {'*': MONEY_ROLES}
+    serializer_class = EmployeeSerializer
+
+    def get_queryset(self):
+        qs = Employee.objects.prefetch_related('advances')
+        if self.request.query_params.get('active') == 'true':
+            qs = qs.filter(is_active=True)
+        return qs
+
+
+class SalaryAdvanceViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin,
+                           viewsets.GenericViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'destroy': (ADMIN,), '*': MONEY_ROLES}
+    serializer_class = SalaryAdvanceSerializer
+
+    def get_queryset(self):
+        qs = SalaryAdvance.objects.select_related('employee', 'created_by').order_by('-given_on', '-id')
+        if self.request.query_params.get('employee'):
+            qs = qs.filter(employee_id=self.request.query_params['employee'])
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        svc.delete_advance(self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+                        mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'approve': (ADMIN,), 'reopen': (ADMIN,), 'destroy': (ADMIN,), '*': MONEY_ROLES}
+    serializer_class = PayrollRunSerializer
+    queryset = PayrollRun.objects.select_related('approved_by', 'paid_by').prefetch_related('lines')
+
+    def create(self, request, *args, **kwargs):
+        try:
+            year, month = int(request.data.get('year')), int(request.data.get('month'))
+        except (TypeError, ValueError):
+            raise ValidationError({'month': 'حدد الشهر والسنة.'})
+        run = svc.create_run(year, month, request.user)
+        return Response(PayrollRunSerializer(run).data, status=status.HTTP_201_CREATED)
+
+    def retrieve(self, request, *args, **kwargs):
+        run = self.get_object()
+        lines = run.lines.select_related('employee').prefetch_related('employee__advances')
+        data = PayrollRunSerializer(run).data
+        data['lines'] = PayrollLineSerializer(lines, many=True).data
+        return Response(data)
+
+    def destroy(self, request, *args, **kwargs):
+        run = self.get_object()
+        if run.status != PayrollRun.STATUS_DRAFT:
+            raise ValidationError('لا يُحذف إلا كشف في حالة مسودة.')
+        run.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['patch'], url_path=r'lines/(?P<line_id>\d+)')
+    def line(self, request, pk=None, line_id=None):
+        line = self._line(line_id)
+        serializer = PayrollLineSerializer(line, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        svc.update_line(line, serializer.validated_data)
+        return Response(PayrollLineSerializer(line).data)
+
+    @line.mapping.delete
+    def delete_line(self, request, pk=None, line_id=None):
+        svc.remove_line(self._line(line_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _line(self, line_id):
+        try:
+            return self.get_object().lines.select_related('employee', 'run').get(pk=line_id)
+        except PayrollLine.DoesNotExist:
+            raise ValidationError('السطر غير موجود في هذا الكشف.')
+
+    @action(detail=True, methods=['post'])
+    def add_employee(self, request, pk=None):
+        try:
+            employee = Employee.objects.get(pk=request.data.get('employee'), is_active=True)
+        except (Employee.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({'employee': 'اختر موظفاً نشطاً.'})
+        line = svc.add_employee(self.get_object(), employee)
+        return Response(PayrollLineSerializer(line).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        return Response(PayrollRunSerializer(svc.approve(self.get_object(), request.user)).data)
+
+    @action(detail=True, methods=['post'])
+    def reopen(self, request, pk=None):
+        return Response(PayrollRunSerializer(svc.reopen(self.get_object())).data)
+
+    @action(detail=True, methods=['post'])
+    def pay(self, request, pk=None):
+        paid_on = request.data.get('paid_on')
+        if paid_on:
+            try:
+                paid_on = datetime.date.fromisoformat(paid_on)
+            except ValueError:
+                raise ValidationError({'paid_on': 'تاريخ غير صالح.'})
+        run = svc.mark_paid(self.get_object(), request.user, paid_on, request.data.get('method') or 'cash')
+        return Response(PayrollRunSerializer(run).data)
+
+
+class CashSummaryView(views.APIView):
+    """?year=<id> (default current) or ?from=YYYY-MM-DD&to=YYYY-MM-DD."""
+    permission_classes = [RolePermission]
+    role_map = {'*': MONEY_ROLES}
+
+    def get(self, request):
+        p = request.query_params
+        try:
+            if p.get('from') and p.get('to'):
+                start = datetime.date.fromisoformat(p['from'])
+                end = datetime.date.fromisoformat(p['to'])
+            else:
+                year = AcademicYear.objects.filter(pk=p['year']).first() if p.get('year') else AcademicYear.get_current()
+                if year is None:
+                    raise ValidationError('لا يوجد عام دراسي.')
+                start, end = year.start_date, year.end_date
+        except ValueError:
+            raise ValidationError('تاريخ غير صالح.')
+        if end < start:
+            raise ValidationError('تاريخ النهاية قبل البداية.')
+        data = svc.cash_summary(start, end)
+
+        def m(v):
+            return money(v)
+        data['months'] = [{k: (m(v) if k != 'month' else v) for k, v in row.items()} for row in data['months']]
+        data['totals'] = {k: m(v) for k, v in data['totals'].items()}
+        data['by_category'] = [{'name': c['name'], 'total': m(c['total'])} for c in data['by_category']]
+        return Response(data)

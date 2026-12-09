@@ -1,0 +1,229 @@
+"""
+Expenses, salary advances, monthly payroll and the cash summary.
+"""
+
+import datetime
+from collections import defaultdict
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Sum
+from django.db.models.functions import TruncMonth
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from .models import Employee, Expense, Payment, PayrollLine, PayrollRun, SalaryAdvance
+
+ZERO = Decimal('0')
+COUNTED = (PayrollRun.STATUS_APPROVED, PayrollRun.STATUS_PAID)
+
+
+# ------------------------------------------------------------- advances
+
+def repaid(employee, exclude_run=None):
+    """Advance deductions taken in approved or paid payrolls."""
+    lines = PayrollLine.objects.filter(employee=employee, run__status__in=COUNTED)
+    if exclude_run is not None:
+        lines = lines.exclude(run=exclude_run)
+    return lines.aggregate(s=Sum('advance_deduction'))['s'] or ZERO
+
+
+def advance_balance(employee, exclude_run=None):
+    given = employee.advances.aggregate(s=Sum('amount'))['s'] or ZERO
+    return given - repaid(employee, exclude_run)
+
+
+def suggested_deduction(employee):
+    """
+    Repayments go to the oldest advances first; each advance still open
+    asks for its monthly installment (or what is left of it).
+    """
+    paid = repaid(employee)
+    total = ZERO
+    for advance in employee.advances.all():
+        covered = min(paid, advance.amount)
+        paid -= covered
+        remaining = advance.amount - covered
+        if remaining > 0:
+            total += min(remaining, advance.monthly_deduction)
+    return total
+
+
+@transaction.atomic
+def delete_advance(advance):
+    """An advance entered by mistake can go only if repayments don't exceed what is left."""
+    employee = Employee.objects.select_for_update().get(pk=advance.employee_id)
+    if advance_balance(employee) - advance.amount < 0:
+        raise ValidationError('بدأ خصم هذه السلفة من الرواتب؛ لا يمكن حذفها.')
+    advance.delete()
+
+
+# -------------------------------------------------------------- payroll
+
+def _line_for(run, employee):
+    return PayrollLine(
+        run=run, employee=employee, base_salary=employee.base_salary,
+        advance_deduction=suggested_deduction(employee),
+    )
+
+
+@transaction.atomic
+def create_run(year, month, user):
+    if not 1 <= month <= 12:
+        raise ValidationError({'month': 'شهر غير صالح.'})
+    if PayrollRun.objects.filter(year=year, month=month).exists():
+        raise ValidationError({'month': 'يوجد كشف رواتب لهذا الشهر.'})
+    run = PayrollRun.objects.create(year=year, month=month, created_by=user)
+    employees = Employee.objects.filter(is_active=True)
+    if not employees.exists():
+        raise ValidationError('لا يوجد موظفون نشطون. أضفهم أولاً.')
+    PayrollLine.objects.bulk_create([_line_for(run, e) for e in employees])
+    return run
+
+
+def _require_draft(run):
+    if run.status != PayrollRun.STATUS_DRAFT:
+        raise ValidationError('لا يُعدَّل الكشف إلا وهو مسودة.')
+
+
+def validate_line(line):
+    if line.net < 0:
+        raise ValidationError(f'{line.employee.name}: الخصومات أكبر من الراتب.')
+    balance = advance_balance(line.employee, exclude_run=line.run)
+    if line.advance_deduction > balance:
+        raise ValidationError(
+            f'{line.employee.name}: خصم السلفة أكبر من رصيدها المتبقي ({balance:,.0f}).'
+        )
+
+
+@transaction.atomic
+def update_line(line, data):
+    run = PayrollRun.objects.select_for_update().get(pk=line.run_id)
+    _require_draft(run)
+    for field in ('base_salary', 'allowances', 'deductions', 'advance_deduction', 'notes'):
+        if field in data:
+            setattr(line, field, data[field])
+    validate_line(line)
+    line.save()
+    return line
+
+
+@transaction.atomic
+def add_employee(run, employee):
+    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    _require_draft(run)
+    if run.lines.filter(employee=employee).exists():
+        raise ValidationError('الموظف موجود في الكشف.')
+    line = _line_for(run, employee)
+    line.save()
+    return line
+
+
+@transaction.atomic
+def remove_line(line):
+    run = PayrollRun.objects.select_for_update().get(pk=line.run_id)
+    _require_draft(run)
+    line.delete()
+
+
+@transaction.atomic
+def approve(run, user):
+    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    _require_draft(run)
+    if not run.lines.exists():
+        raise ValidationError('الكشف فارغ.')
+    # Balances may have changed since the lines were edited.
+    for line in run.lines.select_related('employee'):
+        Employee.objects.select_for_update().get(pk=line.employee_id)
+        validate_line(line)
+    run.status = PayrollRun.STATUS_APPROVED
+    run.approved_by = user
+    run.approved_at = timezone.now()
+    run.save()
+    return run
+
+
+@transaction.atomic
+def reopen(run):
+    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    if run.status != PayrollRun.STATUS_APPROVED:
+        raise ValidationError('يُعاد للمسودة الكشف المعتمد غير المصروف فقط.')
+    run.status = PayrollRun.STATUS_DRAFT
+    run.approved_by = None
+    run.approved_at = None
+    run.save()
+    return run
+
+
+@transaction.atomic
+def mark_paid(run, user, paid_on=None, method='cash'):
+    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
+    if run.status != PayrollRun.STATUS_APPROVED:
+        raise ValidationError('يُصرف الكشف بعد اعتماده.')
+    if method not in dict(Payment.METHODS):
+        raise ValidationError({'method': 'طريقة غير معروفة.'})
+    run.status = PayrollRun.STATUS_PAID
+    run.paid_by = user
+    run.paid_on = paid_on or timezone.localdate()
+    run.paid_method = method
+    run.save()
+    return run
+
+
+def run_totals(run):
+    lines = list(run.lines.all())
+    return {
+        'employees': len(lines),
+        'base_salary': sum((l.base_salary for l in lines), ZERO),
+        'allowances': sum((l.allowances for l in lines), ZERO),
+        'deductions': sum((l.deductions for l in lines), ZERO),
+        'advance_deduction': sum((l.advance_deduction for l in lines), ZERO),
+        'net': sum((l.net for l in lines), ZERO),
+    }
+
+
+# --------------------------------------------------------------- summary
+
+def cash_summary(start, end):
+    """
+    Money in and out per month between two dates (inclusive), on a cash
+    basis: fee payments in; expenses, advances given and net salaries of
+    paid payrolls out. Salaries are counted in the month they were paid.
+    """
+    months = defaultdict(lambda: {'income': ZERO, 'expenses': ZERO, 'salaries': ZERO, 'advances': ZERO})
+
+    def key(d):
+        return f'{d.year:04d}-{d.month:02d}'
+
+    start_dt = timezone.make_aware(datetime.datetime.combine(start, datetime.time.min))
+    end_dt = timezone.make_aware(datetime.datetime.combine(end, datetime.time.max))
+    for row in Payment.objects.filter(paid_at__range=(start_dt, end_dt)).annotate(
+            m=TruncMonth('paid_at')).values('m').annotate(s=Sum('amount')):
+        months[key(row['m'])]['income'] += row['s']
+
+    expenses = Expense.objects.filter(spent_on__range=(start, end), voided_at__isnull=True)
+    for row in expenses.annotate(m=TruncMonth('spent_on')).values('m').annotate(s=Sum('amount')):
+        months[key(row['m'])]['expenses'] += row['s']
+
+    for row in SalaryAdvance.objects.filter(given_on__range=(start, end)).annotate(
+            m=TruncMonth('given_on')).values('m').annotate(s=Sum('amount')):
+        months[key(row['m'])]['advances'] += row['s']
+
+    for run in PayrollRun.objects.filter(status=PayrollRun.STATUS_PAID, paid_on__range=(start, end)):
+        months[key(run.paid_on)]['salaries'] += run_totals(run)['net']
+
+    rows = []
+    for month in sorted(months):
+        m = months[month]
+        out = m['expenses'] + m['salaries'] + m['advances']
+        rows.append({'month': month, **m, 'total_out': out, 'net': m['income'] - out})
+
+    by_category = list(
+        expenses.values('category__name').annotate(total=Sum('amount')).order_by('-total')
+    )
+    totals = {k: sum((r[k] for r in rows), ZERO)
+              for k in ('income', 'expenses', 'salaries', 'advances', 'total_out', 'net')}
+    return {
+        'start': start, 'end': end, 'months': rows, 'totals': totals,
+        'by_category': [{'name': c['category__name'], 'total': c['total']} for c in by_category],
+    }

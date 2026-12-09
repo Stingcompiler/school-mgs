@@ -344,6 +344,91 @@ class ApiService {
         return this.request(`/students/${studentId}/report-card/${yearId ? `?year=${yearId}` : ''}`);
     }
 
+    // Expenses
+    getExpenseCategories() {
+        return this.request('/expense-categories/');
+    }
+
+    saveExpenseCategory(category) {
+        return category.id
+            ? this.request(`/expense-categories/${category.id}/`, { method: 'PATCH', body: JSON.stringify(category) })
+            : this.request('/expense-categories/', { method: 'POST', body: JSON.stringify(category) });
+    }
+
+    getExpenses(params = {}) {
+        const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/expenses/${query ? `?${query}` : ''}`);
+    }
+
+    createExpense(data) {
+        return this.request('/expenses/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    voidExpense(id, reason) {
+        return this.request(`/expenses/${id}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
+    // Employees and advances
+    getEmployees(activeOnly = false) {
+        return this.request(`/employees/${activeOnly ? '?active=true' : ''}`);
+    }
+
+    saveEmployee(employee) {
+        return employee.id
+            ? this.request(`/employees/${employee.id}/`, { method: 'PATCH', body: JSON.stringify(employee) })
+            : this.request('/employees/', { method: 'POST', body: JSON.stringify(employee) });
+    }
+
+    getAdvances(employeeId) {
+        return this.request(`/salary-advances/${employeeId ? `?employee=${employeeId}` : ''}`);
+    }
+
+    createAdvance(data) {
+        return this.request('/salary-advances/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    deleteAdvance(id) {
+        return this.request(`/salary-advances/${id}/`, { method: 'DELETE' });
+    }
+
+    // Payroll
+    getPayrollRuns() {
+        return this.request('/payroll-runs/');
+    }
+
+    getPayrollRun(id) {
+        return this.request(`/payroll-runs/${id}/`);
+    }
+
+    createPayrollRun(year, month) {
+        return this.request('/payroll-runs/', { method: 'POST', body: JSON.stringify({ year, month }) });
+    }
+
+    deletePayrollRun(id) {
+        return this.request(`/payroll-runs/${id}/`, { method: 'DELETE' });
+    }
+
+    updatePayrollLine(runId, lineId, data) {
+        return this.request(`/payroll-runs/${runId}/lines/${lineId}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    removePayrollLine(runId, lineId) {
+        return this.request(`/payroll-runs/${runId}/lines/${lineId}/`, { method: 'DELETE' });
+    }
+
+    addPayrollEmployee(runId, employee) {
+        return this.request(`/payroll-runs/${runId}/add_employee/`, { method: 'POST', body: JSON.stringify({ employee }) });
+    }
+
+    payrollAction(runId, action, data = {}) {
+        return this.request(`/payroll-runs/${runId}/${action}/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getCashSummary(params = {}) {
+        const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/reports/cash-summary/${query ? `?${query}` : ''}`);
+    }
+
     // Contact Messages (public)
     submitContactMessage(data) {
         return this.request('/contact-messages/', {
