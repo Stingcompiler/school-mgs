@@ -31,7 +31,8 @@ from .request_views import (
 
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
-    PortalReceiptView, PortalRefreshView, PortalSchoolView, PortalSchoolsView, StudentPortalView,
+    PortalReceiptView, PortalRefreshView, PortalResultsView, PortalSchoolView, PortalSchoolsView, PortalSettingsView,
+    StudentPortalView,
 )
 
 from .page_views import (
@@ -84,6 +85,8 @@ urlpatterns = [
     path('portal/me/', PortalMeView.as_view(), name='portal-me'),
     path('portal/students/<int:student_id>/fees/', PortalFeesView.as_view(), name='portal-fees'),
     path('portal/receipts/<int:receipt_id>/', PortalReceiptView.as_view(), name='portal-receipt'),
+    path('portal/students/<int:student_id>/results/', PortalResultsView.as_view(), name='portal-results'),
+    path('portal-settings/', PortalSettingsView.as_view(), name='portal-settings'),
     path('students/<int:student_id>/portal/', StudentPortalView.as_view(), name='student-portal'),
 
     # Reports

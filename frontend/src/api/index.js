@@ -206,6 +206,14 @@ class ApiService {
         return this.request(`/receipts/${id}/`);
     }
 
+    getPortalSettings() {
+        return this.request('/portal-settings/');
+    }
+
+    updatePortalSettings(data) {
+        return this.request('/portal-settings/', { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
     getStudentPortal(studentId) {
         return this.request(`/students/${studentId}/portal/`);
     }

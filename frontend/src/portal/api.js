@@ -61,6 +61,8 @@ const portalApi = {
     fees: (studentId, enrollmentId) =>
         request(`/students/${studentId}/fees/${enrollmentId ? `?enrollment=${enrollmentId}` : ''}`),
     receipt: (id) => request(`/receipts/${id}/`),
+    results: (studentId, yearId) =>
+        request(`/students/${studentId}/results/${yearId ? `?year=${yearId}` : ''}`),
 };
 
 export default portalApi;
