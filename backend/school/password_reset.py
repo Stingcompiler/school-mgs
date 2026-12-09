@@ -35,10 +35,12 @@ def _site(request):
 
 def _school_name(user):
     school = school_for(user)
-    return school.name if school else 'نظام إدارة المدارس'
+    return school.name if school else settings.PLATFORM_NAME
 
 
 def _send(user, subject, text):
+    subject = f'{subject} · {settings.PLATFORM_NAME}'
+    text = f'{text}\n—\n{settings.PLATFORM_NAME}\n'
     try:
         send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
     except Exception:  # SMTP down or misconfigured: log it, never tell the requester.

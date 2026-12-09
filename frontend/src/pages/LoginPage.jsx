@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { GraduationCap, Lock, User, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import logo from '../assets/sl.jpg';
+import BrandMark from '../components/BrandMark';
+import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
 
 function LoginPage() {
   const [username, setUsername] = useState('');
@@ -16,6 +17,8 @@ function LoginPage() {
   const location = useLocation();
 
   const from = location.state?.from?.pathname || '/dashboard';
+
+  useEffect(() => { document.title = `تسجيل الدخول · ${PLATFORM_NAME}`; }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -49,14 +52,10 @@ function LoginPage() {
         <div className="bg-white rounded-3xl shadow-2xl p-8 animate-fadeIn">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary-500/30">
-              <div className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center bg-white shadow-sm ring-1 ring-gray-100">
-                <img src={logo} alt=" أكاديمية ستينج" className="w-full h-full object-contain" />
-              </div>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-800">
-              أكاديمية ستينج الخاصة بنين - بنات</h1>
-            <p className="text-gray-500 mt-2">تسجيل دخول المسؤول</p>
+            <BrandMark className="w-20 h-20 mx-auto mb-4 drop-shadow-lg" />
+            <h1 className="text-2xl font-bold text-gray-800">{PLATFORM_NAME}</h1>
+            <p className="text-gray-500 mt-1 text-sm">{PLATFORM_TAGLINE}</p>
+            <p className="text-gray-700 mt-4 font-medium">تسجيل الدخول إلى لوحة المدرسة</p>
           </div>
 
           {/* Error Message */}
