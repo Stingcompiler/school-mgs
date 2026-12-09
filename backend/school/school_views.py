@@ -288,7 +288,9 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
         admin = self._admins(school).filter(pk=user_id, is_active=True).first()
         if admin is None:
             return Response({'error': 'حساب مدير غير موجود أو موقوف في هذه المدرسة.'}, status=status.HTTP_404_NOT_FOUND)
-        return Response(self._issue_link(request, school, admin, 'admin_reset_link'))
+        # Never set a password yet (made by the platform): resend the welcome, not a reset.
+        return Response(self._issue_link(request, school, admin, 'admin_reset_link',
+                                         new_account=not admin.has_usable_password()))
 
     @action(detail=True, methods=['post'])
     def extend(self, request, pk=None):

@@ -2070,6 +2070,9 @@ class AdminResetLinkTests(Fixture):
         self.assertFalse(head.has_usable_password())  # the operator never knows it
         self.assertEqual(head.staff_profile.school, self.school_b)
         self.assertEqual(head.staff_profile.role, StaffProfile.ROLE_ADMIN)
+        # Resending before the admin chose a password sends the welcome again.
+        self.platform.post(f'{url}{head.pk}/reset-link/')
+        self.assertIn('مرحباً بك مديراً للمدرسة', mail.outbox[-1].subject)
         # One is enough: the school's admin adds the rest from inside the school.
         self.assertEqual(self.platform.post(url, {'username': 'b-head2'}, format='json').status_code, 400)
         # A school with an admin already refuses too; and names must be free.
