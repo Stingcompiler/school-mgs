@@ -1,0 +1,97 @@
+#!/bin/bash
+# Receive a release and make it live.
+#
+# Installed as /opt/stingacademy/bin/receive-release (root, 0755) by setup.sh.
+# Run by the GitHub deploy workflow through deploy-entry, with the archive
+# (backend/ including the built frontend) on standard input:
+#
+#   receive-release <commit> < release.tgz
+#
+# Each release lives in /opt/stingacademy/releases/<commit> with its own venv;
+# `current` points at the live one, so code and packages switch together.
+# Checks and migrations run before the switch; a release that does not answer
+# /healthz afterwards is rolled back.
+set -euo pipefail
+
+REL="${1:-}"
+if ! [[ "$REL" =~ ^[0-9a-f]{7,40}$ ]]; then
+  echo "refused: release must be a commit hash" >&2
+  exit 2
+fi
+
+BASE=/opt/stingacademy
+DIR="$BASE/releases/$REL"
+APP_USER=stingacademy
+SERVICE=stingacademy-web
+PYTHON=python3.12
+KEEP=5
+HEALTH="http://127.0.0.1:8500/healthz"
+
+log() { echo "[deploy ${REL:0:12}] $*"; }
+
+# One deploy at a time.
+exec 9>/run/lock/stingacademy-deploy.lock
+flock -w 600 9
+
+ARCHIVE=$(mktemp /tmp/stingacademy-release.XXXXXX)
+trap 'rm -f "$ARCHIVE"' EXIT
+cat > "$ARCHIVE"
+[ -s "$ARCHIVE" ] || { echo "refused: empty archive" >&2; exit 2; }
+
+log "unpacking"
+rm -rf "$DIR.new"
+mkdir -p "$DIR.new"
+tar -xzf "$ARCHIVE" -C "$DIR.new" --no-same-owner
+if [ ! -f "$DIR.new/backend/manage.py" ] || [ ! -f "$DIR.new/backend/frontend_build/index.html" ]; then
+  echo "refused: archive lacks backend/ or the built frontend" >&2
+  rm -rf "$DIR.new"
+  exit 2
+fi
+rm -rf "$DIR"
+mv "$DIR.new" "$DIR"
+
+log "installing requirements into the release's own venv"
+$PYTHON -m venv "$DIR/venv"
+"$DIR/venv/bin/pip" install -q --disable-pip-version-check -r "$DIR/backend/requirements.txt" \
+  -c "$DIR/backend/constraints.txt"
+# The app writes only its collected static files; the venv stays root's.
+chown -R "$APP_USER:$APP_USER" "$DIR/backend"
+
+manage() {
+  sudo -u "$APP_USER" bash -c "set -a; . $BASE/env; set +a; cd $DIR/backend && $DIR/venv/bin/python manage.py $*"
+}
+log "checking and migrating"
+manage check --deploy --fail-level ERROR >/dev/null
+manage migrate --noinput
+manage collectstatic --noinput >/dev/null
+
+PREV=$(readlink -f "$BASE/current" || true)
+log "switching from ${PREV##*/} to $REL"
+ln -sfn "$DIR" "$BASE/current"
+systemctl restart "$SERVICE"
+
+healthy=false
+for _ in $(seq 1 15); do
+  sleep 2
+  if curl -sf -H "Host: localhost" "$HEALTH" >/dev/null; then
+    healthy=true
+    break
+  fi
+done
+
+if ! $healthy; then
+  log "health check failed — rolling back to ${PREV##*/}"
+  if [ -n "$PREV" ] && [ -d "$PREV" ] && [ -x "$PREV/venv/bin/gunicorn" ]; then
+    ln -sfn "$PREV" "$BASE/current"
+    systemctl restart "$SERVICE"
+  fi
+  journalctl -u "$SERVICE" -n 40 --no-pager >&2 || true
+  exit 1
+fi
+
+log "live; removing old releases (keeping $KEEP)"
+CUR=$(readlink -f "$BASE/current")
+ls -1dt "$BASE"/releases/*/ 2>/dev/null | sed 's:/$::' | tail -n +$((KEEP + 1)) | while read -r old; do
+  [ "$old" != "$CUR" ] && rm -rf "$old"
+done
+log "done"

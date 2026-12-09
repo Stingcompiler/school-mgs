@@ -47,6 +47,11 @@ RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
+# Extra domains served over HTTPS, comma separated (e.g. on a VPS:
+# SITE_HOSTS=stingacademy.stingdev.pro). Added to hosts, CORS and CSRF below.
+SITE_HOSTS = [h.strip() for h in os.environ.get('SITE_HOSTS', '').split(',') if h.strip()]
+ALLOWED_HOSTS += SITE_HOSTS
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -146,6 +151,7 @@ CORS_ALLOWED_ORIGINS = [
 ]
 if RENDER_EXTERNAL_HOSTNAME:
     CORS_ALLOWED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
+CORS_ALLOWED_ORIGINS += [f'https://{h}' for h in SITE_HOSTS]
 CORS_ALLOW_CREDENTIALS = True
 
 # CSRF trusted origins for production
@@ -154,6 +160,7 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 if RENDER_EXTERNAL_HOSTNAME:
     CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
+CSRF_TRUSTED_ORIGINS += [f'https://{h}' for h in SITE_HOSTS]
 
 # REST Framework settings
 REST_FRAMEWORK = {
@@ -194,6 +201,13 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # The local health check talks plain HTTP to the app.
+    SECURE_REDIRECT_EXEMPT = [r'^healthz$']
+
+# Behind a reverse proxy that terminates HTTPS (Caddy on the VPS) and always
+# sets X-Forwarded-Proto. Only enable where that is true.
+if os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true':
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # Which school the public website and its contact form belong to.
 PUBLIC_SCHOOL_SLUG = os.environ.get('PUBLIC_SCHOOL_SLUG', '')
 

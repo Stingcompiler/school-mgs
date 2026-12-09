@@ -1,0 +1,5 @@
+[Unit]
+Description=Sting Academy daily database backup
+[Service]
+Type=oneshot
+ExecStart=/opt/stingacademy/bin/backup.sh

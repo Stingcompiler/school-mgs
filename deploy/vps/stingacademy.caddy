@@ -1,0 +1,6 @@
+# Sting Academy school system — /opt/stingacademy, systemd stingacademy-web (gunicorn on 127.0.0.1:8500).
+# The sslip.io name works before the DNS record exists; remove it once the domain is live.
+stingacademy.stingdev.pro, stingacademy.51-161-178-11.sslip.io {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8500
+}
