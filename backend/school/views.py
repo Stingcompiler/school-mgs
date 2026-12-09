@@ -62,24 +62,39 @@ def _set_auth_cookie(response, key, value, lifetime):
 
 # ------------------------------------------------------------------ auth
 
+def _login_username(identifier):
+    """
+    The username to sign in with: the identifier itself, or, when it looks
+    like an email that belongs to exactly one account, that account's
+    username. Emails are not unique, so a shared one only works as a
+    username would.
+    """
+    if '@' in identifier and not User.objects.filter(username=identifier).exists():
+        matches = list(User.objects.filter(email__iexact=identifier).values_list('username', flat=True)[:2])
+        if len(matches) == 1:
+            return matches[0]
+    return identifier
+
+
 class LoginView(views.APIView):
-    """Login view that sets JWT tokens in HttpOnly cookies."""
+    """Sign in with a username or an email; sets JWT tokens in HttpOnly cookies."""
     permission_classes = [AllowAny]
 
     def post(self, request):
-        username = request.data.get('username')
+        identifier = str(request.data.get('username') or '').strip()
         password = request.data.get('password')
 
-        if not username or not password:
+        if not identifier or not password:
             return Response(
-                {'error': 'Please provide both username and password'},
+                {'error': 'أدخل اسم المستخدم أو البريد الإلكتروني وكلمة المرور.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        user = authenticate(username=username, password=password)
+        user = authenticate(username=_login_username(identifier), password=password)
 
         if user is None:
-            return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response({'error': 'اسم المستخدم أو البريد الإلكتروني أو كلمة المرور غير صحيحة.'},
+                            status=status.HTTP_401_UNAUTHORIZED)
 
         if get_role(user) is None:
             return Response(

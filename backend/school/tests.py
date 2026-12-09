@@ -412,6 +412,26 @@ class RoleTests(Fixture):
         client.force_authenticate(plain)
         self.assertEqual(client.get('/api/students/').status_code, 403)
 
+    def test_login_with_email_or_username(self):
+        boss, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'mailer')
+        boss.email = 'Mailer@Example.com'
+        boss.set_password('pw-for-tests')
+        boss.save()
+        client = APIClient()
+        url = '/api/auth/login/'
+        for name in ('mailer', 'mailer@example.com', '  MAILER@example.com '):
+            res = client.post(url, {'username': name, 'password': 'pw-for-tests'}, format='json')
+            self.assertEqual(res.status_code, 200, name)
+        res = client.post(url, {'username': 'mailer@example.com', 'password': 'wrong'}, format='json')
+        self.assertEqual(res.status_code, 401)
+        self.assertIn('غير صحيحة', res.data['error'])
+        # A shared email signs in nobody.
+        other = User.objects.create_user('other', email='mailer@example.com', password='pw-for-tests')
+        res = client.post(url, {'username': 'mailer@example.com', 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 401)
+        other.delete()
+        self.assertEqual(client.post(url, {'username': '', 'password': 'x'}, format='json').status_code, 400)
+
     def test_admin_manages_staff_accounts(self):
         res = self.client.post('/api/users/', {'username': 'cashier', 'password': 'Strong-pass-123',
                                                'role': 'finance'}, format='json')

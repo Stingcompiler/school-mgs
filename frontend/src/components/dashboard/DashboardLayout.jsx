@@ -72,6 +72,13 @@ function DashboardLayout() {
         navigate('/login');
     };
 
+    // Operators see the platform's pages first, then the school they are looking at.
+    const platformItems = isPlatformAdmin ? [
+        { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل' },
+        { path: '/dashboard/requests', icon: Inbox, label: 'طلبات العملاء' },
+        { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات' },
+        { path: '/dashboard/analytics', icon: BarChart3, label: 'إحصائيات المنصة' },
+    ] : [];
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
         { path: '/dashboard/students', icon: Users, label: 'الطلاب', roles: ['admin', 'registrar', 'finance', 'academic'] },
@@ -82,11 +89,10 @@ function DashboardLayout() {
         { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'] },
         { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
-        { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل', platform: true },
-        { path: '/dashboard/requests', icon: Inbox, label: 'طلبات العملاء', platform: true },
-        { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات', platform: true },
-        { path: '/dashboard/analytics', icon: BarChart3, label: 'إحصائيات المنصة', platform: true },
-    ].filter((item) => (item.platform ? isPlatformAdmin : !item.roles || hasRole(...item.roles)));
+    ].filter((item) => !item.roles || hasRole(...item.roles));
+    const navSections = isPlatformAdmin
+        ? [{ title: 'المنصة', items: platformItems }, { title: schoolName ? `مدرسة: ${schoolName}` : 'المدرسة', items: navItems }]
+        : [{ items: navItems }];
 
     return (
         <div className="min-h-screen bg-gray-50 flex" dir="rtl">
@@ -129,7 +135,7 @@ function DashboardLayout() {
 
                     {isPlatformAdmin && user.schools.length > 1 && (
                         <div className="px-4 pt-4">
-                            <label className="text-xs text-gray-500">المدرسة الحالية
+                            <label className="text-xs text-gray-500">المدرسة المعروضة
                                 <select
                                     value={user.school?.id || ''}
                                     onChange={(e) => switchSchool(e.target.value)}
@@ -143,7 +149,12 @@ function DashboardLayout() {
 
                     {/* Navigation */}
                     <nav className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
-                        {navItems.map((item) => (
+                        {navSections.map((section) => (
+                        <div key={section.title || 'main'} className="space-y-1">
+                        {section.title && (
+                            <p className="px-4 pt-3 pb-1 text-xs font-bold text-gray-400 truncate">{section.title}</p>
+                        )}
+                        {section.items.map((item) => (
                             <NavLink
                                 key={item.path}
                                 to={item.path}
@@ -165,6 +176,8 @@ function DashboardLayout() {
                                 )}
                             </NavLink>
                         ))}
+                        </div>
+                        ))}
                     </nav>
 
                     {/* User Info & Logout */}
@@ -177,7 +190,7 @@ function DashboardLayout() {
                             </div>
                             <div>
                                 <p className="font-medium text-gray-800">{user?.username || 'Admin'}</p>
-                                <p className="text-sm text-gray-500">{user?.role_display || 'مسؤول النظام'}</p>
+                                <p className="text-sm text-gray-500">{isPlatformAdmin ? 'مشغّل المنصة' : (user?.role_display || 'مسؤول النظام')}</p>
                             </div>
                         </div>
                         <button
