@@ -1531,3 +1531,155 @@ class SchoolPageTests(TestCase):
         self.assertEqual(self.admin.post('/api/school-page/image/', {'kind': 'logo', 'file': fake}, format='multipart').status_code, 400)
         res = self.admin.delete('/api/school-page/image/?kind=logo')
         self.assertEqual(res.data['logo'], '')
+
+
+class PortalTests(Fixture):
+    """Parent and student portal: codes, activation, sign-in, isolation and fees."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()  # rate-limit counters live in the cache
+        self.sub = subscriptions.get_subscription(self.school) or subscriptions.start_trial(self.school)
+        self.sub.plan = Plan.objects.get(name='الأساسية')
+        self.sub.complimentary = False
+        self.sub.portal_addon = True
+        self.sub.period_end = datetime.date.today() + datetime.timedelta(days=30)
+        self.sub.save()
+        self.s1, self.e1 = self.student('P1', parent_phone='0912345678')
+        self.s2, self.e2 = self.student('P2', grade=self.g7, parent_phone='+249 912 345 678')  # sibling
+        self.s3, self.e3 = self.student('P3', parent_phone='0999999999')  # another family
+        self.pay(self.e1, 150000)
+        self.pay(self.e3, 100000)
+
+    def student(self, code='S1', grade=None, **extra):
+        res = self.create_student(code, grade, **extra)
+        self.assertEqual(res.status_code, 201, res.data)
+        student = Student.objects.get(student_code=code)
+        return student, student.enrollments.get()
+
+    def issue(self, student, kind='guardian', client=None):
+        res = (client or self.client).post(f'/api/students/{student.pk}/portal/',
+                                           {'kind': kind, 'action': 'code'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['code']
+
+    def activate_portal(self, code, kind='guardian', identifier='0912345678', password='Nile-river-2026'):
+        client = APIClient()
+        res = client.post('/api/portal/activate/', {
+            'school': self.school.slug, 'kind': kind, 'identifier': identifier, 'code': code,
+            'password': password}, format='json')
+        return client, res
+
+    def test_code_needs_portal_in_plan_and_office_role(self):
+        self.sub.portal_addon = False
+        self.sub.save()
+        res = self.client.post(f'/api/students/{self.s1.pk}/portal/', {'kind': 'guardian', 'action': 'code'},
+                               format='json')
+        self.assertEqual(res.status_code, 400)
+        self.sub.portal_addon = True
+        self.sub.save()
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.post(f'/api/students/{self.s1.pk}/portal/', {'kind': 'guardian', 'action': 'code'},
+                                      format='json').status_code, 403)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        code = self.issue(self.s1, client=registrar)
+        self.assertRegex(code, r'^\d{6}$')
+        from school.models import PortalAccount
+        self.assertNotIn(code, PortalAccount.objects.get().code_hash)  # only a hash is stored
+
+    def test_guardian_activates_and_sees_only_own_children(self):
+        code = self.issue(self.s1)
+        _, bad = self.activate_portal('000000' if code != '000000' else '111111')
+        self.assertEqual(bad.status_code, 400)
+        client, res = self.activate_portal(code)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.cookies['portal_access']['path'], '/api/portal/')
+        self.assertNotIn('access_token', res.cookies)
+        self.assertEqual(sorted(s['student_code'] for s in res.data['students']), ['P1', 'P2'])
+        first = next(s for s in res.data['students'] if s['student_code'] == 'P1')
+        self.assertEqual(first['enrollment']['remaining'], '350000.00')
+        self.assertEqual(first['enrollment']['overdue'], '50000.00')  # installment 2 is past due, half paid
+
+        # The code works once.
+        _, again = self.activate_portal(code)
+        self.assertEqual(again.status_code, 400)
+
+        fees = client.get(f'/api/portal/students/{self.s1.pk}/fees/')
+        self.assertEqual(fees.status_code, 200)
+        self.assertEqual(fees.data['enrollment']['totals']['total_paid'], '150000.00')
+        self.assertEqual(len(fees.data['enrollment']['charges']), 5)
+        receipt_id = fees.data['enrollment']['receipts'][0]['id']
+        receipt = client.get(f'/api/portal/receipts/{receipt_id}/')
+        self.assertEqual(receipt.status_code, 200)
+        self.assertNotIn('received_by', receipt.data)
+
+        # Another family's student and receipt are out of reach.
+        self.assertEqual(client.get(f'/api/portal/students/{self.s3.pk}/fees/').status_code, 400)
+        other_receipt = Receipt.objects.get(student=self.s3)
+        self.assertEqual(client.get(f'/api/portal/receipts/{other_receipt.pk}/').status_code, 404)
+
+    def test_portal_session_never_opens_the_dashboard(self):
+        client, _ = self.activate_portal(self.issue(self.s1))
+        self.assertEqual(client.get('/api/students/').status_code, 401)
+        self.assertEqual(client.get('/api/auth/me/').status_code, 401)
+        # Even a portal token placed in the staff cookie is refused.
+        client.cookies['access_token'] = client.cookies['portal_access'].value
+        self.assertEqual(client.get('/api/students/').status_code, 401)
+        # And a staff session does not open the portal.
+        self.assertIn(self.client.get('/api/portal/me/').status_code, (401, 403))
+        staff = APIClient()
+        staff.post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json')
+        staff.cookies['portal_access'] = staff.cookies['access_token'].value
+        self.assertIn(staff.get('/api/portal/me/').status_code, (401, 403))
+
+    def test_login_lockout_and_sign_out_everywhere(self):
+        self.activate_portal(self.issue(self.s1))
+        login = {'school': self.school.slug, 'kind': 'guardian', 'identifier': '249912345678',
+                 'password': 'wrong-password'}
+        for _ in range(5):
+            self.assertEqual(APIClient().post('/api/portal/login/', login, format='json').status_code, 401)
+        login['password'] = 'Nile-river-2026'
+        self.assertEqual(APIClient().post('/api/portal/login/', login, format='json').status_code, 401)  # locked
+        from school.models import PortalAccount
+        PortalAccount.objects.update(locked_until=None)
+        client = APIClient()
+        self.assertEqual(client.post('/api/portal/login/', login, format='json').status_code, 200)
+        other = APIClient()
+        other.post('/api/portal/login/', login, format='json')
+        self.assertEqual(other.get('/api/portal/me/').status_code, 200)
+        self.assertEqual(client.post('/api/portal/logout-all/').status_code, 200)
+        self.assertEqual(other.get('/api/portal/me/').status_code, 401)
+        # Unknown phones get the same answer as wrong passwords.
+        login['identifier'] = '0911111111'
+        res = APIClient().post('/api/portal/login/', login, format='json')
+        self.assertEqual(res.status_code, 401)
+
+    def test_student_account_sees_only_itself_and_school_can_disable(self):
+        client, res = self.activate_portal(self.issue(self.s2, kind='student'), kind='student', identifier='p2')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual([s['student_code'] for s in res.data['students']], ['P2'])
+        self.assertEqual(client.get(f'/api/portal/students/{self.s1.pk}/fees/').status_code, 400)
+        res = self.client.post(f'/api/students/{self.s2.pk}/portal/', {'kind': 'student', 'action': 'disable'},
+                               format='json')
+        self.assertFalse(res.data['student']['is_active'])
+        self.assertEqual(client.get('/api/portal/me/').status_code, 401)
+
+    def test_other_school_with_same_phone_stays_apart(self):
+        other = School.objects.create(name='أخرى', slug='other')
+        Student.objects.create(school=other, student_code='X1', name='Other child', parent_name='p',
+                               parent_phone='0912345678')
+        client, res = self.activate_portal(self.issue(self.s1))
+        self.assertEqual(sorted(s['student_code'] for s in res.data['students']), ['P1', 'P2'])
+
+    def test_portal_stays_readable_after_expiry_and_closes_without_plan(self):
+        client, _ = self.activate_portal(self.issue(self.s1))
+        self.sub.period_end = datetime.date.today() - datetime.timedelta(days=60)
+        self.sub.save()
+        res = client.get('/api/portal/me/')
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data['read_only'])
+        self.sub.portal_addon = False
+        self.sub.save()
+        self.assertEqual(client.get('/api/portal/me/').status_code, 403)
+        self.assertFalse(APIClient().get(f'/api/portal/schools/{self.school.slug}/').data['enabled'])

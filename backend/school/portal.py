@@ -1,0 +1,596 @@
+"""
+The parent and student portal (phase 1: accounts and fees).
+
+Portal accounts are kept apart from staff accounts:
+- their tokens live in their own cookies, sent only to /api/portal/, and
+  carry a "portal" claim; staff authentication refuses such tokens and the
+  portal refuses tokens without it;
+- they have no StaffProfile, so every dashboard endpoint refuses them.
+
+A guardian signs in with the parent phone on file (matched on the last
+9 digits) and sees every student of the school with that phone; a student
+signs in with the student code and sees only themselves. The school issues
+a one-time activation code (also used to reset a forgotten password).
+"""
+
+import datetime
+import re
+import secrets
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
+from rest_framework import status, views
+from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from rest_framework.permissions import AllowAny, BasePermission
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from . import subscriptions
+from .models import (
+    AcademicYear, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
+)
+from .permissions import ADMIN, REGISTRAR, RolePermission
+from .tenancy import activate, deactivate
+
+User = get_user_model()
+
+ACCESS_COOKIE = 'portal_access'
+REFRESH_COOKIE = 'portal_refresh'
+COOKIE_PATH = '/api/portal/'
+ACCESS_LIFETIME = datetime.timedelta(hours=1)
+REFRESH_LIFETIME = datetime.timedelta(days=30)
+CODE_LIFETIME = datetime.timedelta(days=7)
+MAX_FAILED = 5
+LOCK_FOR = datetime.timedelta(minutes=15)
+LOGIN_FAILED = 'بيانات الدخول غير صحيحة. بعد عدة محاولات خاطئة يُقفل الحساب 15 دقيقة.'
+ACTIVATE_FAILED = 'الرمز غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً من المدرسة.'
+NOT_ENABLED = 'بوابة أولياء الأمور غير متاحة لهذه المدرسة حالياً.'
+# Compared against when no account matches, so a missing account takes as
+# long to refuse as a wrong password.
+_DUMMY_HASH = 'pbkdf2_sha256$600000$portal$9QdP3QZQ8Pz5x2w0rY7lZ3jx0n4c1r8bV2dZ3eQyX1E='
+
+
+def last9(phone):
+    digits = re.sub(r'\D', '', phone or '')
+    return digits[-9:] if len(digits) >= 9 else ''
+
+
+def _code_hash(account, code):
+    return salted_hmac('portal-activation-code', f'{account.pk}:{code}').hexdigest()
+
+
+def _log(account, action, staff=None):
+    PortalEvent.objects.create(school=account.school, account=account, action=action, staff=staff)
+
+
+# ------------------------------------------------------------- tokens
+
+def _set_cookie(response, key, value, lifetime):
+    response.set_cookie(
+        key, value, max_age=lifetime.total_seconds(), path=COOKIE_PATH, httponly=True,
+        secure=settings.SIMPLE_JWT.get('AUTH_COOKIE_SECURE', False),
+        samesite=settings.SIMPLE_JWT.get('AUTH_COOKIE_SAMESITE', 'Lax'),
+    )
+
+
+def _sign_in(response, account):
+    refresh = RefreshToken.for_user(account.user)
+    refresh['portal'] = True
+    refresh['pv'] = account.token_version
+    refresh.set_exp(lifetime=REFRESH_LIFETIME)
+    access = refresh.access_token
+    access.set_exp(lifetime=ACCESS_LIFETIME)
+    _set_cookie(response, ACCESS_COOKIE, str(access), ACCESS_LIFETIME)
+    _set_cookie(response, REFRESH_COOKIE, str(refresh), REFRESH_LIFETIME)
+    return response
+
+
+def _sign_out(response):
+    response.delete_cookie(ACCESS_COOKIE, path=COOKIE_PATH)
+    response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
+    return response
+
+
+def _account_for_token(token):
+    """The portal account a validated token belongs to, if it may still sign in."""
+    if not token.get('portal'):
+        return None
+    account = PortalAccount.objects.select_related('school', 'user').filter(
+        user_id=token.get(settings.SIMPLE_JWT.get('USER_ID_CLAIM', 'user_id'))).first()
+    if (account is None or not account.is_active or account.activated_at is None
+            or not account.user.is_active or token.get('pv') != account.token_version):
+        return None
+    return account
+
+
+class PortalAuthentication(JWTAuthentication):
+    """Portal cookies only, and only tokens issued by the portal."""
+
+    def authenticate(self, request):
+        raw = request.COOKIES.get(ACCESS_COOKIE)
+        if not raw:
+            return None
+        token = self.get_validated_token(raw)
+        account = _account_for_token(token)
+        if account is None:
+            raise AuthenticationFailed('انتهت الجلسة. سجّل الدخول من جديد.')
+        request.portal_account = account
+        return account.user, token
+
+
+class PortalPermission(BasePermission):
+    """A signed-in portal account of an active school whose plan has the portal."""
+
+    message = NOT_ENABLED
+
+    def has_permission(self, request, view):
+        account = getattr(request, 'portal_account', None)
+        if account is None:
+            self.message = 'سجّل الدخول أولاً.'
+            return False
+        if not subscriptions.portal_enabled(account.school):
+            return False
+        activate(account.school)
+        return True
+
+
+class PortalView(views.APIView):
+    authentication_classes = [PortalAuthentication]
+    permission_classes = [PortalPermission]
+
+
+# ------------------------------------------------------------- data
+
+def account_students(account):
+    """The students this account may see, oldest first."""
+    # The school is named explicitly: this must never reach another school,
+    # whether or not a current school is active.
+    students = Student.objects.filter(school=account.school)
+    if account.kind == PortalAccount.KIND_STUDENT:
+        return students.filter(pk=account.student_id)
+    ids = [pk for pk, phone in students.values_list('pk', 'parent_phone') if last9(phone) == account.phone]
+    return students.filter(pk__in=ids).order_by('id')
+
+
+def _student_of(account, student_id):
+    student = account_students(account).filter(pk=student_id).first()
+    if student is None:
+        raise ValidationError({'error': 'لا يوجد طالب بهذا الرقم في حسابك.'})
+    return student
+
+
+def _money(value):
+    return f'{value:.2f}'
+
+
+def _charges(enrollment, today):
+    rows = []
+    for c in enrollment.charges.prefetch_related('allocations').order_by('due_date', 'id'):
+        paid = sum((a.amount for a in c.allocations.all()), 0)
+        remaining = c.net_amount - paid
+        rows.append({
+            'id': c.pk, 'description': c.description, 'kind_display': c.get_kind_display(),
+            'amount': _money(c.amount), 'discount': _money(c.discount), 'net': _money(c.net_amount),
+            'paid': _money(paid), 'remaining': _money(remaining), 'due_date': c.due_date,
+            'overdue': bool(c.due_date and c.due_date < today and remaining > 0),
+        })
+    return rows
+
+
+def _current_enrollment(student):
+    enrollments = student.enrollments.select_related('academic_year', 'grade_level')
+    current = AcademicYear.get_current()
+    return (enrollments.filter(academic_year=current).first() if current else None) or \
+        enrollments.order_by('-academic_year__start_date').first()
+
+
+def _student_summary(student, today):
+    e = _current_enrollment(student)
+    data = {'id': student.pk, 'name': student.name, 'student_code': student.student_code,
+            'enrollment': None}
+    if e is not None:
+        totals = e.totals()
+        overdue = sum((float(r['remaining']) for r in _charges(e, today) if r['overdue']), 0.0)
+        data['enrollment'] = {
+            'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+            'status_display': e.get_status_display(),
+            'total_charges': _money(totals['total_charges']), 'total_paid': _money(totals['total_paid']),
+            'remaining': _money(totals['remaining']), 'overdue': f'{overdue:.2f}',
+        }
+    return data
+
+
+def _school_info(school):
+    page = SchoolPage.objects.filter(school=school).first()
+    return {
+        'name': school.name, 'slug': school.slug,
+        'logo': page.logo.url if page and page.logo else None,
+        'theme': page.theme if page else 'green',
+        'phone': (page.phone if page and page.phone else school.phone) or '',
+        'whatsapp': page.whatsapp if page else '',
+    }
+
+
+def me_payload(account):
+    today = timezone.localdate()
+    if account.kind == PortalAccount.KIND_GUARDIAN:
+        name = ''
+        first = account_students(account).first()
+        if first is not None:
+            name = first.parent_name
+    else:
+        name = account.student.name
+    return {
+        'kind': account.kind, 'kind_display': account.get_kind_display(), 'name': name,
+        'school': _school_info(account.school),
+        'read_only': subscriptions.is_read_only(account.school),
+        'students': [_student_summary(s, today) for s in account_students(account)],
+    }
+
+
+# ------------------------------------------------------------- public
+
+class PortalSchoolsView(views.APIView):
+    """Schools whose portal is open, for the "choose your school" page."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response([_school_info(s) for s in School.objects.filter(is_active=True).order_by('name')
+                         if subscriptions.portal_enabled(s)])
+
+
+class PortalSchoolView(views.APIView):
+    """The school's name and look for its sign-in page."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug):
+        school = get_object_or_404(School, slug=slug, is_active=True)
+        return Response({**_school_info(school), 'enabled': subscriptions.portal_enabled(school)})
+
+
+class PortalLoginThrottle(AnonRateThrottle):
+    scope = 'portal_login'
+    rate = '30/hour'
+
+
+class PortalActivateThrottle(AnonRateThrottle):
+    scope = 'portal_activate'
+    rate = '15/hour'
+
+
+def _find_account(data):
+    """(school, account) for a sign-in or activation form; account may be None."""
+    school = School.objects.filter(slug=data.get('school') or '', is_active=True).first()
+    if school is None:
+        raise ValidationError({'error': 'المدرسة غير موجودة.'})
+    if not subscriptions.portal_enabled(school):
+        raise ValidationError({'error': NOT_ENABLED})
+    kind = data.get('kind')
+    identifier = (data.get('identifier') or '').strip()
+    accounts = PortalAccount.objects.select_related('school', 'user', 'student').filter(school=school)
+    if kind == PortalAccount.KIND_GUARDIAN:
+        phone = last9(identifier)
+        account = accounts.filter(kind=kind, phone=phone).first() if phone else None
+    elif kind == PortalAccount.KIND_STUDENT:
+        account = accounts.filter(kind=kind, student__student_code__iexact=identifier).first() \
+            if identifier else None
+    else:
+        raise ValidationError({'kind': 'اختر: ولي أمر أو طالب.'})
+    return school, account
+
+
+def _fail(account, now):
+    """Count a wrong password or code; lock the account after MAX_FAILED."""
+    account.failed_attempts += 1
+    if account.failed_attempts >= MAX_FAILED:
+        account.failed_attempts = 0
+        account.locked_until = now + LOCK_FOR
+        _log(account, 'locked')
+    account.save(update_fields=['failed_attempts', 'locked_until'])
+
+
+class PortalLoginView(views.APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PortalLoginThrottle]
+
+    def post(self, request):
+        _, account = _find_account(request.data)
+        password = request.data.get('password') or ''
+        now = timezone.now()
+        usable = (account is not None and account.is_active and account.activated_at is not None
+                  and not (account.locked_until and account.locked_until > now))
+        if not usable:
+            check_password(password, _DUMMY_HASH)
+            return Response({'error': LOGIN_FAILED}, status=status.HTTP_401_UNAUTHORIZED)
+        if not account.user.check_password(password):
+            _log(account, 'login_failed')
+            _fail(account, now)
+            return Response({'error': LOGIN_FAILED}, status=status.HTTP_401_UNAUTHORIZED)
+        account.failed_attempts = 0
+        account.locked_until = None
+        account.last_login_at = now
+        account.save(update_fields=['failed_attempts', 'locked_until', 'last_login_at'])
+        _log(account, 'login')
+        token = activate(account.school)
+        try:
+            return _sign_in(Response(me_payload(account)), account)
+        finally:
+            deactivate(token)
+
+
+class PortalActivateView(views.APIView):
+    """A code from the school plus a new password: first sign-in, or a reset."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PortalActivateThrottle]
+
+    def post(self, request):
+        _, account = _find_account(request.data)
+        code = re.sub(r'\D', '', request.data.get('code') or '')
+        password = request.data.get('password') or ''
+        now = timezone.now()
+        valid = (
+            account is not None and account.is_active and account.code_hash and code
+            and account.code_expires_at and account.code_expires_at > now
+            and not (account.locked_until and account.locked_until > now)
+            and constant_time_compare(_code_hash(account, code), account.code_hash)
+        )
+        if not valid:
+            if account is not None and account.code_hash:
+                _fail(account, now)
+            return Response({'error': ACTIVATE_FAILED}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(password, account.user)
+        except DjangoValidationError as exc:
+            raise ValidationError({'password': list(exc.messages)})
+        with transaction.atomic():
+            account.user.set_password(password)
+            account.user.is_active = True
+            account.user.save()
+            account.activated_at = account.activated_at or now
+            account.code_hash = ''
+            account.code_expires_at = None
+            account.failed_attempts = 0
+            account.locked_until = None
+            account.token_version += 1  # sessions from before the reset end
+            account.last_login_at = now
+            account.save()
+            _log(account, 'activated')
+        token = activate(account.school)
+        try:
+            return _sign_in(Response(me_payload(account)), account)
+        finally:
+            deactivate(token)
+
+
+class PortalRefreshView(views.APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        try:
+            refresh = RefreshToken(request.COOKIES.get(REFRESH_COOKIE) or '')
+        except Exception:
+            return _sign_out(Response({'error': 'انتهت الجلسة.'}, status=status.HTTP_401_UNAUTHORIZED))
+        account = _account_for_token(refresh)
+        if account is None or not subscriptions.portal_enabled(account.school):
+            return _sign_out(Response({'error': 'انتهت الجلسة.'}, status=status.HTTP_401_UNAUTHORIZED))
+        access = refresh.access_token
+        access.set_exp(lifetime=ACCESS_LIFETIME)
+        response = Response({'message': 'ok'})
+        _set_cookie(response, ACCESS_COOKIE, str(access), ACCESS_LIFETIME)
+        return response
+
+
+class PortalLogoutView(views.APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        return _sign_out(Response({'message': 'تم تسجيل الخروج.'}))
+
+
+# ------------------------------------------------------------- signed in
+
+class PortalLogoutAllView(PortalView):
+    def post(self, request):
+        account = request.portal_account
+        account.token_version += 1
+        account.save(update_fields=['token_version'])
+        _log(account, 'logout_all')
+        return _sign_out(Response({'message': 'تم تسجيل الخروج من كل الأجهزة.'}))
+
+
+class PortalMeView(PortalView):
+    def get(self, request):
+        return Response(me_payload(request.portal_account))
+
+
+class PortalFeesView(PortalView):
+    """A student's charges and receipts for one year (the current one by default)."""
+
+    def get(self, request, student_id):
+        student = _student_of(request.portal_account, student_id)
+        enrollments = list(student.enrollments.select_related('academic_year', 'grade_level')
+                           .order_by('-academic_year__start_date'))
+        if not enrollments:
+            return Response({'student': {'id': student.pk, 'name': student.name}, 'enrollments': [],
+                             'enrollment': None})
+        wanted = request.query_params.get('enrollment')
+        chosen = next((e for e in enrollments if str(e.pk) == wanted), None) or _current_enrollment(student)
+        today = timezone.localdate()
+        totals = chosen.totals()
+        receipts = Receipt.objects.filter(payment__enrollment=chosen).select_related('payment')
+        return Response({
+            'student': {'id': student.pk, 'name': student.name, 'student_code': student.student_code},
+            'enrollments': [{'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+                             'is_current': e.academic_year.is_current} for e in enrollments],
+            'enrollment': {
+                'id': chosen.pk, 'year': chosen.academic_year.name, 'grade': chosen.grade_level.name,
+                'status_display': chosen.get_status_display(),
+                'totals': {'total_charges': _money(totals['total_charges']),
+                           'total_paid': _money(totals['total_paid']),
+                           'remaining': _money(totals['remaining'])},
+                'charges': _charges(chosen, today),
+                'receipts': [{
+                    'id': r.pk, 'receipt_number': str(r.receipt_number), 'amount': _money(r.amount),
+                    'method_display': r.payment.get_method_display(), 'paid_at': r.payment.paid_at,
+                    'voided': r.payment.voided_at is not None,
+                } for r in receipts],
+            },
+        })
+
+
+class PortalReceiptView(PortalView):
+    def get(self, request, receipt_id):
+        receipt = get_object_or_404(
+            Receipt.objects.select_related('student', 'payment__enrollment__academic_year',
+                                           'payment__enrollment__grade_level'),
+            pk=receipt_id, student__in=account_students(request.portal_account))
+        payment = receipt.payment
+        if payment.voided_at:
+            allocations = [{'description': a['description'], 'amount': a['amount']}
+                           for a in payment.voided_allocations]
+        else:
+            allocations = [{'description': a.charge.description, 'amount': _money(a.amount)}
+                           for a in payment.allocations.select_related('charge')]
+        return Response({
+            'id': receipt.pk, 'receipt_number': str(receipt.receipt_number),
+            'school': _school_info(request.portal_account.school),
+            'student_name': receipt.student.name, 'student_code': receipt.student.student_code,
+            'year': payment.enrollment.academic_year.name, 'grade': payment.enrollment.grade_level.name,
+            'amount': _money(receipt.amount), 'method_display': payment.get_method_display(),
+            'reference': payment.reference, 'paid_at': payment.paid_at, 'allocations': allocations,
+            'total_paid': _money(receipt.total_paid), 'remaining_amount': _money(receipt.remaining_amount),
+            'voided': payment.voided_at is not None, 'voided_at': payment.voided_at,
+        })
+
+
+# ------------------------------------------------------------- school side
+
+def _account_summary(account):
+    if account is None:
+        return None
+    now = timezone.now()
+    return {
+        'id': account.pk, 'is_active': account.is_active, 'activated': account.activated_at is not None,
+        'activated_at': account.activated_at, 'last_login_at': account.last_login_at,
+        'code_pending': bool(account.code_hash and account.code_expires_at and account.code_expires_at > now),
+        'code_expires_at': account.code_expires_at,
+        'locked': bool(account.locked_until and account.locked_until > now),
+    }
+
+
+def _new_username(school, kind, key):
+    base = f'portal-{school.pk}-{kind[0]}-{key}'
+    username = base
+    while User.objects.filter(username=username).exists():
+        username = f'{base}-{secrets.token_hex(2)}'
+    return username
+
+
+class StudentPortalView(views.APIView):
+    """
+    The portal accounts that can see a student: its guardian (by parent
+    phone) and the student's own. POST {kind, action}: action "code" issues
+    a one-time activation code (shown once), "disable"/"enable" stop or
+    restore the account.
+    """
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN, REGISTRAR)}
+
+    def _accounts(self, student):
+        phone = last9(student.parent_phone)
+        guardian = PortalAccount.objects.filter(kind='guardian', phone=phone).first() if phone else None
+        own = PortalAccount.objects.filter(kind='student', student=student).first()
+        return guardian, own
+
+    def _payload(self, request, student):
+        guardian, own = self._accounts(student)
+        accounts = [a for a in (guardian, own) if a]
+        events = PortalEvent.objects.filter(account__in=accounts).select_related('account', 'staff')[:15]
+        return {
+            'enabled': subscriptions.portal_enabled(request.school),
+            'school_slug': request.school.slug,
+            'parent_phone': student.parent_phone,
+            'parent_phone_valid': bool(last9(student.parent_phone)),
+            'student_code': student.student_code,
+            'guardian': _account_summary(guardian),
+            'student': _account_summary(own),
+            'events': [{
+                'kind': e.account.kind, 'action': e.action, 'action_display': e.get_action_display(),
+                'staff': (e.staff.get_full_name() or e.staff.username) if e.staff else '',
+                'created_at': e.created_at,
+            } for e in events],
+        }
+
+    def get(self, request, student_id):
+        student = get_object_or_404(Student, pk=student_id)
+        return Response(self._payload(request, student))
+
+    def post(self, request, student_id):
+        student = get_object_or_404(Student, pk=student_id)
+        kind = request.data.get('kind')
+        action = request.data.get('action')
+        if kind not in (PortalAccount.KIND_GUARDIAN, PortalAccount.KIND_STUDENT):
+            raise ValidationError({'kind': 'اختر: ولي أمر أو طالب.'})
+        guardian, own = self._accounts(student)
+        account = guardian if kind == PortalAccount.KIND_GUARDIAN else own
+
+        if action in ('disable', 'enable'):
+            if account is None:
+                raise ValidationError({'error': 'لا يوجد حساب بعد.'})
+            account.is_active = action == 'enable'
+            if not account.is_active:
+                account.token_version += 1
+            account.save(update_fields=['is_active', 'token_version'])
+            _log(account, 'enabled' if account.is_active else 'disabled', request.user)
+            return Response(self._payload(request, student))
+
+        if action != 'code':
+            raise ValidationError({'action': 'إجراء غير معروف.'})
+        if not subscriptions.portal_enabled(request.school):
+            raise ValidationError({'error': 'بوابة أولياء الأمور غير مفعّلة في باقة مدرستك. '
+                                            'تواصل مع إدارة المنصة لتفعيلها.'})
+        with transaction.atomic():
+            if account is None:
+                if kind == PortalAccount.KIND_GUARDIAN:
+                    phone = last9(student.parent_phone)
+                    if not phone:
+                        raise ValidationError({'error': 'رقم هاتف ولي الأمر في ملف الطالب غير صالح. صحّحه أولاً.'})
+                    key = phone
+                else:
+                    phone, key = '', str(student.pk)
+                user = User(username=_new_username(request.school, kind, key))
+                user.set_unusable_password()
+                user.save()
+                account = PortalAccount.objects.create(
+                    school=request.school, kind=kind, user=user, phone=phone,
+                    student=student if kind == PortalAccount.KIND_STUDENT else None,
+                )
+            code = f'{secrets.randbelow(10 ** 6):06d}'
+            account.code_hash = _code_hash(account, code)
+            account.code_expires_at = timezone.now() + CODE_LIFETIME
+            account.failed_attempts = 0
+            account.locked_until = None
+            account.is_active = True
+            account.save()
+            _log(account, 'code_issued', request.user)
+        return Response({
+            **self._payload(request, student),
+            'code': code,  # shown once; only its hash is stored
+            'code_kind': kind,
+            'identifier': student.parent_phone if kind == PortalAccount.KIND_GUARDIAN else student.student_code,
+        }, status=status.HTTP_201_CREATED)

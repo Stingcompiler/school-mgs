@@ -1,0 +1,66 @@
+/**
+ * Requests for the parent/student portal. Kept apart from the dashboard
+ * client: the portal has its own session cookies (sent only to
+ * /api/portal/) and its own refresh.
+ */
+
+const BASE = '/api/portal';
+
+let refreshing = null;
+
+async function refresh() {
+    if (!refreshing) {
+        refreshing = fetch(`${BASE}/refresh/`, { method: 'POST', credentials: 'include' })
+            .then((r) => r.ok)
+            .catch(() => false)
+            .finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+    }
+    return refreshing;
+}
+
+function errorFrom(data, status) {
+    let message = 'حدث خطأ. حاول مرة أخرى.';
+    if (data && typeof data === 'object') {
+        if (typeof data.error === 'string') message = data.error;
+        else if (typeof data.detail === 'string') message = data.detail;
+        else {
+            const first = Object.values(data).find((v) => typeof v === 'string' || (Array.isArray(v) && typeof v[0] === 'string'));
+            if (first) message = Array.isArray(first) ? first[0] : first;
+        }
+    }
+    const error = new Error(message);
+    error.status = status;
+    error.data = status === 400 ? data : null;
+    return error;
+}
+
+async function request(path, { method = 'GET', body, retry = true } = {}) {
+    const response = await fetch(`${BASE}${path}`, {
+        method,
+        credentials: 'include',
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    if (response.status === 401 && retry && !path.startsWith('/login') && !path.startsWith('/activate')) {
+        if (await refresh()) return request(path, { method, body, retry: false });
+    }
+    let data = null;
+    try { data = await response.json(); } catch { /* empty body */ }
+    if (!response.ok) throw errorFrom(data, response.status);
+    return data;
+}
+
+const portalApi = {
+    schools: () => request('/schools/'),
+    school: (slug) => request(`/schools/${encodeURIComponent(slug)}/`),
+    login: (data) => request('/login/', { method: 'POST', body: data }),
+    activate: (data) => request('/activate/', { method: 'POST', body: data }),
+    logout: () => request('/logout/', { method: 'POST', retry: false }),
+    logoutAll: () => request('/logout-all/', { method: 'POST' }),
+    me: () => request('/me/'),
+    fees: (studentId, enrollmentId) =>
+        request(`/students/${studentId}/fees/${enrollmentId ? `?enrollment=${enrollmentId}` : ''}`),
+    receipt: (id) => request(`/receipts/${id}/`),
+};
+
+export default portalApi;

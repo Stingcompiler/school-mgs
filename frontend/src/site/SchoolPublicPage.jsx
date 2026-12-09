@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
     CalendarDays, CheckCircle2, Facebook, GraduationCap, Loader2, Mail, MapPin, MessageCircle, Phone, Send,
-    Sparkles, Users,
+    KeyRound, Sparkles, Users,
 } from 'lucide-react';
 import api from '../api';
 import BrandMark from '../components/BrandMark';
@@ -138,6 +138,11 @@ export default function SchoolPublicPage() {
                             <a href={wa} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl ring-1 ring-white/50 font-bold hover:bg-white/10">
                                 <MessageCircle className="w-5 h-5" /> واتساب
                             </a>
+                        )}
+                        {page.portal && (
+                            <Link to={`/portal/${page.slug}`} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl ring-1 ring-white/50 font-bold hover:bg-white/10">
+                                <KeyRound className="w-5 h-5" /> بوابة أولياء الأمور
+                            </Link>
                         )}
                     </div>
                 </div>

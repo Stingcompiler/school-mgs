@@ -57,6 +57,7 @@ def public_payload(page):
         'map_url': page.map_url,
         'facebook_url': page.facebook_url,
         'accept_messages': page.accept_messages,
+        'portal': subscriptions.portal_enabled(school),
         'stages': [],
         'students': None,
     }

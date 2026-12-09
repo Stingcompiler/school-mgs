@@ -90,6 +90,31 @@ def page_enabled(school):
     return page_access(get_subscription(school))['enabled']
 
 
+def portal_access(subscription):
+    """
+    Whether the school's parents and students may use the portal. Unlike
+    the dashboard, it stays readable after the subscription expires (the
+    families' fees and results remain visible); portal.py stops new
+    writes then.
+    """
+    if subscription is None:
+        return {'enabled': False, 'source': None}
+    if subscription.complimentary:
+        source = 'complimentary'
+    elif subscription.plan.includes_portal:
+        source = 'plan'
+    elif subscription.portal_addon:
+        source = 'addon'
+    else:
+        source = None
+    return {'enabled': source is not None, 'source': source, 'addon': subscription.portal_addon,
+            'included': subscription.plan.includes_portal}
+
+
+def portal_enabled(school):
+    return school.is_active and portal_access(get_subscription(school))['enabled']
+
+
 # ------------------------------------------------------------------ usage & limits
 
 def usage(school):
@@ -138,6 +163,7 @@ def summary(school, subscription=None):
         'read_only': state == EXPIRED,
         'usage': usage(school),
         'page': page_access(subscription),
+        'portal': portal_access(subscription),
     }
 
 

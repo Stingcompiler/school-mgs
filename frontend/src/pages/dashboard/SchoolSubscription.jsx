@@ -94,6 +94,8 @@ function SchoolSubscription() {
         if (window.confirm(message)) run(() => api.updateSubscription(id, { complimentary: !sub.complimentary }), 'تم الحفظ');
     };
 
+    const togglePortalAddon = () => run(() => api.updateSubscription(id, { portal_addon: !sub.portal.addon }),
+        sub.portal.addon ? 'أُلغيت إضافة بوابة أولياء الأمور' : 'فُعّلت إضافة بوابة أولياء الأمور');
     const togglePageAddon = () => run(() => api.updateSubscription(id, { page_addon: !sub.page.addon }),
         sub.page.addon ? 'أُلغيت إضافة الصفحة التعريفية' : 'فُعّلت إضافة الصفحة التعريفية');
 
@@ -166,6 +168,21 @@ function SchoolSubscription() {
                             </button>
                         )}
                     </div>
+                    {sub.portal && (
+                        <div className="border-t border-gray-100 pt-3">
+                            <div className="flex justify-between items-center text-sm">
+                                <span>بوابة أولياء الأمور</span>
+                                <span className={sub.portal.enabled ? 'text-primary-700 font-bold' : 'text-gray-400'}>
+                                    {sub.portal.source === 'plan' ? 'مضمّنة في الباقة' : sub.portal.source === 'complimentary' ? 'مفعّلة (مجانية)' : sub.portal.source === 'addon' ? 'مفعّلة كإضافة' : 'غير مفعّلة'}
+                                </span>
+                            </div>
+                            {!sub.portal.included && !sub.complimentary && (
+                                <button disabled={busy} onClick={togglePortalAddon} className="mt-2 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">
+                                    {sub.portal.addon ? 'إلغاء الإضافة' : 'تفعيل البوابة كإضافة'}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 

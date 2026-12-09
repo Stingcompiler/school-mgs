@@ -898,6 +898,7 @@ class Plan(models.Model):
     description = models.CharField(max_length=300, blank=True)
     # The school's public profile page on the platform comes with the plan.
     includes_page = models.BooleanField(default=False)
+    includes_portal = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(default=0)
 
@@ -922,6 +923,7 @@ class Subscription(models.Model):
     complimentary = models.BooleanField(default=False)
     # The public profile page as an add-on, for plans that don't include it.
     page_addon = models.BooleanField(default=False)
+    portal_addon = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1093,3 +1095,74 @@ class SchoolPage(models.Model):
 
     def __str__(self):
         return f'page: {self.school}'
+
+
+# ------------------------------------------------------------------ portal
+
+class PortalAccount(SchoolOwned):
+    """
+    A parent or a student signing in to the school's portal (portal.py).
+    Not a staff account: it has no StaffProfile, so the dashboard and its
+    API refuse it. A guardian is identified by phone (last 9 digits) and
+    sees every student of the school whose parent_phone matches; a
+    student account belongs to one student.
+
+    The school hands out a one-time activation code; the account holder
+    uses it to choose a password. A new code (for a forgotten password)
+    works the same way.
+    """
+
+    KIND_GUARDIAN = 'guardian'
+    KIND_STUDENT = 'student'
+    KINDS = [(KIND_GUARDIAN, 'ولي أمر'), (KIND_STUDENT, 'طالب')]
+
+    kind = models.CharField(max_length=10, choices=KINDS)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='portal_account')
+    phone = models.CharField(max_length=9, blank=True)  # guardians: last 9 digits
+    student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.CASCADE,
+                                related_name='portal_accounts')
+    is_active = models.BooleanField(default=True)
+    activated_at = models.DateTimeField(null=True, blank=True)
+    code_hash = models.CharField(max_length=128, blank=True)
+    code_expires_at = models.DateTimeField(null=True, blank=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    # Bumped to sign the account out everywhere: tokens carry the version.
+    token_version = models.PositiveIntegerField(default=0)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'phone'], condition=models.Q(kind='guardian'),
+                                    name='portal_one_guardian_per_phone'),
+            models.UniqueConstraint(fields=['student'], condition=models.Q(kind='student'),
+                                    name='portal_one_account_per_student'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_kind_display()}: {self.phone or self.student_id}'
+
+
+class PortalEvent(SchoolOwned):
+    """Sign-ins, activations and codes issued, shown to the school."""
+
+    ACTIONS = [
+        ('code_issued', 'إصدار رمز دخول'),
+        ('activated', 'تفعيل الحساب'),
+        ('login', 'تسجيل دخول'),
+        ('login_failed', 'محاولة دخول خاطئة'),
+        ('locked', 'قفل مؤقت بعد محاولات خاطئة'),
+        ('logout_all', 'خروج من كل الأجهزة'),
+        ('disabled', 'إيقاف الحساب'),
+        ('enabled', 'تفعيل الحساب من المدرسة'),
+    ]
+
+    account = models.ForeignKey(PortalAccount, on_delete=models.CASCADE, related_name='events')
+    action = models.CharField(max_length=20, choices=ACTIONS)
+    staff = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']

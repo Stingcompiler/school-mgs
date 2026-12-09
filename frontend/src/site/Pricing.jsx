@@ -76,6 +76,10 @@ export function PlanCards() {
                                 <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_page ? 'text-primary-600' : 'text-gray-300'}`} />
                                 {plan.includes_page ? 'صفحة تعريفية للمدرسة برابطها الخاص' : 'الصفحة التعريفية: إضافة اختيارية'}
                             </li>
+                            <li className={`flex gap-2 ${plan.includes_portal ? '' : 'text-gray-400'}`}>
+                                <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_portal ? 'text-primary-600' : 'text-gray-300'}`} />
+                                {plan.includes_portal ? 'بوابة أولياء الأمور: الرسوم والإيصالات' : 'بوابة أولياء الأمور: إضافة اختيارية'}
+                            </li>
                         </ul>
                         <div className="mt-auto pt-7">
                             <Link to={`/trial?plan=${plan.id}`}

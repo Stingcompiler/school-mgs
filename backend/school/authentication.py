@@ -21,5 +21,8 @@ class CookieJWTAuthentication(JWTAuthentication):
         
         # Validate the token
         validated_token = self.get_validated_token(raw_token)
-        
+        # Parent/student portal tokens never open the dashboard API.
+        if validated_token.get('portal'):
+            return None
+
         return self.get_user(validated_token), validated_token

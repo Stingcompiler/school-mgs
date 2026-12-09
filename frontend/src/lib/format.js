@@ -103,6 +103,8 @@ export const PLATFORM_EVENT_LABELS = {
     request_status: 'متابعة طلب',
     page_addon_on: 'تفعيل الصفحة التعريفية',
     page_addon_off: 'إلغاء الصفحة التعريفية',
+    portal_addon_on: 'تفعيل بوابة أولياء الأمور',
+    portal_addon_off: 'إلغاء بوابة أولياء الأمور',
 };
 
 export function formatDate(value) {

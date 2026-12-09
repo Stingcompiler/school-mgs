@@ -30,6 +30,7 @@ import TrackRequest from './site/TrackRequest'
 import SchoolsDirectory from './site/SchoolsDirectory'
 import SchoolPublicPage from './site/SchoolPublicPage'
 import NotFound from './site/NotFound';
+import { PortalActivate, PortalFees, PortalFrame, PortalHome, PortalReceipt, PortalSchools, PortalSession, PortalSignIn } from './portal/PortalPages';
 import SchoolPageEditor from './pages/dashboard/SchoolPageEditor'
 import PlatformRequests from './pages/dashboard/PlatformRequests'
 import Messages from './pages/dashboard/Messages'
@@ -56,6 +57,16 @@ function App() {
                     <Route path="/track" element={<TrackRequest />} />
                     <Route path="/schools" element={<SchoolsDirectory />} />
                     <Route path="/s/:slug" element={<SchoolPublicPage />} />
+                    <Route path="/portal" element={<PortalSchools />} />
+                    <Route path="/portal/:slug" element={<PortalFrame />}>
+                        <Route index element={<PortalSignIn />} />
+                        <Route path="activate" element={<PortalActivate />} />
+                        <Route element={<PortalSession />}>
+                            <Route path="home" element={<PortalHome />} />
+                            <Route path="students/:studentId" element={<PortalFees />} />
+                            <Route path="receipts/:receiptId" element={<PortalReceipt />} />
+                        </Route>
+                    </Route>
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />

@@ -33,7 +33,7 @@ class PlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Plan
-        fields = ['id', 'name', 'monthly_price', 'max_students', 'max_staff', 'description', 'includes_page',
+        fields = ['id', 'name', 'monthly_price', 'max_students', 'max_staff', 'description', 'includes_page', 'includes_portal',
                   'is_active', 'order', 'schools_count']
 
     def validate_monthly_price(self, value):
@@ -196,6 +196,10 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
             if 'page_addon' in data and bool(data['page_addon']) != sub.page_addon:
                 sub.page_addon = bool(data['page_addon'])
                 subscriptions.log('page_addon_on' if sub.page_addon else 'page_addon_off', request.user, school)
+            if 'portal_addon' in data and bool(data['portal_addon']) != sub.portal_addon:
+                sub.portal_addon = bool(data['portal_addon'])
+                subscriptions.log('portal_addon_on' if sub.portal_addon else 'portal_addon_off',
+                                  request.user, school)
             if 'notes' in data:
                 sub.notes = str(data['notes'])[:2000]
             sub.save()
