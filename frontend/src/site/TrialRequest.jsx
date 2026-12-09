@@ -87,7 +87,7 @@ export default function TrialRequest() {
 
     const perks = kind === 'trial'
         ? [
-            { icon: Gift, title: `${TRIAL_DAYS} يوماً مجاناً`, text: 'كل المزايا مفتوحة، بلا بطاقة دفع ولا التزام.' },
+            { icon: Gift, title: `${TRIAL_DAYS} يوماً مجاناً`, text: 'كل مزايا إدارة المدرسة مفتوحة على الباقة التي تختارها، بلا بطاقة دفع ولا التزام.' },
             { icon: Clock, title: 'خلال يوم عمل', text: 'نجهّز مدرستك بمراحلها وصفوفها ونرسل لك الدخول.' },
             { icon: Headphones, title: 'نرافقك في البداية', text: 'نشرح النظام لفريقك ونساعدك في إدخال بياناتك.' },
         ]

@@ -311,6 +311,48 @@ class PaymentTests(Fixture):
         self.assertEqual(row['remaining'], Decimal('350000'))
         self.assertEqual(row['overdue'], Decimal('50000'))  # installments 1-2 are past due
 
+    def test_arrears_filter_by_grade(self):
+        _, e1 = self.student('A', self.g6)
+        _, e2 = self.student('B', self.g7)
+        res = self.client.get(f'/api/reports/arrears/?grade={self.g7.pk}')
+        self.assertEqual([r['student_code'] for r in res.data['rows']], ['B'])
+        self.assertEqual(res.data['totals']['students'], 1)
+        self.assertEqual(res.data['totals']['remaining'], Decimal('500000'))
+        self.assertEqual(res.data['rows'][0]['grade_level_id'], self.g7.pk)
+
+    def test_void_payment_keeps_receipt_and_reopens_charges(self):
+        _, e = self.student()
+        res = self.pay(e, 150000)
+        pid, rid = res.data['payment']['id'], res.data['receipt']['id']
+        number = res.data['receipt']['receipt_number']
+
+        # Finance records payments but cannot void them; a reason is required.
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.post(f'/api/payments/{pid}/void/', {'reason': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(f'/api/payments/{pid}/void/', {}, format='json').status_code, 400)
+
+        res = self.client.post(f'/api/payments/{pid}/void/', {'reason': 'سُجّل على طالب خطأ'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        receipt = res.data['receipt']
+        self.assertEqual(receipt['receipt_number'], number)
+        self.assertEqual(receipt['void_reason'], 'سُجّل على طالب خطأ')
+        self.assertEqual(receipt['voided_by'], 'admin')
+        self.assertEqual(len(receipt['allocations']), 2)  # what it had covered
+
+        totals = e.totals()
+        self.assertEqual(totals['total_paid'], Decimal('0'))
+        self.assertEqual(totals['remaining'], Decimal('500000'))
+        self.assertEqual(services.charge_paid(e.charges.get(installment_number=1)), Decimal('0'))
+        self.assertEqual(self.client.get(f'/api/receipts/{rid}/').data['voided_at'] is not None, True)
+        stats = self.client.get('/api/dashboard/stats/').data['finance']
+        self.assertEqual(stats['total_collected'], Decimal('0'))
+        self.assertEqual(stats['total_outstanding'], Decimal('500000'))
+        self.assertEqual(self.client.get('/api/reports/arrears/').data['rows'][0]['remaining'], Decimal('500000'))
+
+        # Cannot be voided twice; the amount can be paid again.
+        self.assertEqual(self.client.post(f'/api/payments/{pid}/void/', {'reason': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.pay(e, 500000).status_code, 201)
+
     def test_dashboard_finance_figures(self):
         _, e = self.student()
         self.pay(e, 120000)

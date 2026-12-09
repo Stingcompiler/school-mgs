@@ -96,7 +96,7 @@ function ExamList({ notify }) {
                     <option value="published">منشور</option>
                 </select>
                 {canManage && (
-                    <button onClick={() => setShowForm((v) => !v)} className="mr-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
+                    <button data-write onClick={() => setShowForm((v) => !v)} className="mr-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> امتحان جديد
                     </button>
                 )}

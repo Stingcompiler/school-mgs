@@ -156,7 +156,7 @@ function StudentList() {
                     <p className="text-gray-500">إدارة بيانات الطلاب</p>
                 </div>
                 {canAdd && (
-                    <Link
+                    <Link data-write
                         to="/dashboard/students/new"
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30"
                     >

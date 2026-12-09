@@ -431,7 +431,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY))
             ).values('s')
             paid = Payment.objects.filter(
-                enrollment__student=OuterRef('pk'), enrollment__academic_year=year
+                enrollment__student=OuterRef('pk'), enrollment__academic_year=year, voided_at__isnull=True,
             ).values('enrollment__student').annotate(s=Sum('amount')).values('s')
             allocated = PaymentAllocation.objects.filter(
                 charge__enrollment__student=OuterRef('pk'), charge__enrollment__academic_year=year
@@ -573,6 +573,20 @@ class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             qs = qs.filter(enrollment__student_id=params['student'])
         return qs
 
+    def get_permissions(self):
+        # Voiding is the admin's decision; finance staff record and read.
+        if self.action == 'void':
+            self.role_map = {'*': (ADMIN,)}
+        return super().get_permissions()
+
+    @action(detail=True, methods=['post'])
+    def void(self, request, pk=None):
+        payment = services.void_payment(self.get_object(), request.user, request.data.get('reason'))
+        return Response({
+            'payment': PaymentSerializer(payment).data,
+            'receipt': ReceiptSerializer(Receipt.objects.get(payment=payment)).data,
+        })
+
     def create(self, request):
         serializer = PaymentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -599,7 +613,7 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = Receipt.objects.select_related(
             'student', 'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
-            'payment__received_by',
+            'payment__received_by', 'payment__voided_by',
         ).prefetch_related('payment__allocations__charge')
         params = self.request.query_params
         if params.get('student'):
@@ -623,7 +637,11 @@ class ArrearsReportView(views.APIView):
             raise ValidationError({'year': 'اختر عاماً دراسياً.'})
         today = timezone.localdate()
         net = ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY)
-        charges = Charge.objects.filter(enrollment__academic_year=year).annotate(
+        charges = Charge.objects.filter(enrollment__academic_year=year)
+        grade = request.query_params.get('grade')
+        if grade:
+            charges = charges.filter(enrollment__grade_level_id=grade)
+        charges = charges.annotate(
             paid=Coalesce(Sum('allocations__amount'), Value(Decimal('0')), output_field=MONEY),
         ).annotate(owed=ExpressionWrapper(net - F('paid'), output_field=MONEY)).filter(owed__gt=0)
 
@@ -636,6 +654,7 @@ class ArrearsReportView(views.APIView):
                 'student_name': e.student.name,
                 'student_code': e.student.student_code,
                 'parent_phone': e.student.parent_phone,
+                'grade_level_id': e.grade_level_id,
                 'grade_level_name': e.grade_level.name,
                 'status_display': e.get_status_display(),
                 'remaining': Decimal('0'),
@@ -649,6 +668,7 @@ class ArrearsReportView(views.APIView):
         totals = {
             'remaining': sum((r['remaining'] for r in data), Decimal('0')),
             'overdue': sum((r['overdue'] for r in data), Decimal('0')),
+            'students': len(data),
         }
         return Response({'year': year.name, 'rows': data, 'totals': totals})
 
@@ -720,7 +740,7 @@ class DashboardStatsView(views.APIView):
             ).data
 
         if role in (ADMIN, FINANCE):
-            payments = Payment.objects.filter(enrollment__academic_year=year)
+            payments = Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True)
             charges_net = Charge.objects.filter(enrollment__academic_year=year).aggregate(
                 s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY))
             )['s'] or Decimal('0')

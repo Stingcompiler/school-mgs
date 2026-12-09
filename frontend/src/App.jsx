@@ -29,6 +29,7 @@ import ContactPage from './site/ContactPage'
 import TrackRequest from './site/TrackRequest'
 import SchoolsDirectory from './site/SchoolsDirectory'
 import SchoolPublicPage from './site/SchoolPublicPage'
+import NotFound from './site/NotFound';
 import SchoolPageEditor from './pages/dashboard/SchoolPageEditor'
 import PlatformRequests from './pages/dashboard/PlatformRequests'
 import Messages from './pages/dashboard/Messages'
@@ -87,7 +88,9 @@ function App() {
                         <Route path="platform" element={<Platform />} />
                         <Route path="analytics" element={<PlatformAnalytics />} />
                         <Route path="requests" element={<PlatformRequests />} />
+                        <Route path="*" element={<NotFound inDashboard />} />
                     </Route>
+                    <Route path="*" element={<NotFound />} />
                 </Routes>
             </Router>
         </AuthProvider>

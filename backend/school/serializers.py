@@ -340,6 +340,9 @@ class ReceiptSerializer(serializers.ModelSerializer):
     paid_at = serializers.DateTimeField(source='payment.paid_at', read_only=True)
     received_by = serializers.SerializerMethodField()
     allocations = serializers.SerializerMethodField()
+    voided_at = serializers.DateTimeField(source='payment.voided_at', read_only=True)
+    void_reason = serializers.CharField(source='payment.void_reason', read_only=True)
+    voided_by = serializers.SerializerMethodField()
 
     class Meta:
         model = Receipt
@@ -347,7 +350,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
             'id', 'receipt_number', 'student', 'student_name', 'student_code', 'payment',
             'academic_year_name', 'grade_level_name', 'amount', 'total_paid',
             'remaining_amount', 'method', 'method_display', 'reference', 'paid_at',
-            'received_by', 'allocations', 'created_at',
+            'received_by', 'allocations', 'created_at', 'voided_at', 'void_reason', 'voided_by',
         ]
         read_only_fields = fields
 
@@ -355,7 +358,13 @@ class ReceiptSerializer(serializers.ModelSerializer):
         user = obj.payment.received_by
         return (user.get_full_name() or user.username) if user else ''
 
+    def get_voided_by(self, obj):
+        user = obj.payment.voided_by
+        return (user.get_full_name() or user.username) if user else ''
+
     def get_allocations(self, obj):
+        if obj.payment.voided_at:  # released on voiding; show what it had covered
+            return [{'description': a['description'], 'amount': a['amount']} for a in obj.payment.voided_allocations]
         return [
             {'description': a.charge.description, 'amount': money(a.amount)}
             for a in obj.payment.allocations.all()
@@ -372,7 +381,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ['id', 'enrollment', 'student_id', 'student_name', 'academic_year_name', 'amount',
-                  'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id']
+                  'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id', 'voided_at',
+                  'void_reason']
         read_only_fields = fields
 
 
@@ -526,7 +536,7 @@ class StudentDetailSerializer(serializers.ModelSerializer):
     def get_receipts(self, obj):
         receipts = obj.receipts.select_related(
             'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
-            'payment__received_by',
+            'payment__received_by', 'payment__voided_by',
         ).prefetch_related('payment__allocations__charge')
         return ReceiptSerializer(receipts, many=True).data
 

@@ -71,7 +71,7 @@ export function SubmittedCard({ code, title, children }) {
 /** A field bots fill and people never see. */
 export function Honeypot({ value, onChange }) {
     return (
-        <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
+        <div aria-hidden style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', opacity: 0, pointerEvents: 'none' }}>
             <label>الموقع الإلكتروني<input tabIndex={-1} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} /></label>
         </div>
     );

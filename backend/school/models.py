@@ -210,7 +210,7 @@ class Enrollment(models.Model):
         net = self.charges.aggregate(
             s=models.Sum(models.F('amount') - models.F('discount'))
         )['s'] or Decimal('0')
-        paid = self.payments.aggregate(s=models.Sum('amount'))['s'] or Decimal('0')
+        paid = self.payments.filter(voided_at__isnull=True).aggregate(s=models.Sum('amount'))['s'] or Decimal('0')
         allocated = PaymentAllocation.objects.filter(charge__enrollment=self).aggregate(
             s=models.Sum('amount')
         )['s'] or Decimal('0')
@@ -333,6 +333,15 @@ class Payment(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # A voided payment stays on record with its numbered receipt; its
+    # allocations are released (kept here as they were) so the charges
+    # are owed again, and it no longer counts as collected.
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+    voided_allocations = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['-paid_at', '-id']
