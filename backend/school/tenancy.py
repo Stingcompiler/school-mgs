@@ -18,6 +18,8 @@ import contextvars
 from django.db import models
 
 _current_school = contextvars.ContextVar('current_school', default=None)
+# The stage ids the request is limited to (None: the whole school). See models.py, "stage scoping".
+_current_stages = contextvars.ContextVar('current_stages', default=None)
 
 
 def current_school():
@@ -33,6 +35,14 @@ def deactivate(token):
     _current_school.reset(token)
 
 
+def current_stages():
+    return _current_stages.get()
+
+
+def activate_stages(stages):
+    return _current_stages.set(None if stages is None else frozenset(stages))
+
+
 class SchoolScopedManager(models.Manager):
     """Rows of the current school only (all rows when none is set)."""
 
@@ -41,7 +51,12 @@ class SchoolScopedManager(models.Manager):
         school = current_school()
         if school is None:
             return queryset
-        return queryset.filter(**{self.model.SCHOOL_PATH: school})
+        queryset = queryset.filter(**{self.model.SCHOOL_PATH: school})
+        stages = current_stages()
+        scope = getattr(self.model, 'scope_to_stages', None)
+        if stages is not None and scope is not None:
+            queryset = scope(queryset, stages)
+        return queryset
 
 
 class SchoolOwned(models.Model):
@@ -73,7 +88,9 @@ class CurrentSchoolMiddleware:
 
     def __call__(self, request):
         token = activate(None)
+        stages_token = activate_stages(None)
         try:
             return self.get_response(request)
         finally:
+            _current_stages.reset(stages_token)
             deactivate(token)

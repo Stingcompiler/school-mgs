@@ -527,6 +527,7 @@ class PortalSettingsView(views.APIView):
     """The school's portal choices; GET for admin and registrar, PATCH for admin."""
     permission_classes = [RolePermission]
     role_map = {'get': (ADMIN, REGISTRAR), 'patch': (ADMIN,)}
+    school_wide = True
     FIELDS = ('portal_student_fees', 'portal_show_rank', 'portal_messages', 'portal_notify_email')
     TEXT_FIELDS = {'portal_messages_notice': 300}
 

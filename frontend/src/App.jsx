@@ -92,16 +92,16 @@ function App() {
                         <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
                         <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
-                        <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']}><Expenses /></RequireAuth>} />
-                        <Route path="payroll/:id" element={<RequireAuth roles={['admin', 'finance']}><PayrollRun /></RequireAuth>} />
+                        <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']} schoolWide><Expenses /></RequireAuth>} />
+                        <Route path="payroll/:id" element={<RequireAuth roles={['admin', 'finance']} schoolWide><PayrollRun /></RequireAuth>} />
                         <Route path="exams" element={<RequireAuth roles={EXAMS}><Exams /></RequireAuth>} />
                         <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />
                         <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />
-                        <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
+                        <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']} schoolWide><Messages /></RequireAuth>} />
                         <Route path="family-messages" element={<RequireAuth roles={['admin', 'finance', 'academic', 'registrar']}><FamilyMessages /></RequireAuth>} />
                         <Route path="family-messages/:id" element={<RequireAuth roles={['admin', 'finance', 'academic', 'registrar']}><FamilyConversation /></RequireAuth>} />
                         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
-                        <Route path="school-page" element={<RequireAuth roles={['admin']}><SchoolPageEditor /></RequireAuth>} />
+                        <Route path="school-page" element={<RequireAuth roles={['admin']} ownerOnly><SchoolPageEditor /></RequireAuth>} />
                         <Route path="schools" element={<Schools />} />
                         <Route path="schools/:id" element={<SchoolSubscription />} />
                         <Route path="platform" element={<Platform />} />

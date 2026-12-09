@@ -191,6 +191,7 @@ class SchoolPageView(views.APIView):
     """The current school's page; only its admin edits it."""
     permission_classes = [RolePermission]
     role_map = {'*': (ADMIN,)}
+    school_wide = True
 
     def get(self, request):
         return Response(_editor_payload(get_page(request.school)))
@@ -207,6 +208,7 @@ class SchoolPageImageView(views.APIView):
     """POST a logo or cover (multipart: kind, file); DELETE ?kind= removes it."""
     permission_classes = [RolePermission]
     role_map = {'*': (ADMIN,)}
+    school_wide = True
 
     @staticmethod
     def _kind(value):

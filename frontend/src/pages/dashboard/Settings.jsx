@@ -525,19 +525,48 @@ function FeesTab({ notify }) {
 
 // ------------------------------------------------------------------ users
 
+// Roles that work in chosen stages (the owner and teachers work across all).
+const STAGE_ROLES = ['stage_manager', 'registrar', 'finance', 'academic'];
+
+/** Tick the stages an account works in; none (for departments) means the whole school. */
+function StagePicker({ stages, value, onChange, required }) {
+    const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+    return (
+        <div className="flex flex-wrap gap-2">
+            {stages.map((s) => (
+                <label key={s.id} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${value.includes(s.id) ? 'border-primary-400 bg-primary-50 text-primary-800' : 'border-gray-200 text-gray-600'}`}>
+                    <input type="checkbox" className="sr-only" checked={value.includes(s.id)} onChange={() => toggle(s.id)} />
+                    {s.name}
+                </label>
+            ))}
+            {!value.length && (
+                <span className={`text-xs self-center ${required ? 'text-red-600' : 'text-gray-500'}`}>
+                    {required ? 'اختر مرحلة واحدة على الأقل' : 'كل المراحل'}
+                </span>
+            )}
+        </div>
+    );
+}
+
 function UsersTab({ notify }) {
-    const { user: me } = useAuth();
+    const { user: me, isOwner } = useAuth();
     const [users, setUsers] = useState([]);
-    const [form, setForm] = useState({ username: '', first_name: '', email: '', password: '', role: 'registrar' });
+    const [stages, setStages] = useState([]);
+    const [editing, setEditing] = useState(null);
+    const blank = { username: '', first_name: '', email: '', password: '', role: isOwner ? 'registrar' : 'teacher', stages: [] };
+    const [form, setForm] = useState(blank);
 
     const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل المستخدمين'));
-    useEffect(() => { load(); }, []);
+    useEffect(() => {
+        load();
+        api.getStages().then((s) => setStages(s.filter((x) => x.is_active))).catch(() => {});
+    }, []);
 
     const create = async (e) => {
         e.preventDefault();
         try {
-            await api.createUser(form);
-            setForm({ username: '', first_name: '', email: '', password: '', role: 'registrar' });
+            await api.createUser(STAGE_ROLES.includes(form.role) ? form : { ...form, stages: [] });
+            setForm(blank);
             notify('success', 'تم إنشاء الحساب');
             load();
         } catch (err) {
@@ -565,10 +594,15 @@ function UsersTab({ notify }) {
         if (password) update(u, { password }, 'تم تغيير كلمة المرور');
     };
 
+    // A stage manager manages the teacher accounts they created.
+    const canEdit = (u) => isOwner || u.created_by === me?.username;
+
     return (
-        <Card title="حسابات الموظفين">
+        <Card title={isOwner ? 'حسابات الموظفين' : 'حسابات المعلمين'}>
             <p className="text-sm text-gray-600 mb-4">
-                التسجيل: الطلاب والقيد · المالية: التحصيل والإيصالات · الشؤون الأكاديمية: الدرجات · المالك (المدير العام): كل شيء.
+                {isOwner
+                    ? 'المالك (المدير العام): كل شيء · مدير المرحلة: كل ما يخص مراحله، وينشئ حسابات المعلمين · التسجيل والمالية والشؤون الأكاديمية: مراحلهم، أو المدرسة كلها إن لم تُحدد مرحلة · المعلم: لكل المراحل.'
+                    : 'المعلم حساب واحد لكل المراحل. أنشئ حسابات معلمي مرحلتك من هنا، ثم أسند إليهم صفوفهم وموادهم من الامتحانات.'}
             </p>
             <div className="divide-y divide-gray-100">
                 {users.map((u) => (
@@ -577,6 +611,16 @@ function UsersTab({ notify }) {
                             <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
                                 {u.first_name || u.username} <span className="text-xs text-gray-400 font-mono">@{u.username}</span>
                             </p>
+                            {u.stages?.length > 0 && (
+                                <p className="text-xs text-primary-700 mt-0.5">المراحل: {u.stages.map((s) => s.name).join('، ')}</p>
+                            )}
+                            {editing === u.id && (
+                                <div className="mt-2">
+                                    <StagePicker stages={stages} value={u.stages.map((s) => s.id)} required={u.role === 'stage_manager'}
+                                        onChange={(ids) => (ids.length || u.role !== 'stage_manager')
+                                            && update(u, { stages: ids }, 'حُفظت المراحل')} />
+                                </div>
+                            )}
                             <p className="text-xs text-gray-500">
                                 آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}
                                 {' · '}
@@ -585,8 +629,13 @@ function UsersTab({ notify }) {
                                     : <span className="text-amber-600">بلا بريد (لا يمكنه استعادة كلمة المرور)</span>}
                             </p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <select
+                        {canEdit(u) && <div className="flex flex-wrap items-center gap-2">
+                            {isOwner && STAGE_ROLES.includes(u.role) && (
+                                <Button variant="light" onClick={() => setEditing(editing === u.id ? null : u.id)}>
+                                    {editing === u.id ? 'تم' : 'المراحل'}
+                                </Button>
+                            )}
+                            {isOwner && <select
                                 value={u.role || ''}
                                 disabled={u.id === me?.id}
                                 onChange={(e) => update(u, { role: e.target.value }, 'تم تغيير الصلاحية')}
@@ -594,7 +643,7 @@ function UsersTab({ notify }) {
                                 className="px-3 py-2 rounded-lg border border-gray-200 text-sm"
                             >
                                 {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                            </select>
+                            </select>}
                             <Button variant="light" onClick={() => changeEmail(u)}>البريد</Button>
                             <Button variant="light" onClick={() => resetPassword(u)}>كلمة المرور</Button>
                             {u.id !== me?.id && (
@@ -605,7 +654,7 @@ function UsersTab({ notify }) {
                                     {u.is_active ? 'تعطيل' : 'تفعيل'}
                                 </Button>
                             )}
-                        </div>
+                        </div>}
                     </div>
                 ))}
             </div>
@@ -622,12 +671,23 @@ function UsersTab({ notify }) {
                 <label className="text-sm text-gray-600">كلمة المرور
                     <input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={smallInputClass} autoComplete="new-password" />
                 </label>
-                <label className="text-sm text-gray-600">الصلاحية
-                    <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={smallInputClass}>
-                        {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                </label>
-                <Button type="submit"><Plus className="w-4 h-4" /> إضافة حساب</Button>
+                {isOwner ? (
+                    <label className="text-sm text-gray-600">الصلاحية
+                        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={smallInputClass}>
+                            {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                    </label>
+                ) : <p className="text-sm text-gray-600 self-center">الصلاحية: معلم</p>}
+                <Button type="submit" disabled={form.role === 'stage_manager' && !form.stages.length}>
+                    <Plus className="w-4 h-4" /> إضافة حساب
+                </Button>
+                {isOwner && STAGE_ROLES.includes(form.role) && (
+                    <div className="sm:col-span-3 lg:col-span-6">
+                        <p className="text-sm text-gray-600 mb-1">المراحل</p>
+                        <StagePicker stages={stages} value={form.stages} required={form.role === 'stage_manager'}
+                            onChange={(ids) => setForm({ ...form, stages: ids })} />
+                    </div>
+                )}
             </form>
         </Card>
     );
@@ -759,8 +819,13 @@ function CannedReplies({ notify }) {
     );
 }
 
+// A stage manager sees the fee plans of their grades and the teachers' accounts.
+const STAGE_MANAGER_TABS = ['fees', 'users'];
+
 function Settings() {
-    const [tab, setTab] = useState('years');
+    const { isOwner } = useAuth();
+    const tabs = isOwner ? TABS : TABS.filter((t) => STAGE_MANAGER_TABS.includes(t.key));
+    const [tab, setTab] = useState(tabs[0].key);
     const [toast, setToast] = useState(null);
 
     const notify = (type, message) => {
@@ -778,7 +843,7 @@ function Settings() {
                 <p className="text-gray-500">الأعوام والصفوف والرسوم وحسابات الموظفين</p>
             </div>
             <div className="flex flex-wrap gap-2">
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                     <button
                         key={t.key}
                         onClick={() => setTab(t.key)}

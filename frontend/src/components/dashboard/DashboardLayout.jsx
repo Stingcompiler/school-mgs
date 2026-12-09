@@ -11,7 +11,7 @@ import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
 
 function DashboardLayout() {
-    const { user, logout, hasRole, isPlatformAdmin, schoolName } = useAuth();
+    const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const menuButton = useRef(null);
@@ -84,13 +84,14 @@ function DashboardLayout() {
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
         { path: '/dashboard/students', icon: Users, label: 'الطلاب', roles: ['admin', 'registrar', 'finance', 'academic'] },
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
-        { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'] },
+        { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'], schoolWide: true },
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/family-messages', icon: MessagesSquare, label: 'رسائل أولياء الأمور', roles: familyRoles, badge: familyUnread },
-        { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'] },
-        { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'] },
+        { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'], schoolWide: true },
+        { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'], ownerOnly: true },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
-    ].filter((item) => !item.roles || hasRole(...item.roles));
+    ].filter((item) => (!item.roles || hasRole(...item.roles))
+        && !(item.ownerOnly && !isOwner) && !(item.schoolWide && stageLimited));
 
     // The tab shows the platform page's name there, the school's name elsewhere.
     const platformPage = platformItems.find((item) => location.pathname.startsWith(item.path));
@@ -186,7 +187,8 @@ function DashboardLayout() {
                             </div>
                             <div>
                                 <p className="font-medium text-gray-800">{user?.username || 'Admin'}</p>
-                                <p className="text-sm text-gray-500">{isPlatformAdmin ? 'مشغّل المنصة' : (user?.role_display || 'مسؤول النظام')}</p>
+                                <p className="text-sm text-gray-500">{isPlatformAdmin ? 'مشغّل المنصة' : (user?.role_display || 'مسؤول النظام')}
+                                    {user?.stages?.length > 0 && ` · ${user.stages.map((s) => s.name).join('، ')}`}</p>
                             </div>
                         </div>
                         <button

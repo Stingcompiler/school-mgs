@@ -69,7 +69,7 @@ function DashboardHome() {
             color: 'from-violet-500 to-purple-600',
             link: '/dashboard/exams?status=submitted',
         },
-        finance && {
+        finance && finance.month_expenses != null && {
             title: 'مصروفات هذا الشهر (ج.س)',
             value: formatMoney(finance.month_expenses),
             icon: Wallet,
