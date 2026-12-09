@@ -88,12 +88,14 @@ class StaffProfile(models.Model):
     """Role and school of a staff user. Superusers without a profile are platform admins."""
 
     ROLE_ADMIN = 'admin'
+    ROLE_STAGE_MANAGER = 'stage_manager'
     ROLE_REGISTRAR = 'registrar'
     ROLE_FINANCE = 'finance'
     ROLE_ACADEMIC = 'academic'
     ROLE_TEACHER = 'teacher'
     ROLES = [
         (ROLE_ADMIN, 'المالك (المدير العام)'),
+        (ROLE_STAGE_MANAGER, 'مدير المرحلة'),
         (ROLE_REGISTRAR, 'التسجيل'),
         (ROLE_FINANCE, 'المالية'),
         (ROLE_ACADEMIC, 'الشؤون الأكاديمية'),
@@ -105,9 +107,26 @@ class StaffProfile(models.Model):
     )
     role = models.CharField(max_length=20, choices=ROLES)
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name='staff')
+    # The stages this account works in. A stage manager always has some;
+    # registration, finance and academic staff with none work school-wide.
+    # The owner and teachers are never limited by stage.
+    stages = models.ManyToManyField('Stage', blank=True, related_name='staff')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+
+    STAGE_LIMITED_ROLES = (ROLE_STAGE_MANAGER, ROLE_REGISTRAR, ROLE_FINANCE, ROLE_ACADEMIC)
 
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
+
+    def stage_scope(self):
+        """The stage ids this account is limited to, or None for the whole school."""
+        if self.role not in self.STAGE_LIMITED_ROLES:
+            return None
+        ids = frozenset(self.stages.values_list('id', flat=True))
+        if self.role == self.ROLE_STAGE_MANAGER:
+            return ids  # none assigned yet: sees nothing, never everything
+        return ids or None
 
 
 class AcademicYear(SchoolOwned):
@@ -218,7 +237,8 @@ class GradeLevel(SchoolOwned):
         super().save(*args, **kwargs)
 
     def next_level(self):
-        return GradeLevel.objects.filter(
+        # The whole school's ladder: the next grade may be in the next stage.
+        return GradeLevel._base_manager.filter(
             school=self.school_id, is_active=True, order__gt=self.order,
         ).order_by('order').first()
 
@@ -1342,3 +1362,62 @@ class TwoFactor(models.Model):
     secret = models.CharField(max_length=64)
     enabled_at = models.DateTimeField(null=True, blank=True)
     last_step = models.BigIntegerField(default=0)  # a code is accepted once
+
+
+# ------------------------------------------------------------ stage scoping
+#
+# Like schools (tenancy.py), stages scope every query: when a request runs
+# for an account limited to some stages, the default manager of each model
+# below returns only those stages' rows. A record's stage is its grade's;
+# a student's is the grade of their latest enrollment.
+
+def students_in_stages(stages):
+    from django.db.models import OuterRef, Subquery
+    latest = (Enrollment._base_manager.filter(student=OuterRef('pk'))
+              .order_by('-academic_year__start_date', '-id').values('grade_level__school_stage')[:1])
+    return Student._base_manager.alias(_latest_stage=Subquery(latest)).filter(_latest_stage__in=stages).values('pk')
+
+
+def _by_path(path):
+    return staticmethod(lambda queryset, stages: queryset.filter(**{f'{path}__in': stages}))
+
+
+def _by_student(path):
+    return staticmethod(lambda queryset, stages: queryset.filter(**{f'{path}__in': students_in_stages(stages)}))
+
+
+def _portal_accounts(queryset, stages):
+    # Student accounts follow their student; a guardian's follows any of their children here.
+    visible = Student._base_manager.filter(pk__in=students_in_stages(stages))
+    import re
+    phones = [re.sub(r'\D', '', p)[-9:] for p in visible.values_list('parent_phone', flat=True) if p]
+    return queryset.filter(models.Q(student__in=visible.values('pk'))
+                           | models.Q(student__isnull=True, phone__in=phones))
+
+
+for _model, _scope in {
+    Stage: _by_path('pk'),
+    GradeLevel: _by_path('school_stage'),
+    Enrollment: _by_path('grade_level__school_stage'),
+    FeePlan: _by_path('grade_level__school_stage'),
+    FeePlanItem: _by_path('plan__grade_level__school_stage'),
+    Charge: _by_path('enrollment__grade_level__school_stage'),
+    Payment: _by_path('enrollment__grade_level__school_stage'),
+    PaymentAllocation: _by_path('payment__enrollment__grade_level__school_stage'),
+    Receipt: _by_path('payment__enrollment__grade_level__school_stage'),
+    GradeSubject: _by_path('grade_level__school_stage'),
+    TeacherAssignment: _by_path('grade_level__school_stage'),
+    Exam: _by_path('grade_level__school_stage'),
+    ExamSubject: _by_path('exam__grade_level__school_stage'),
+    ExamEvent: _by_path('exam__grade_level__school_stage'),
+    Score: _by_path('enrollment__grade_level__school_stage'),
+    ScoreChange: _by_path('score__enrollment__grade_level__school_stage'),
+    Student: _by_student('pk'),
+    UniformStatus: _by_student('student'),
+    BookStatus: _by_student('student'),
+    Result: _by_student('student'),
+    SubjectResult: _by_student('result__student'),
+    Conversation: _by_student('student'),
+    PortalAccount: staticmethod(_portal_accounts),
+}.items():
+    _model.scope_to_stages = _scope

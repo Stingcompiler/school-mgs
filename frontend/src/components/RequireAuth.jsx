@@ -1,8 +1,8 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-function RequireAuth({ children, roles }) {
-    const { isAuthenticated, loading, hasRole } = useAuth();
+function RequireAuth({ children, roles, ownerOnly = false, schoolWide = false }) {
+    const { isAuthenticated, loading, hasRole, isOwner, stageLimited } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -18,7 +18,7 @@ function RequireAuth({ children, roles }) {
     }
 
     // Pages limited to some roles send the others back to the dashboard.
-    if (roles && !hasRole(...roles)) {
+    if ((roles && !hasRole(...roles)) || (ownerOnly && !isOwner) || (schoolWide && stageLimited)) {
         return <Navigate to="/dashboard" replace />;
     }
 

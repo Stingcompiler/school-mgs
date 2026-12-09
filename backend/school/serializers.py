@@ -24,7 +24,10 @@ User = get_user_model()
 
 def unique_in_school(serializer, model, field, value, message):
     """Uniqueness within the current school (the scoped manager filters by it)."""
-    queryset = model.objects.filter(**{field: value})
+    # Across the whole school, even for an account limited to some stages.
+    school = current_school()
+    base = model._base_manager
+    queryset = (base.filter(**{model.SCHOOL_PATH: school}) if school else base.all()).filter(**{field: value})
     if serializer.instance is not None:
         queryset = queryset.exclude(pk=serializer.instance.pk)
     if queryset.exists():
@@ -50,15 +53,24 @@ class UserSerializer(serializers.ModelSerializer):
     subscription = serializers.SerializerMethodField()
     security = serializers.SerializerMethodField()
     platform_notices = serializers.SerializerMethodField()
+    stages = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
-                  'is_platform_admin', 'school', 'schools', 'subscription', 'security', 'platform_notices']
+                  'is_platform_admin', 'school', 'schools', 'subscription', 'security', 'platform_notices',
+                  'stages']
         read_only_fields = fields
 
     def get_is_platform_admin(self, obj):
         return is_platform_admin(obj)
+
+    def get_stages(self, obj):
+        """The stages this account is limited to; null when it works across the whole school."""
+        profile = getattr(obj, 'staff_profile', None) if not is_platform_admin(obj) else None
+        if profile is None or profile.stage_scope() is None:
+            return None
+        return [{'id': s.pk, 'name': s.name} for s in profile.stages.all()]
 
     def get_platform_notices(self, obj):
         """For a school's admins: password links the platform issued for the school's accounts, last 14 days."""
@@ -114,23 +126,56 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class StaffUserSerializer(serializers.ModelSerializer):
-    """Staff accounts managed by an admin."""
+    """
+    Staff accounts. The owner manages every account and the stages each
+    works in; a stage manager creates and manages teacher accounts only.
+    """
 
     role = serializers.ChoiceField(choices=StaffProfile.ROLES, write_only=True)
     password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+    stages = serializers.PrimaryKeyRelatedField(queryset=Stage.objects.all(), many=True, required=False,
+                                                write_only=True)
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'first_name', 'email', 'is_active', 'role', 'password', 'last_login']
+        fields = ['id', 'username', 'first_name', 'email', 'is_active', 'role', 'password', 'last_login', 'stages']
         read_only_fields = ['id', 'last_login']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['stages'].child_relation.queryset = Stage.objects.all()  # the current school's
+        return fields
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data['role'] = get_role(instance)
         data['role_display'] = dict(StaffProfile.ROLES).get(data['role'], '')
+        profile = getattr(instance, 'staff_profile', None)
+        data['stages'] = [{'id': s.pk, 'name': s.name} for s in profile.stages.all()] if profile else []
+        creator = profile.created_by if profile else None
+        data['created_by'] = creator.username if creator else ''
         return data
 
+    def _by_stage_manager(self):
+        request = self.context.get('request')
+        return request is not None and get_role(request.user) == StaffProfile.ROLE_STAGE_MANAGER
+
     def validate(self, attrs):
+        if self._by_stage_manager():
+            # A stage manager makes teacher accounts only, and never changes a role.
+            if self.instance is None:
+                attrs['role'] = StaffProfile.ROLE_TEACHER
+            elif 'role' in attrs and attrs['role'] != StaffProfile.ROLE_TEACHER:
+                raise serializers.ValidationError({'role': 'مدير المرحلة ينشئ حسابات المعلمين فقط.'})
+            attrs.pop('stages', None)
+        role = attrs.get('role') or (get_role(self.instance) if self.instance is not None else None)
+        stages = attrs.get('stages')
+        if role == StaffProfile.ROLE_STAGE_MANAGER:
+            current = list(self.instance.staff_profile.stages.all()) if self.instance is not None else []
+            if not (stages if stages is not None else current):
+                raise serializers.ValidationError({'stages': 'اختر مرحلة واحدة على الأقل لمدير المرحلة.'})
+        if role not in StaffProfile.STAGE_LIMITED_ROLES and 'role' in attrs:
+            attrs['stages'] = []  # the owner and teachers work across all stages
         if self.instance is None and not attrs.get('password'):
             raise serializers.ValidationError({'password': 'كلمة المرور مطلوبة للحساب الجديد.'})
         if attrs.get('password'):
@@ -150,16 +195,21 @@ class StaffUserSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         role = validated_data.pop('role')
         password = validated_data.pop('password')
+        stages = validated_data.pop('stages', [])
         user = User(**validated_data)
         user.set_password(password)
         user.save()
-        StaffProfile.objects.create(user=user, role=role, school=current_school())
+        request = self.context.get('request')
+        profile = StaffProfile.objects.create(user=user, role=role, school=current_school(),
+                                              created_by=request.user if request else None)
+        profile.stages.set(stages)
         return user
 
     @transaction.atomic
     def update(self, instance, validated_data):
         role = validated_data.pop('role', None)
         password = validated_data.pop('password', None)
+        stages = validated_data.pop('stages', None)
         for key, value in validated_data.items():
             setattr(instance, key, value)
         if password:
@@ -167,6 +217,8 @@ class StaffUserSerializer(serializers.ModelSerializer):
         instance.save()
         if role:
             StaffProfile.objects.filter(user=instance).update(role=role)
+        if stages is not None:
+            instance.staff_profile.stages.set(stages)
         return instance
 
 

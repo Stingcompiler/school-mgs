@@ -11,14 +11,15 @@ the platform's own pages and every school endpoint refuses them.
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import School, StaffProfile
-from .tenancy import activate
+from .tenancy import activate, activate_stages
 
 ADMIN = StaffProfile.ROLE_ADMIN
+STAGE_MANAGER = StaffProfile.ROLE_STAGE_MANAGER
 REGISTRAR = StaffProfile.ROLE_REGISTRAR
 FINANCE = StaffProfile.ROLE_FINANCE
 ACADEMIC = StaffProfile.ROLE_ACADEMIC
 TEACHER = StaffProfile.ROLE_TEACHER
-ALL_ROLES = (ADMIN, REGISTRAR, FINANCE, ACADEMIC, TEACHER)
+ALL_ROLES = (ADMIN, STAGE_MANAGER, REGISTRAR, FINANCE, ACADEMIC, TEACHER)
 
 
 def _profile(user):
@@ -47,6 +48,12 @@ def get_role(user):
     return None
 
 
+def effective_role(user):
+    """The role a view's own logic should follow: a stage manager acts as the owner (within their stages)."""
+    role = get_role(user)
+    return ADMIN if role == STAGE_MANAGER else role
+
+
 def has_role(user, *roles):
     return get_role(user) in roles
 
@@ -71,11 +78,19 @@ def school_for(user, requested=None):
     return schools.order_by('id').first()
 
 
+def stage_scope(user):
+    """The stage ids `user` is limited to, or None for the whole school."""
+    profile = _profile(user)
+    return profile.stage_scope() if profile is not None else None
+
+
 def activate_request_school(request):
     school = school_for(request.user, request.headers.get('X-School'))
     request.school = school
     if school is not None:
         activate(school)
+        request.stage_scope = stage_scope(request.user)
+        activate_stages(request.stage_scope)
     return school
 
 
@@ -83,6 +98,12 @@ class RolePermission(BasePermission):
     """
     Views set `role_map = {action: roles}`; `'*'` is the fallback entry.
     Without an entry for the action only admins are allowed.
+
+    A stage manager counts as the owner inside their stages (the data is
+    already limited to them, see models.py), except where a view sets:
+      owner_only = '*' | 'writes' | (actions...)   -- the owner's alone
+      school_wide = True   -- refused to anyone limited to some stages
+                              (expenses, payroll, visitor messages...)
     """
 
     message = 'ليست لديك صلاحية لتنفيذ هذا الإجراء.'
@@ -109,6 +130,17 @@ class RolePermission(BasePermission):
         role_map = getattr(view, 'role_map', {})
         action = getattr(view, 'action', None) or request.method.lower()
         allowed = role_map.get(action, role_map.get('*', (ADMIN,)))
+        if getattr(request, 'stage_scope', None) is not None and getattr(view, 'school_wide', False):
+            self.message = 'هذه الصفحة تخص المدرسة كلها، وحسابك مرتبط بمراحل محددة.'
+            return False
+        if role == STAGE_MANAGER:
+            owner_only = getattr(view, 'owner_only', ())
+            if (owner_only == '*'
+                    or (owner_only == 'writes' and request.method not in SAFE_METHODS)
+                    or (isinstance(owner_only, (tuple, list, set)) and action in owner_only)):
+                self.message = 'هذا الإجراء لمالك المدرسة فقط.'
+                return False
+            return STAGE_MANAGER in allowed or ADMIN in allowed
         return role in allowed
 
 

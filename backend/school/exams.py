@@ -11,7 +11,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import (
     Enrollment, Exam, ExamEvent, ExamSubject, GradeSubject, Score, ScoreChange, TeacherAssignment,
 )
-from .permissions import ACADEMIC, ADMIN, TEACHER, get_role
+from .permissions import ACADEMIC, ADMIN, TEACHER
+from .permissions import effective_role as get_role  # a stage manager acts as the owner
 
 EXCLUDED_STATUSES = (Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED)
 

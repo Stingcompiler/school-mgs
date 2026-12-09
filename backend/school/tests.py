@@ -2140,3 +2140,107 @@ class StageTests(Fixture):
         active = list(Stage._base_manager.filter(school=school, is_active=True).values_list('name', flat=True))
         self.assertEqual(active, ['المتوسط'])
         self.assertFalse(GradeLevel._base_manager.filter(school=school, school_stage__isnull=True).exists())
+
+
+class StageScopeTests(Fixture):
+    """Stage managers and stage-limited staff see only their stages; the owner sees all."""
+
+    def setUp(self):
+        super().setUp()
+        self.primary, self.secondary = self.g6.school_stage, self.g8.school_stage
+        self.p_student, self.p_enr = self.student('P1', self.g6)
+        self.s_student, self.s_enr = self.student('S9', self.g8)
+        self.pay(self.p_enr, 1000)
+        self.pay(self.s_enr, 2000)
+        self.manager, self.mgr = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        self.manager.staff_profile.stages.set([self.primary])
+
+    def codes(self, client, url='/api/students/'):
+        data = client.get(url).data
+        data = data.get('results', data) if isinstance(data, dict) else data
+        return {row.get('student_code') for row in data}
+
+    def test_stage_manager_sees_and_works_in_their_stage_only(self):
+        self.assertEqual(self.codes(self.client), {'P1', 'S9'})  # the owner: everything
+        self.assertEqual(self.codes(self.mgr), {'P1'})
+        self.assertEqual(self.mgr.get(f'/api/students/{self.s_student.pk}/').status_code, 404)
+        self.assertEqual(self.mgr.get(f'/api/students/{self.p_student.pk}/').status_code, 200)
+        grades = {g['name'] for g in self.mgr.get('/api/grade-levels/').data}
+        self.assertEqual(grades, {'السادس الابتدائي'})
+        stats = self.mgr.get('/api/dashboard/stats/').data
+        self.assertEqual(stats['total_students'], 1)
+        self.assertEqual(Decimal(stats['finance']['total_collected']), Decimal('1000'))
+        self.assertIsNone(stats['finance']['month_expenses'])
+        self.assertIsNone(stats['unread_messages'])
+
+        # Works like the owner inside the stage: enrol, take payments.
+        self.assertEqual(self.create_student('P2', self.g6, client=self.mgr).status_code, 201)
+        self.assertEqual(self.create_student('S2', self.g8, client=self.mgr).status_code, 400)
+        res = self.create_student('S9', self.g6, client=self.mgr)  # codes are unique school-wide
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.pay(self.p_enr, 10, client=self.mgr).status_code, 201)
+        self.assertEqual(self.pay(self.s_enr, 10, client=self.mgr).status_code, 400)
+
+        # Not the owner's settings, and nothing school-wide.
+        for method, url, body in [
+            ('post', '/api/stages/', {'name': 'x'}),
+            ('post', '/api/academic-years/', {'name': 'x', 'start_date': '2030-07-01', 'end_date': '2031-06-30'}),
+            ('post', '/api/grade-levels/', {'school_stage': self.primary.pk, 'name': 'x', 'order': 99}),
+            ('get', '/api/expenses/', None), ('get', '/api/employees/', None),
+            ('get', '/api/contact-messages/', None), ('get', '/api/school-page/', None),
+        ]:
+            res = getattr(self.mgr, method)(url, body, format='json') if body else getattr(self.mgr, method)(url)
+            self.assertEqual(res.status_code, 403, (url, res.status_code))
+
+        # Promotion follows the whole ladder, even across stages.
+        from school.tenancy import activate_stages, _current_stages
+        token = activate_stages({self.primary.pk})
+        try:
+            self.assertEqual(self.g6.next_level(), self.g7)
+        finally:
+            _current_stages.reset(token)
+
+    def test_stage_limited_finance_and_school_wide_finance(self):
+        acct, acct_client = self.make_user(StaffProfile.ROLE_FINANCE, 'acct-secondary')
+        acct.staff_profile.stages.set([self.secondary])
+        payments = acct_client.get('/api/payments/').data
+        payments = payments.get('results', payments) if isinstance(payments, dict) else payments
+        self.assertEqual({Decimal(p['amount']) for p in payments}, {Decimal('2000')})
+        self.assertEqual(acct_client.get('/api/expenses/').status_code, 403)
+        _, all_client = self.make_user(StaffProfile.ROLE_FINANCE, 'acct-all')  # no stages: whole school
+        self.assertEqual(all_client.get('/api/expenses/').status_code, 200)
+        payments = all_client.get('/api/payments/').data
+        payments = payments.get('results', payments) if isinstance(payments, dict) else payments
+        self.assertEqual(len(payments), 2)
+
+    def test_a_stage_manager_with_no_stage_sees_nothing(self):
+        self.manager.staff_profile.stages.clear()
+        self.assertEqual(self.codes(self.mgr), set())
+
+    def test_accounts_owner_assigns_stages_manager_makes_teachers(self):
+        # The owner: a stage manager needs a stage; stages are saved and shown.
+        res = self.client.post('/api/users/', {'username': 'mid-head', 'password': 'Strong-pass-2026!',
+                                               'role': 'stage_manager'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post('/api/users/', {'username': 'mid-head', 'password': 'Strong-pass-2026!',
+                                               'role': 'stage_manager', 'stages': [self.g7.school_stage.pk]},
+                               format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual([s['name'] for s in res.data['stages']], ['المتوسط'])
+        me = self.mgr.get('/api/auth/me/').data
+        self.assertEqual([s['name'] for s in me['stages']], ['الابتدائي'])
+        self.assertIsNone(self.client.get('/api/auth/me/').data['stages'])
+
+        # A stage manager creates teachers only, and changes only their own.
+        res = self.mgr.post('/api/users/', {'username': 't-new', 'password': 'Strong-pass-2026!', 'role': 'finance'},
+                            format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['role'], 'teacher')  # forced
+        mine = res.data['id']
+        owners_teacher, _ = self.make_user(StaffProfile.ROLE_TEACHER, 't-owner')
+        listed = {u['username'] for u in self.mgr.get('/api/users/').data}
+        self.assertEqual(listed, {'t-new', 't-owner'})
+        self.assertEqual(self.mgr.patch(f'/api/users/{mine}/', {'first_name': 'أ. علي'}, format='json').status_code, 200)
+        self.assertEqual(self.mgr.patch(f'/api/users/{owners_teacher.pk}/', {'is_active': False},
+                                        format='json').status_code, 404)
+        self.assertEqual(self.mgr.patch(f'/api/users/{mine}/', {'role': 'finance'}, format='json').status_code, 400)

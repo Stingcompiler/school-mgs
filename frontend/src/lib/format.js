@@ -10,6 +10,7 @@ export const ROLES = {
 
 export const ROLE_LABELS = {
     admin: 'المالك (المدير العام)',
+    stage_manager: 'مدير المرحلة',
     registrar: 'التسجيل',
     finance: 'المالية',
     academic: 'الشؤون الأكاديمية',

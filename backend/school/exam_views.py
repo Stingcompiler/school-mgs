@@ -154,6 +154,7 @@ class ExamSerializer(serializers.ModelSerializer):
 class SubjectViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': EXAM_STAFF}
+    owner_only = 'writes'
     serializer_class = SubjectSerializer
 
     def get_queryset(self):

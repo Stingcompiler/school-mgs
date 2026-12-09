@@ -63,7 +63,11 @@ export function AuthProvider({ children }) {
 
     // Hides what the user's role cannot do. The server enforces the same
     // rules; this only keeps the screens tidy.
-    const hasRole = (...roles) => !!user && roles.includes(user.role);
+    // A stage manager works as the owner inside their stages, so 'admin'
+    // matches them too; owner-only and school-wide screens check isOwner /
+    // stageLimited as well.
+    const hasRole = (...roles) => !!user
+        && (roles.includes(user.role) || (user.role === 'stage_manager' && roles.includes('admin')));
 
     const value = {
         user,
@@ -73,6 +77,8 @@ export function AuthProvider({ children }) {
         refreshUser,
         logout,
         hasRole,
+        isOwner: user?.role === 'admin',
+        stageLimited: Array.isArray(user?.stages),
         isPlatformAdmin: !!user?.is_platform_admin,
         schoolName: user?.school?.name || '',
         isAuthenticated: !!user,

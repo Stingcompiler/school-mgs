@@ -24,7 +24,8 @@ from rest_framework.throttling import UserRateThrottle
 
 from . import push, subscriptions
 from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
-from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, RolePermission, get_role
+from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, STAGE_MANAGER, RolePermission
+from .permissions import effective_role as get_role
 from .portal import PortalView, _current_enrollment, _student_of
 
 logger = logging.getLogger(__name__)
@@ -128,9 +129,18 @@ def _notify_school(conversation):
     school = conversation.school
     if not school.portal_notify_email:
         return
-    roles = {ADMIN, ROUTE[conversation.topic]}
-    to = sorted({e for e in StaffProfile.objects.filter(school=school, role__in=roles, user__is_active=True)
-                 .values_list('user__email', flat=True) if e})
+    # The owner always; the stage's manager and the topic's office when they cover the student's stage.
+    from .models import Enrollment
+    latest = (Enrollment._base_manager.filter(student=conversation.student)
+              .order_by('-academic_year__start_date', '-id').values_list('grade_level__school_stage', flat=True).first())
+    to = set()
+    for profile in StaffProfile.objects.filter(school=school, user__is_active=True,
+                                               role__in={ADMIN, STAGE_MANAGER, ROUTE[conversation.topic]}) \
+            .select_related('user').prefetch_related('stages'):
+        scope = profile.stage_scope()
+        if profile.user.email and (scope is None or latest in scope):
+            to.add(profile.user.email)
+    to = sorted(to)
     if not to:
         return
     from . import emails
@@ -268,7 +278,7 @@ class PortalAttachmentView(PortalView):
 
 # ------------------------------------------------------------- school side
 
-STAFF_ROLES = (ADMIN, FINANCE, ACADEMIC, REGISTRAR)
+STAFF_ROLES = (ADMIN, STAGE_MANAGER, FINANCE, ACADEMIC, REGISTRAR)
 
 
 class StaffMessagesBase(views.APIView):
@@ -404,6 +414,7 @@ class FamilyAttachmentView(StaffMessagesBase):
 class CannedRepliesView(views.APIView):
     permission_classes = [RolePermission]
     role_map = {'get': STAFF_ROLES, 'post': (ADMIN,), 'delete': (ADMIN,)}
+    owner_only = 'writes'
 
     def get(self, request):
         return Response([{'id': r.pk, 'title': r.title, 'body': r.body} for r in CannedReply.objects.all()])

@@ -29,7 +29,7 @@ from .models import (
     PaymentAllocation, Receipt, Result, Stage, Student, SubjectResult, UniformStatus,
 )
 from .tenancy import current_school
-from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, activate_request_school, get_role
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role
 from . import login_guard
 from .operator_auth import otp_ticket, two_factor_enabled
 from .serializers import (
@@ -268,6 +268,7 @@ def resolve_year(request, param='year'):
 class AcademicYearViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    owner_only = 'writes'
     serializer_class = AcademicYearSerializer
 
     def get_queryset(self):
@@ -311,6 +312,7 @@ class StageViewSet(viewsets.ModelViewSet):
     """The school's stages; its owner adds, renames, orders and turns them on or off."""
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    owner_only = 'writes'
     serializer_class = StageSerializer
 
     def get_queryset(self):
@@ -330,6 +332,7 @@ class StageViewSet(viewsets.ModelViewSet):
 class GradeLevelViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    owner_only = 'writes'
     serializer_class = GradeLevelSerializer
 
     def get_queryset(self):
@@ -383,14 +386,21 @@ class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
                        mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """Staff accounts. Accounts are deactivated, never deleted."""
     permission_classes = [RolePermission]
-    role_map = {'*': (ADMIN,)}
+    role_map = {'*': (ADMIN, STAGE_MANAGER)}
     serializer_class = StaffUserSerializer
 
     def get_queryset(self):
         # Staff of the current school only; platform admins are not listed.
-        return User.objects.filter(
+        qs = User.objects.filter(
             staff_profile__school=current_school(),
-        ).select_related('staff_profile').order_by('username')
+        ).select_related('staff_profile__created_by').prefetch_related('staff_profile__stages').order_by('username')
+        if get_role(self.request.user) == STAGE_MANAGER:
+            # Teachers serve every stage: a stage manager sees them all,
+            # and changes only the accounts they created.
+            qs = qs.filter(staff_profile__role=TEACHER)
+            if self.action not in ('list', 'retrieve'):
+                qs = qs.filter(staff_profile__created_by=self.request.user)
+        return qs
 
     def perform_create(self, serializer):
         subscriptions.check_limit(current_school(), 'staff')
@@ -594,7 +604,7 @@ class ChargeViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        if serializer.validated_data.get('discount') and get_role(self.request.user) != ADMIN:
+        if serializer.validated_data.get('discount') and effective_role(self.request.user) != ADMIN:
             raise ValidationError({'discount': 'منح الخصومات من صلاحية الإدارة فقط.'})
         serializer.save(created_by=self.request.user)
 
@@ -752,7 +762,8 @@ class DashboardStatsView(views.APIView):
 
     def get(self, request):
         year = AcademicYear.get_current()
-        role = get_role(request.user)
+        role = effective_role(request.user)
+        limited = getattr(request, 'stage_scope', None) is not None  # figures of their stages only
         enrollments = Enrollment.objects.filter(academic_year=year) if year else Enrollment.objects.none()
         active = enrollments.exclude(
             status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]
@@ -785,7 +796,7 @@ class DashboardStatsView(views.APIView):
             counts = dict(exams.values_list('status').annotate(c=Count('id')))
             data['exams'] = {key: counts.get(key, 0) for key, _ in Exam.STATUSES}
 
-        if role in (ADMIN, REGISTRAR):
+        if role in (ADMIN, REGISTRAR) and not limited:  # visitor messages are the whole school's
             data['unread_messages'] = ContactMessage.objects.filter(is_read=False).count()
             data['recent_messages'] = ContactMessageSerializer(
                 ContactMessage.objects.order_by('-created_at')[:5], many=True
@@ -803,7 +814,7 @@ class DashboardStatsView(views.APIView):
                 'total_collected': payments.aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'total_outstanding': charges_net - allocated,
                 'payments_count': payments.count(),
-                'month_expenses': Expense.objects.filter(
+                'month_expenses': None if limited else Expense.objects.filter(
                     voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
                 ).aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'recent_payments': PaymentSerializer(
@@ -821,6 +832,7 @@ class ContactMessageViewSet(viewsets.ModelViewSet):
     """Public can POST; admin and registration staff manage the inbox."""
     serializer_class = ContactMessageSerializer
     role_map = {'*': (ADMIN, REGISTRAR)}
+    school_wide = True
 
     def get_permissions(self):
         if self.action == 'create':

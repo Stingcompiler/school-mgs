@@ -171,6 +171,7 @@ class ExpenseCategoryViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mix
                              viewsets.GenericViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': MONEY_ROLES, '*': (ADMIN,)}
+    school_wide = True
     serializer_class = ExpenseCategorySerializer
 
     def get_queryset(self):
@@ -182,6 +183,7 @@ class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     """Expenses are entered and listed; never edited or deleted, only voided."""
     permission_classes = [RolePermission]
     role_map = {'void': (ADMIN,), '*': MONEY_ROLES}
+    school_wide = True
     serializer_class = ExpenseSerializer
 
     def get_queryset(self):
@@ -221,6 +223,7 @@ class EmployeeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
     """Employees are deactivated, not deleted, to keep payroll history."""
     permission_classes = [RolePermission]
     role_map = {'*': MONEY_ROLES}
+    school_wide = True
     serializer_class = EmployeeSerializer
 
     def get_queryset(self):
@@ -234,6 +237,7 @@ class SalaryAdvanceViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixin
                            viewsets.GenericViewSet):
     permission_classes = [RolePermission]
     role_map = {'destroy': (ADMIN,), '*': MONEY_ROLES}
+    school_wide = True
     serializer_class = SalaryAdvanceSerializer
 
     def get_queryset(self):
@@ -254,6 +258,7 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         mixins.DestroyModelMixin, viewsets.GenericViewSet):
     permission_classes = [RolePermission]
     role_map = {'approve': (ADMIN,), 'reopen': (ADMIN,), 'destroy': (ADMIN,), '*': MONEY_ROLES}
+    school_wide = True
     serializer_class = PayrollRunSerializer
 
     def get_queryset(self):
@@ -333,6 +338,7 @@ class CashSummaryView(views.APIView):
     """?year=<id> (default current) or ?from=YYYY-MM-DD&to=YYYY-MM-DD."""
     permission_classes = [RolePermission]
     role_map = {'*': MONEY_ROLES}
+    school_wide = True
 
     def get(self, request):
         p = request.query_params
