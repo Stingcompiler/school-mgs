@@ -9,7 +9,7 @@ export const TRIAL_DAYS = 30;
 export const PLATFORM_CONTACT = {
     whatsapp: '249902929451',
     phone: '0902929451',
-    email: '',
+    email: 'sabouramogran@stingdev.pro',
 };
 
 // Domains that serve a school's own public website instead of the platform's.
