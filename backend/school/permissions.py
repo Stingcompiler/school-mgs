@@ -4,7 +4,8 @@ and the server refuses anything else, whatever the frontend shows.
 
 The permission also decides which school the request works in (see
 tenancy.py): staff always work in their own school; a platform admin
-(superuser without a staff profile) picks one with the X-School header.
+(superuser without a staff profile) never works in a school: they run
+the platform's own pages and every school endpoint refuses them.
 """
 
 from rest_framework.permissions import SAFE_METHODS, BasePermission
@@ -90,14 +91,17 @@ class RolePermission(BasePermission):
         role = get_role(request.user)
         if role is None:
             return False
+        if is_platform_admin(request.user):
+            # A school's data is the school's: the operator sees only the
+            # platform's figures (plans, subscriptions, counts per school).
+            self.message = 'حساب مشغّل المنصة لا يفتح بيانات المدارس. استخدم صفحات المنصة.'
+            return False
         school = activate_request_school(request)
         if school is None:
             self.message = 'لا توجد مدرسة متاحة لهذا الحساب.'
             return False
-        operator = is_platform_admin(request.user)
         # An expired subscription leaves the school readable but not writable.
-        # The operator can still fix things, inside a support session.
-        if request.method not in SAFE_METHODS and not operator:
+        if request.method not in SAFE_METHODS:
             from .subscriptions import is_read_only
             if is_read_only(school):
                 self.message = 'انتهى اشتراك المدرسة: النظام في وضع القراءة فقط حتى تجديد الاشتراك.'
@@ -105,16 +109,7 @@ class RolePermission(BasePermission):
         role_map = getattr(view, 'role_map', {})
         action = getattr(view, 'action', None) or request.method.lower()
         allowed = role_map.get(action, role_map.get('*', (ADMIN,)))
-        if role not in allowed:
-            return False
-        if operator:
-            # Two-step sign-in, read-only unless in a support session, and logged (support.py).
-            from .support import check_operator
-            refusal = check_operator(request, school)
-            if refusal:
-                self.message = refusal
-                return False
-        return True
+        return role in allowed
 
 
 class PlatformAdminPermission(BasePermission):
@@ -125,7 +120,7 @@ class PlatformAdminPermission(BasePermission):
     def has_permission(self, request, view):
         if not is_platform_admin(request.user):
             return False
-        from .support import has_mfa
+        from .operator_auth import has_mfa
         if not has_mfa(request):
             self.message = 'فعّل التحقق بخطوتين لحساب المشغّل أولاً.'
             return False

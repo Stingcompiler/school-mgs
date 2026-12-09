@@ -31,7 +31,7 @@ from .models import (
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, activate_request_school, get_role
 from . import login_guard
-from .support import otp_ticket, two_factor_enabled
+from .operator_auth import otp_ticket, two_factor_enabled
 from .serializers import (
     AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
     ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,

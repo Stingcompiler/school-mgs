@@ -15,7 +15,7 @@ const METHODS = [
 /** One school's subscription: plan, payments, extensions and history. */
 function SchoolSubscription() {
     const { id } = useParams();
-    const { isPlatformAdmin, switchSchool } = useAuth();
+    const { isPlatformAdmin } = useAuth();
     const [school, setSchool] = useState(null);
     const [sub, setSub] = useState(null);
     const [plans, setPlans] = useState([]);
@@ -115,11 +115,6 @@ function SchoolSubscription() {
                         {!school.is_active && <span className="text-red-600"> · موقوفة</span>}
                     </p>
                 </div>
-                {school.is_active && (
-                    <button onClick={() => switchSchool(school.id)} className="px-4 py-2 rounded-xl bg-primary-50 text-primary-700 text-sm">
-                        فتح لوحة المدرسة
-                    </button>
-                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

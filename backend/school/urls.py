@@ -67,7 +67,7 @@ router.register(r'contact-messages', ContactMessageViewSet, basename='contact-me
 
 from . import family_messages as fm
 from . import push
-from . import support
+from . import operator_auth
 urlpatterns = [
     # Auth endpoints
     path('auth/login/', LoginView.as_view(), name='login'),
@@ -76,12 +76,9 @@ urlpatterns = [
     path('auth/refresh/', RefreshTokenView.as_view(), name='refresh'),
     path('auth/password-reset/', PasswordResetRequestView.as_view(), name='password-reset'),
     path('auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
-    path('auth/login/otp/', support.LoginOtpView.as_view(), name='login-otp'),
-    path('auth/two-factor/setup/', support.TwoFactorSetupView.as_view(), name='two-factor-setup'),
-    path('auth/two-factor/enable/', support.TwoFactorEnableView.as_view(), name='two-factor-enable'),
-    path('support/', support.SupportStatusView.as_view(), name='support-status'),
-    path('support/session/', support.SupportSessionView.as_view(), name='support-session'),
-    path('support/log/', support.SupportLogView.as_view(), name='support-log'),
+    path('auth/login/otp/', operator_auth.LoginOtpView.as_view(), name='login-otp'),
+    path('auth/two-factor/setup/', operator_auth.TwoFactorSetupView.as_view(), name='two-factor-setup'),
+    path('auth/two-factor/enable/', operator_auth.TwoFactorEnableView.as_view(), name='two-factor-enable'),
 
     # Parent and student portal
     path('portal/schools/', PortalSchoolsView.as_view(), name='portal-schools'),

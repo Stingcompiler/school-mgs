@@ -30,8 +30,6 @@ class School(models.Model):
     portal_messages = models.BooleanField(default=True)  # families may write to the school
     portal_messages_notice = models.CharField(max_length=300, blank=True)  # shown while messages are off
     portal_notify_email = models.BooleanField(default=False)  # email admins on each new conversation
-    # Platform support staff may read family messages only if the school allows it.
-    support_family_messages = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['name']
@@ -1283,7 +1281,7 @@ class PushSubscription(SchoolOwned):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-# ------------------------------------------------------------------ security and platform support
+# ------------------------------------------------------------------ sign-in security
 
 class LoginFailure(models.Model):
     """A failed sign-in, kept for a day to slow down password guessing (see login_guard.py)."""
@@ -1297,30 +1295,3 @@ class TwoFactor(models.Model):
     secret = models.CharField(max_length=64)
     enabled_at = models.DateTimeField(null=True, blank=True)
     last_step = models.BigIntegerField(default=0)  # a code is accepted once
-
-
-class SupportSession(models.Model):
-    """A time-limited window in which a platform operator may change a school's data."""
-    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='support_sessions')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
-    reason = models.CharField(max_length=300)
-    started_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField()
-    ended_at = models.DateTimeField(null=True, blank=True)
-
-
-class SupportLog(models.Model):
-    """What a platform operator did in a school. The school's admin can read it; nobody can edit it."""
-    VIEW, WRITE, START, END = 'view', 'write', 'start', 'end'
-    KINDS = [(VIEW, 'اطّلاع'), (WRITE, 'تعديل'), (START, 'بدء وضع الدعم'), (END, 'إنهاء وضع الدعم')]
-    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name='support_log')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
-    username = models.CharField(max_length=150)
-    kind = models.CharField(max_length=10, choices=KINDS)
-    method = models.CharField(max_length=10, blank=True)
-    path = models.CharField(max_length=300, blank=True)
-    detail = models.CharField(max_length=300, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        indexes = [models.Index(fields=['school', '-created_at'])]

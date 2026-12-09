@@ -28,17 +28,9 @@ export function AuthProvider({ children }) {
 
     const checkAuth = async () => {
         try {
-            const userData = await api.getMe();
-            // A remembered school that no longer exists or is inactive: fall back to the default.
-            const stored = localStorage.getItem(SCHOOL_KEY);
-            if (stored && (!userData.is_platform_admin || String(userData.school?.id) !== stored)) {
-                localStorage.removeItem(SCHOOL_KEY);
-                if (userData.is_platform_admin) {
-                    setUser(await api.getMe());
-                    return;
-                }
-            }
-            setUser(userData);
+            // Left over from when the operator could switch into schools.
+            localStorage.removeItem(SCHOOL_KEY);
+            setUser(await api.getMe());
         } catch {
             setUser(null);
         } finally {
@@ -69,12 +61,6 @@ export function AuthProvider({ children }) {
         setUser(null);
     };
 
-    // Reload so every screen starts fresh in the chosen school.
-    const switchSchool = (schoolId) => {
-        localStorage.setItem(SCHOOL_KEY, String(schoolId));
-        window.location.href = '/dashboard';
-    };
-
     // Hides what the user's role cannot do. The server enforces the same
     // rules; this only keeps the screens tidy.
     const hasRole = (...roles) => !!user && roles.includes(user.role);
@@ -87,7 +73,6 @@ export function AuthProvider({ children }) {
         refreshUser,
         logout,
         hasRole,
-        switchSchool,
         isPlatformAdmin: !!user?.is_platform_admin,
         schoolName: user?.school?.name || '',
         isAuthenticated: !!user,
