@@ -1373,13 +1373,19 @@ class PlatformRequestTests(TestCase):
         self.assertEqual(again.status_code, 400)
 
 
-@override_settings(MEDIA_ROOT='/private/tmp/claude-501/s/700302647897/scratchpad/test-media')
 class SchoolPageTests(TestCase):
     """Each school's public page: activation by plan or add-on, publishing, editing and messages."""
 
     def setUp(self):
+        import shutil
+        import tempfile
         from django.core.cache import cache
         cache.clear()
+        media = tempfile.mkdtemp()  # uploads go to a throwaway folder
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        self.addCleanup(override.disable)
         self.owner = User.objects.create_superuser('owner', 'owner@example.com', 'pw-for-tests')
         self.console = APIClient()
         self.console.force_authenticate(self.owner)
