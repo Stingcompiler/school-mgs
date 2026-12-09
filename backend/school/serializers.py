@@ -48,15 +48,27 @@ class UserSerializer(serializers.ModelSerializer):
     school = serializers.SerializerMethodField()
     schools = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
+    security = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
-                  'is_platform_admin', 'school', 'schools', 'subscription']
+                  'is_platform_admin', 'school', 'schools', 'subscription', 'security']
         read_only_fields = fields
 
     def get_is_platform_admin(self, obj):
         return is_platform_admin(obj)
+
+    def get_security(self, obj):
+        """For the operator: whether two-step sign-in is set up, and used for this session."""
+        if not is_platform_admin(obj):
+            return None
+        from .support import has_mfa, two_factor_enabled
+        mfa = self.context.get('mfa')
+        if mfa is None:
+            request = self.context.get('request')
+            mfa = has_mfa(request) if request is not None else False
+        return {'two_factor': two_factor_enabled(obj), 'mfa': bool(mfa)}
 
     def get_school(self, obj):
         request = self.context.get('request')

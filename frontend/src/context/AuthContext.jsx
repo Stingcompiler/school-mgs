@@ -46,11 +46,22 @@ export function AuthProvider({ children }) {
         }
     };
 
+    // With two-step sign-in the first call answers { otp_required, ticket }
+    // and the user is signed in only after loginOtp.
     const login = async (username, password) => {
         const response = await api.login(username, password);
+        if (response.user) setUser(response.user);
+        return response;
+    };
+
+    const loginOtp = async (ticket, code) => {
+        const response = await api.loginOtp(ticket, code);
         setUser(response.user);
         return response;
     };
+
+    // After setting up two-step sign-in the server issues fresh cookies.
+    const refreshUser = (nextUser) => setUser(nextUser);
 
     const logout = async () => {
         await api.logout();
@@ -72,6 +83,8 @@ export function AuthProvider({ children }) {
         user,
         loading,
         login,
+        loginOtp,
+        refreshUser,
         logout,
         hasRole,
         switchSchool,

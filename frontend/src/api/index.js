@@ -34,7 +34,7 @@ class ApiService {
 
         // Login/logout/refresh report their own 401s; refreshing there would
         // be pointless or would loop.
-        const skipRefresh = ['/auth/login/', '/auth/logout/', '/auth/refresh/', '/auth/password-reset/',
+        const skipRefresh = ['/auth/login/', '/auth/login/otp/', '/auth/logout/', '/auth/refresh/', '/auth/password-reset/',
             '/auth/password-reset/confirm/'].includes(endpoint);
         // The initial "who am I" probe runs for anonymous visitors too, so a
         // failure there is not an expired session worth announcing.
@@ -124,6 +124,39 @@ class ApiService {
             method: 'POST',
             body: JSON.stringify({ username, password }),
         });
+    }
+
+    loginOtp(ticket, code) {
+        return this.request('/auth/login/otp/', { method: 'POST', body: JSON.stringify({ ticket, code }) });
+    }
+
+    // Platform operator: two-step sign-in and support access (see backend/school/support.py)
+    twoFactorSetup() {
+        return this.request('/auth/two-factor/setup/', { method: 'POST' });
+    }
+
+    twoFactorEnable(code) {
+        return this.request('/auth/two-factor/enable/', { method: 'POST', body: JSON.stringify({ code }) });
+    }
+
+    supportStatus() {
+        return this.request('/support/');
+    }
+
+    startSupport(reason) {
+        return this.request('/support/session/', { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
+    endSupport() {
+        return this.request('/support/session/', { method: 'DELETE' });
+    }
+
+    supportLog() {
+        return this.request('/support/log/');
+    }
+
+    setSupportFamilyMessages(allowed) {
+        return this.request('/support/log/', { method: 'PATCH', body: JSON.stringify({ family_messages: allowed }) });
     }
 
     logout() {

@@ -94,9 +94,10 @@ class RolePermission(BasePermission):
         if school is None:
             self.message = 'لا توجد مدرسة متاحة لهذا الحساب.'
             return False
+        operator = is_platform_admin(request.user)
         # An expired subscription leaves the school readable but not writable.
-        # Platform admins can still fix things while supporting a school.
-        if request.method not in SAFE_METHODS and not is_platform_admin(request.user):
+        # The operator can still fix things, inside a support session.
+        if request.method not in SAFE_METHODS and not operator:
             from .subscriptions import is_read_only
             if is_read_only(school):
                 self.message = 'انتهى اشتراك المدرسة: النظام في وضع القراءة فقط حتى تجديد الاشتراك.'
@@ -104,7 +105,16 @@ class RolePermission(BasePermission):
         role_map = getattr(view, 'role_map', {})
         action = getattr(view, 'action', None) or request.method.lower()
         allowed = role_map.get(action, role_map.get('*', (ADMIN,)))
-        return role in allowed
+        if role not in allowed:
+            return False
+        if operator:
+            # Two-step sign-in, read-only unless in a support session, and logged (support.py).
+            from .support import check_operator
+            refusal = check_operator(request, school)
+            if refusal:
+                self.message = refusal
+                return False
+        return True
 
 
 class PlatformAdminPermission(BasePermission):
@@ -113,4 +123,10 @@ class PlatformAdminPermission(BasePermission):
     message = 'هذه الصفحة لمدير المنصة فقط.'
 
     def has_permission(self, request, view):
-        return is_platform_admin(request.user)
+        if not is_platform_admin(request.user):
+            return False
+        from .support import has_mfa
+        if not has_mfa(request):
+            self.message = 'فعّل التحقق بخطوتين لحساب المشغّل أولاً.'
+            return False
+        return True

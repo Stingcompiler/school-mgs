@@ -19,7 +19,19 @@ from school.models import (
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
+    SupportSession,
 )
+
+
+def as_operator(client, user, *schools):
+    """
+    Sign `client` in as the platform operator the way production requires:
+    a two-step sign-in, and a support session in `schools` (default: all).
+    """
+    client.force_authenticate(user, token={'mfa': True})
+    for school in (schools or School.objects.all()):
+        SupportSession.objects.create(school=school, user=user, reason='tests',
+                                      expires_at=timezone.now() + datetime.timedelta(hours=2))
 
 User = get_user_model()
 
@@ -62,7 +74,7 @@ class Fixture(TestCase):
 
         self.admin = User.objects.create_superuser('admin', 'a@example.com', 'pw-for-tests')
         self.client = APIClient()
-        self.client.force_authenticate(self.admin)
+        as_operator(self.client, self.admin)
 
     def make_user(self, role, username=None):
         user = User.objects.create_user(username or role, password='pw-for-tests')
@@ -1017,10 +1029,13 @@ class SubscriptionTests(Fixture):
         res = self.add_student('R1')
         self.assertEqual(res.status_code, 403)
         self.assertIn('القراءة فقط', str(res.data))
-        # The platform admin can still act in the school.
-        res = self.client.post('/api/students/', {
-            'student_code': 'R0', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
-            'grade_level': self.grade_b()}, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
+        # The platform operator can still act in the school, inside a support session.
+        new_student = {'student_code': 'R0', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
+                       'grade_level': self.grade_b()}
+        res = self.client.post('/api/students/', new_student, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
+        self.assertEqual(res.status_code, 403)
+        as_operator(self.client, self.admin, self.school_b)
+        res = self.client.post('/api/students/', new_student, format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
         self.assertEqual(res.status_code, 201, res.data)
 
         res = self.client.post(f'/api/schools/{self.school_b.pk}/payments/',
@@ -1188,7 +1203,7 @@ class AnalyticsTests(TestCase):
         self.assertEqual(APIClient().get('/api/platform/analytics/').status_code, 401)
         admin = User.objects.create_superuser('platform', 'p@example.com', 'x')
         client = APIClient()
-        client.force_authenticate(admin)
+        as_operator(client, admin)
         data = client.get('/api/platform/analytics/?days=7').data
         self.assertEqual(data['totals'], {'visitors': 3, 'sessions': 1, 'views': 4})
         self.assertEqual(data['today']['visitors'], 3)
@@ -1339,7 +1354,7 @@ class PlatformRequestTests(TestCase):
         self.public = APIClient()
         self.admin = User.objects.create_superuser('owner', 'owner@example.com', 'pw-for-tests')
         self.console = APIClient()
-        self.console.force_authenticate(self.admin)
+        as_operator(self.console, self.admin)
 
     def book(self, **extra):
         data = {'kind': 'trial', 'contact_name': 'أحمد', 'phone': '0912 345 678', 'email': 'ahmed@example.com',
@@ -1453,7 +1468,7 @@ class SchoolPageTests(TestCase):
         self.addCleanup(override.disable)
         self.owner = User.objects.create_superuser('owner', 'owner@example.com', 'pw-for-tests')
         self.console = APIClient()
-        self.console.force_authenticate(self.owner)
+        as_operator(self.console, self.owner)
         self.basic = Plan.objects.get(name='الأساسية')
         res = self.console.post('/api/schools/', {
             'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary', 'secondary'], 'plan': self.basic.id,
@@ -1778,6 +1793,12 @@ class PortalResultsTests(ExamFixture):
 class FamilyMessageTests(PortalFixture):
     """Portal phase 3: conversations routed by topic, attachments, limits."""
 
+    def setUp(self):
+        super().setUp()
+        # Family messages belong to the school: its own admin reads them, not platform support.
+        self.operator = self.client
+        _, self.client = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
+
     def start(self, client, student=None, topic='fees', **extra):
         data = {'student': (student or self.s1).pk, 'topic': topic, 'subject': 'استفسار', 'body': 'السلام عليكم', **extra}
         return client.post('/api/portal/conversations/', data, format='multipart' if 'attachment' in extra else 'json')
@@ -1877,6 +1898,10 @@ class FamilyMessageTests(PortalFixture):
 class PortalPushTests(PortalFixture):
     """Phase 4: notifications when the school answers, and the installable portal."""
 
+    def setUp(self):
+        super().setUp()
+        _, self.client = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
+
     SUB = {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc123',
            'keys': {'p256dh': 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
                     'auth': 'tBHItJI5svbpez7KI4CCXg'}}
@@ -1928,3 +1953,106 @@ class PortalPushTests(PortalFixture):
         sw = APIClient().get('/portal-sw.js')
         self.assertEqual(sw['Content-Type'], 'application/javascript; charset=utf-8')
         self.assertIn(b"addEventListener('push'", sw.content)
+
+
+class OperatorTrustTests(Fixture):
+    """Failed sign-in limits, two-step sign-in, read-only support with a log, private family messages."""
+
+    def setUp(self):
+        super().setUp()
+        from school import login_guard
+        self.guard = login_guard
+        self.operator = APIClient()
+        self.operator.force_authenticate(self.admin, token={'mfa': True})  # two-step, no support session
+        SupportSession.objects.filter(user=self.admin).delete()  # the shared fixture opens one
+        self.head, self.principal = self.make_user(StaffProfile.ROLE_ADMIN, 'principal')
+
+    def code_at(self, two_factor, offset_steps=0):
+        import time
+        return self.guard._code(two_factor.secret, int(time.time() // 30) + offset_steps)
+
+    def test_failed_sign_ins_are_limited(self):
+        url = '/api/auth/login/'
+        client = APIClient()
+        for _ in range(5):
+            self.assertEqual(client.post(url, {'username': 'principal', 'password': 'wrong'}, format='json').status_code, 401)
+        res = client.post(url, {'username': 'principal', 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 429)
+        self.assertIn('انتظر', res.data['error'])
+        # Another address is not blocked for this account.
+        other = APIClient(REMOTE_ADDR='10.0.0.9')
+        self.assertEqual(other.post(url, {'username': 'principal', 'password': 'pw-for-tests'}, format='json').status_code, 200)
+
+    def test_operator_needs_two_step_sign_in(self):
+        from school.models import TwoFactor
+        res = APIClient().post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['user']['security'], {'two_factor': False, 'mfa': False})
+        client = APIClient()
+        client.cookies = res.cookies
+        self.assertEqual(client.get('/api/platform/analytics/').status_code, 403)
+        self.assertEqual(client.get('/api/students/').status_code, 403)
+        self.assertFalse(client.get('/api/support/').data['mfa'])
+
+        setup = client.post('/api/auth/two-factor/setup/').data
+        self.assertTrue(setup['uri'].startswith('otpauth://totp/'))
+        two_factor = TwoFactor.objects.get(user=self.admin)
+        self.assertEqual(client.post('/api/auth/two-factor/enable/', {'code': '000000'}, format='json').status_code, 400)
+        res = client.post('/api/auth/two-factor/enable/', {'code': self.code_at(two_factor)}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['user']['security'], {'two_factor': True, 'mfa': True})
+        client.cookies = res.cookies
+        self.assertEqual(client.get('/api/platform/analytics/').status_code, 200)
+        self.assertEqual(client.post('/api/auth/refresh/').status_code, 200)  # the claim survives a refresh
+        self.assertEqual(client.get('/api/students/').status_code, 200)
+        self.assertEqual(client.post('/api/auth/two-factor/setup/').status_code, 400)
+
+        # Signing in now takes the app code too, each code once.
+        fresh = APIClient()
+        first = fresh.post('/api/auth/login/', {'username': 'admin', 'password': 'pw-for-tests'}, format='json').data
+        self.assertTrue(first['otp_required'])
+        self.assertNotIn('access_token', fresh.cookies)
+        bad = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': self.code_at(two_factor)}, format='json')
+        self.assertEqual(bad.status_code, 401)  # already used
+        res = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': self.code_at(two_factor, 1)}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data['user']['security']['mfa'])
+        self.assertEqual(fresh.post('/api/auth/login/otp/', {'ticket': 'forged', 'code': '123456'}, format='json').status_code, 401)
+
+    def test_support_is_read_only_until_a_session_and_logged(self):
+        from school.models import SupportLog
+        self.assertEqual(self.operator.get('/api/students/').status_code, 200)
+        self.operator.get('/api/students/')
+        self.assertEqual(SupportLog.objects.filter(kind='view').count(), 1)  # once an hour
+        res = self.create_student('T1', client=self.operator)
+        self.assertEqual(res.status_code, 403)
+        self.assertIn('وضع الدعم', str(res.data))
+
+        self.assertEqual(self.operator.post('/api/support/session/', {'reason': 'x'}, format='json').status_code, 400)
+        res = self.operator.post('/api/support/session/', {'reason': 'تصحيح رسوم طالب بطلب المدير'}, format='json')
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(self.create_student('T1', client=self.operator).status_code, 201)
+        self.operator.delete('/api/support/session/')
+        self.assertEqual(self.create_student('T2', client=self.operator).status_code, 403)
+
+        log = self.principal.get('/api/support/log/').data['results']
+        self.assertEqual([r['kind'] for r in log], ['end', 'write', 'start', 'view'])
+        self.assertEqual(log[2]['detail'], 'تصحيح رسوم طالب بطلب المدير')
+        self.assertTrue(all(r['username'] == 'admin' for r in log))
+        # Staff below admin cannot read it; nobody can delete it.
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.get('/api/support/log/').status_code, 403)
+        self.assertEqual(self.principal.delete('/api/support/log/').status_code, 405)
+        # The school's own staff are never logged.
+        before = SupportLog.objects.count()
+        self.principal.get('/api/students/')
+        self.assertEqual(SupportLog.objects.count(), before)
+
+    def test_family_messages_need_the_schools_permission(self):
+        self.assertEqual(self.operator.get('/api/family-messages/').status_code, 403)
+        self.assertEqual(self.operator.get('/api/family-messages/summary/').status_code, 200)
+        self.operator.post('/api/support/session/', {'reason': 'متابعة شكوى'}, format='json')
+        self.assertEqual(self.operator.patch('/api/support/log/', {'family_messages': True}, format='json').status_code, 403)
+        self.assertEqual(self.principal.patch('/api/support/log/', {'family_messages': True}, format='json').status_code, 200)
+        self.assertEqual(self.operator.get('/api/family-messages/').status_code, 200)
+        self.assertTrue(self.operator.get('/api/support/').data['family_messages_allowed'])

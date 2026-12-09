@@ -13,7 +13,9 @@ function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, loginOtp } = useAuth();
+  const [ticket, setTicket] = useState('');
+  const [code, setCode] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -27,11 +29,20 @@ function LoginPage() {
     setLoading(true);
 
     try {
-      const { user } = await login(username, password);
+      const response = ticket ? await loginOtp(ticket, code) : await login(username, password);
+      if (response.otp_required) {
+        setTicket(response.ticket);
+        return;
+      }
+      const { user } = response;
       // Operators start on the platform's own dashboard.
       navigate(from || (user?.is_platform_admin ? '/dashboard/platform' : '/dashboard'), { replace: true });
     } catch (err) {
       setError(err.message || 'فشل تسجيل الدخول');
+      if (ticket && err.status === 401 && /انتهت/.test(err.message || '')) {
+        setTicket('');
+        setCode('');
+      }
     } finally {
       setLoading(false);
     }
@@ -71,6 +82,28 @@ function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
+            {ticket ? (
+              <div>
+                <label htmlFor="login-code" className="block text-gray-700 font-medium mb-2">رمز التحقق</label>
+                <p className="text-sm text-gray-500 mb-3">افتح تطبيق المصادقة في هاتفك واكتب الرمز المكوّن من 6 أرقام.</p>
+                <input
+                  id="login-code"
+                  name="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  dir="ltr"
+                  autoFocus
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 text-center text-2xl tracking-[0.5em] font-bold focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none"
+                  placeholder="000000"
+                  required
+                />
+                <button type="button" onClick={() => { setTicket(''); setCode(''); setError(''); }}
+                  className="mt-3 text-sm text-gray-500 hover:text-gray-700">← رجوع</button>
+              </div>
+            ) : (<>
             <div>
               <label htmlFor="login-username" className="block text-gray-700 font-medium mb-2">اسم المستخدم أو البريد الإلكتروني</label>
               <div className="relative">
@@ -110,6 +143,7 @@ function LoginPage() {
                 />
               </div>
             </div>
+            </>)}
 
             <button
               type="submit"
@@ -122,7 +156,7 @@ function LoginPage() {
                   جاري التسجيل...
                 </span>
               ) : (
-                'تسجيل الدخول'
+                ticket ? 'تأكيد' : 'تسجيل الدخول'
               )}
             </button>
           </form>

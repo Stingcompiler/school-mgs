@@ -218,6 +218,9 @@ if not DEBUG:
 # sets X-Forwarded-Proto. Only enable where that is true.
 if os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true':
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# The same proxy appends the visitor's address to X-Forwarded-For (used to
+# limit failed sign-ins per address, see school/login_guard.py).
+TRUST_PROXY_IP = os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true'
 # Which school the public website and its contact form belong to.
 PUBLIC_SCHOOL_SLUG = os.environ.get('PUBLIC_SCHOOL_SLUG', '')
 
