@@ -1,0 +1,401 @@
+"""
+API for subjects, exams, score entry, the review workflow and report cards.
+"""
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Count, Q
+from rest_framework import mixins, serializers, status, views, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+
+from . import exams as svc
+from .models import (
+    AcademicYear, Enrollment, Exam, ExamEvent, ExamSubject, GradeLevel, GradeSubject, Score,
+    ScoreChange, Student, Subject, TeacherAssignment,
+)
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, REGISTRAR, TEACHER, RolePermission, get_role
+
+EXAM_STAFF = (ADMIN, ACADEMIC)
+EXAM_READERS = (ADMIN, ACADEMIC, TEACHER)
+
+
+def num(value):
+    """Decimal marks without trailing zeros (100.00 -> '100', 7.50 -> '7.5')."""
+    if value is None:
+        return None
+    text = f'{value:.2f}'.rstrip('0').rstrip('.')
+    return text or '0'
+
+
+# ----------------------------------------------------------- serializers
+
+class SubjectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Subject
+        fields = ['id', 'name', 'order', 'is_active']
+
+
+class GradeSubjectSerializer(serializers.ModelSerializer):
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    grade_name = serializers.CharField(source='grade_level.name', read_only=True)
+
+    class Meta:
+        model = GradeSubject
+        fields = ['id', 'grade_level', 'grade_name', 'subject', 'subject_name', 'specialization',
+                  'max_score', 'pass_score']
+        validators = []  # unique_together reported in Arabic below
+
+    def validate(self, attrs):
+        grade = attrs.get('grade_level', getattr(self.instance, 'grade_level', None))
+        subject = attrs.get('subject', getattr(self.instance, 'subject', None))
+        spec = attrs.get('specialization', getattr(self.instance, 'specialization', ''))
+        max_score = attrs.get('max_score', getattr(self.instance, 'max_score', None))
+        pass_score = attrs.get('pass_score', getattr(self.instance, 'pass_score', None))
+        if max_score is not None and pass_score is not None and pass_score > max_score:
+            raise ValidationError({'pass_score': 'درجة النجاح لا تتجاوز الدرجة الكاملة.'})
+        if spec and grade and not grade.has_specialization:
+            raise ValidationError({'specialization': 'هذا الصف ليس فيه تخصصات.'})
+        clash = GradeSubject.objects.filter(grade_level=grade, subject=subject, specialization=spec)
+        if self.instance:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise ValidationError('هذه المادة مضافة لهذا الصف مسبقاً.')
+        return attrs
+
+
+class TeacherAssignmentSerializer(serializers.ModelSerializer):
+    user_name = serializers.SerializerMethodField()
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    grade_name = serializers.CharField(source='grade_level.name', read_only=True)
+
+    class Meta:
+        model = TeacherAssignment
+        fields = ['id', 'user', 'user_name', 'grade_level', 'grade_name', 'subject', 'subject_name']
+        validators = []
+
+    def get_user_name(self, obj):
+        return obj.user.get_full_name() or obj.user.username
+
+    def validate(self, attrs):
+        if get_role(attrs['user']) != TEACHER:
+            raise ValidationError({'user': 'اختر حساباً بصلاحية «معلم».'})
+        if TeacherAssignment.objects.filter(
+            user=attrs['user'], grade_level=attrs['grade_level'], subject=attrs['subject'],
+        ).exists():
+            raise ValidationError('هذا التكليف موجود مسبقاً.')
+        return attrs
+
+
+class ExamSubjectSerializer(serializers.ModelSerializer):
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+
+    class Meta:
+        model = ExamSubject
+        fields = ['id', 'subject', 'subject_name', 'specialization', 'max_score', 'pass_score']
+        read_only_fields = ['id', 'subject', 'specialization']
+
+    def validate(self, attrs):
+        es = self.instance
+        if es.exam.status != Exam.STATUS_DRAFT:
+            raise ValidationError('لا تُعدَّل درجات المادة إلا والامتحان في مرحلة الرصد.')
+        max_score = attrs.get('max_score', es.max_score)
+        pass_score = attrs.get('pass_score', es.pass_score)
+        if pass_score > max_score:
+            raise ValidationError({'pass_score': 'درجة النجاح لا تتجاوز الدرجة الكاملة.'})
+        top = es.scores.filter(status=Score.PRESENT).order_by('-score').values_list('score', flat=True).first()
+        if top is not None and max_score < top:
+            raise ValidationError({'max_score': f'توجد درجة مرصودة ({num(top)}) أعلى من هذه الدرجة الكاملة.'})
+        return attrs
+
+
+class ExamSerializer(serializers.ModelSerializer):
+    grade_name = serializers.CharField(source='grade_level.name', read_only=True)
+    year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    subjects_count = serializers.IntegerField(read_only=True, default=None)
+
+    class Meta:
+        model = Exam
+        fields = ['id', 'academic_year', 'year_name', 'grade_level', 'grade_name', 'name', 'kind',
+                  'kind_display', 'exam_date', 'status', 'status_display', 'subjects_count',
+                  'created_at']
+        read_only_fields = ['id', 'status', 'created_at']
+        validators = []
+
+    def validate(self, attrs):
+        if self.instance is not None:
+            if self.instance.status != Exam.STATUS_DRAFT:
+                raise ValidationError('لا يُعدَّل الامتحان إلا في مرحلة الرصد.')
+            for field in ('academic_year', 'grade_level'):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise ValidationError({field: 'لا يمكن تغيير العام أو الصف بعد إنشاء الامتحان.'})
+            name = attrs.get('name', self.instance.name)
+            if Exam.objects.filter(
+                academic_year=self.instance.academic_year, grade_level=self.instance.grade_level, name=name,
+            ).exclude(pk=self.instance.pk).exists():
+                raise ValidationError({'name': 'يوجد امتحان بهذا الاسم لهذا الصف في هذا العام.'})
+        return attrs
+
+    def create(self, validated_data):
+        return svc.create_exam(user=self.context['request'].user, **validated_data)
+
+
+# ----------------------------------------------------------- catalog views
+
+class SubjectViewSet(viewsets.ModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': EXAM_STAFF}
+    serializer_class = SubjectSerializer
+    queryset = Subject.objects.all()
+
+    def destroy(self, request, *args, **kwargs):
+        subject = self.get_object()
+        if subject.grade_subjects.exists() or ExamSubject.objects.filter(subject=subject).exists():
+            return Response(
+                {'error': 'المادة مستخدمة في صفوف أو امتحانات؛ أوقفها بدلاً من حذفها.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class GradeSubjectViewSet(viewsets.ModelViewSet):
+    """Which subjects each grade studies. Changes never touch existing exams."""
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': EXAM_STAFF}
+    serializer_class = GradeSubjectSerializer
+
+    def get_queryset(self):
+        qs = GradeSubject.objects.select_related('subject', 'grade_level')
+        grade = self.request.query_params.get('grade')
+        if grade:
+            qs = qs.filter(grade_level_id=grade)
+        return qs
+
+
+class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin,
+                               viewsets.GenericViewSet):
+    permission_classes = [RolePermission]
+    role_map = {'list': EXAM_READERS, '*': EXAM_STAFF}
+    serializer_class = TeacherAssignmentSerializer
+
+    def get_queryset(self):
+        qs = TeacherAssignment.objects.select_related('user', 'subject', 'grade_level').order_by(
+            'user__username', 'grade_level__order', 'subject__order')
+        if get_role(self.request.user) == TEACHER:
+            qs = qs.filter(user=self.request.user)
+        return qs
+
+    @action(detail=False, methods=['get'])
+    def teachers(self, request):
+        """Active teacher accounts, for the assignment form."""
+        users = get_user_model().objects.filter(
+            is_active=True, staff_profile__role=TEACHER).order_by('first_name', 'username')
+        return Response([{'id': u.pk, 'name': u.get_full_name() or u.username} for u in users])
+
+
+class ExamSubjectViewSet(mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Adjust the marks of one subject of a draft exam."""
+    permission_classes = [RolePermission]
+    role_map = {'*': EXAM_STAFF}
+    serializer_class = ExamSubjectSerializer
+    queryset = ExamSubject.objects.select_related('exam', 'subject')
+
+
+# -------------------------------------------------------------- exams
+
+class ExamViewSet(viewsets.ModelViewSet):
+    permission_classes = [RolePermission]
+    role_map = {
+        'list': EXAM_READERS, 'retrieve': EXAM_READERS, 'sheet': EXAM_READERS, 'scores': EXAM_READERS,
+        'transition': EXAM_STAFF, 'changes': EXAM_STAFF, 'sync_subjects': EXAM_STAFF,
+        '*': EXAM_STAFF,
+    }
+    serializer_class = ExamSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = Exam.objects.select_related('academic_year', 'grade_level').annotate(
+            subjects_count=Count('subjects', distinct=True))
+        params = self.request.query_params
+        if params.get('year'):
+            qs = qs.filter(academic_year_id=params['year'])
+        if params.get('grade'):
+            qs = qs.filter(grade_level_id=params['grade'])
+        if params.get('status'):
+            qs = qs.filter(status=params['status'])
+        if get_role(user) == TEACHER:
+            grades = TeacherAssignment.objects.filter(user=user).values('grade_level')
+            qs = qs.filter(grade_level__in=grades)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        exam = self.get_object()
+        if exam.status != Exam.STATUS_DRAFT or Score.objects.filter(exam_subject__exam=exam).exists():
+            return Response(
+                {'error': 'لا يُحذف إلا امتحان في مرحلة الرصد وليست فيه درجات.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        with transaction.atomic():
+            exam.events.all().delete()
+            exam.subjects.all().delete()
+            exam.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['get'])
+    def sheet(self, request, pk=None):
+        """
+        The full grid: subjects, one row per student with cells, totals,
+        percentage, outcome and rank, plus what is still missing and which
+        subjects this user may edit. Teachers see only their subjects and
+        no totals or ranks.
+        """
+        exam = self.get_object()
+        role = get_role(request.user)
+        subjects, rows = svc.compute_results(exam)
+        editable = svc.subjects_user_can_enter(request.user, exam)
+        if role == TEACHER:
+            visible = editable
+            subjects = [s for s in subjects if s.pk in visible]
+            rows = [{
+                'enrollment': r['enrollment'], 'student': r['student'], 'student_name': r['student_name'],
+                'student_code': r['student_code'], 'specialization': r['specialization'],
+                'cells': [c for c in r['cells'] if c['exam_subject'] in visible],
+            } for r in rows]
+        missing = svc.missing_summary(exam)
+        if role == TEACHER:
+            missing['subjects'] = [m for m in missing['subjects'] if m['exam_subject'] in editable]
+            missing['total_missing'] = sum(m['missing'] for m in missing['subjects'])
+        return Response({
+            'exam': ExamSerializer(exam).data,
+            'subjects': [{
+                'id': s.pk, 'subject': s.subject_id, 'name': s.subject.name,
+                'specialization': s.specialization, 'max_score': num(s.max_score),
+                'pass_score': num(s.pass_score), 'editable': s.pk in editable,
+            } for s in subjects],
+            'rows': rows,
+            'missing': missing,
+            'can_edit': exam.status == Exam.STATUS_DRAFT and bool(editable),
+            'events': [{
+                'action': e.action, 'action_display': e.get_action_display(), 'reason': e.reason,
+                'user': (e.user.get_full_name() or e.user.username) if e.user else None,
+                'created_at': e.created_at,
+            } for e in exam.events.select_related('user')[:30]],
+        })
+
+    @action(detail=True, methods=['post'])
+    def scores(self, request, pk=None):
+        exam = self.get_object()
+        entries = request.data.get('scores')
+        if not isinstance(entries, list) or not entries:
+            raise ValidationError({'scores': 'لا توجد درجات للحفظ.'})
+        changed = svc.save_scores(exam, entries, request.user)
+        return Response({'saved': changed})
+
+    @action(detail=True, methods=['post'])
+    def transition(self, request, pk=None):
+        exam = svc.transition(
+            self.get_object(), request.data.get('action'), request.user, request.data.get('reason', ''),
+        )
+        return Response(ExamSerializer(exam).data)
+
+    @action(detail=True, methods=['get'])
+    def changes(self, request, pk=None):
+        """Audit trail of corrected scores."""
+        exam = self.get_object()
+        status_labels = dict(Score.STATUSES)
+        changes = ScoreChange.objects.filter(score__exam_subject__exam=exam).select_related(
+            'score__enrollment__student', 'score__exam_subject__subject', 'changed_by')[:300]
+        return Response([{
+            'student_name': c.score.enrollment.student.name,
+            'subject_name': c.score.exam_subject.subject.name,
+            'old': num(c.old_score) if c.old_status == Score.PRESENT else status_labels.get(c.old_status),
+            'new': num(c.new_score) if c.new_status == Score.PRESENT else status_labels.get(c.new_status),
+            'reason': c.reason,
+            'user': (c.changed_by.get_full_name() or c.changed_by.username) if c.changed_by else None,
+            'changed_at': c.changed_at,
+        } for c in changes])
+
+    @action(detail=True, methods=['post'])
+    def sync_subjects(self, request, pk=None):
+        """Add subjects given to the grade after this draft exam was created."""
+        exam = self.get_object()
+        if exam.status != Exam.STATUS_DRAFT:
+            raise ValidationError('متاح في مرحلة الرصد فقط.')
+        existing = set(exam.subjects.values_list('subject_id', 'specialization'))
+        added = 0
+        for gs in GradeSubject.objects.filter(grade_level=exam.grade_level, subject__is_active=True):
+            if (gs.subject_id, gs.specialization) not in existing:
+                ExamSubject.objects.create(exam=exam, subject=gs.subject, specialization=gs.specialization,
+                                           max_score=gs.max_score, pass_score=gs.pass_score)
+                added += 1
+        return Response({'added': added})
+
+
+# --------------------------------------------------------- report card
+
+class ReportCardView(views.APIView):
+    """
+    A student's published results for one year (current by default):
+    each published exam with the subject marks, total, percentage,
+    outcome and rank among the grade.
+    """
+    permission_classes = [RolePermission]
+    role_map = {'*': (ADMIN, REGISTRAR, ACADEMIC)}
+
+    def get(self, request, student_id):
+        try:
+            student = Student.objects.get(pk=student_id)
+        except Student.DoesNotExist:
+            return Response({'error': 'الطالب غير موجود.'}, status=status.HTTP_404_NOT_FOUND)
+        year_id = request.query_params.get('year')
+        year = AcademicYear.objects.filter(pk=year_id).first() if year_id else AcademicYear.get_current()
+        enrollment = student.enrollments.filter(academic_year=year).select_related(
+            'academic_year', 'grade_level').first() if year else None
+        if enrollment is None:
+            return Response({
+                'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
+                'year': year.name if year else None, 'grade': None, 'exams': [],
+            })
+
+        exam_list = Exam.objects.filter(
+            academic_year=enrollment.academic_year, grade_level=enrollment.grade_level,
+            status=Exam.STATUS_PUBLISHED,
+        ).order_by('exam_date', 'created_at')
+        result = []
+        for exam in exam_list:
+            subjects, rows = svc.compute_results(exam)
+            row = next((r for r in rows if r['enrollment'] == enrollment.pk), None)
+            if row is None:
+                continue
+            by_id = {s.pk: s for s in subjects}
+            result.append({
+                'id': exam.pk, 'name': exam.name, 'kind_display': exam.get_kind_display(),
+                'exam_date': exam.exam_date,
+                'subjects': [{
+                    'name': by_id[c['exam_subject']].subject.name,
+                    'max_score': num(by_id[c['exam_subject']].max_score),
+                    'pass_score': num(by_id[c['exam_subject']].pass_score),
+                    'status': c['status'], 'score': num_str(c['score']), 'passed': c['passed'],
+                } for c in row['cells'] if c['applies']],
+                'total': num_str(row['total']), 'max_total': num_str(row['max_total']),
+                'percentage': row['percentage'], 'outcome': row['outcome'],
+                'failed_subjects': row['failed_subjects'],
+                'rank': row['rank'], 'class_size': len(rows),
+            })
+        return Response({
+            'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
+            'year': enrollment.academic_year.name,
+            'grade': enrollment.grade_level.name,
+            'specialization': enrollment.get_specialization_display() if enrollment.grade_level.has_specialization else None,
+            'exams': result,
+        })
+
+
+def num_str(value):
+    if value is None:
+        return None
+    text = str(value)
+    return text.rstrip('0').rstrip('.') if '.' in text else text

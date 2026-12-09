@@ -5,6 +5,7 @@ export const ROLES = {
     registrar: 'registrar',
     finance: 'finance',
     academic: 'academic',
+    teacher: 'teacher',
 };
 
 export const ROLE_LABELS = {
@@ -12,7 +13,34 @@ export const ROLE_LABELS = {
     registrar: 'التسجيل',
     finance: 'المالية',
     academic: 'الشؤون الأكاديمية',
+    teacher: 'معلم',
 };
+
+export const EXAM_KINDS = [
+    { value: 'monthly', label: 'اختبار شهري' },
+    { value: 'midterm', label: 'امتحان نصف العام' },
+    { value: 'final', label: 'امتحان نهاية العام' },
+    { value: 'other', label: 'أخرى' },
+];
+
+export const EXAM_STATUS_STYLES = {
+    draft: 'bg-amber-100 text-amber-700',
+    submitted: 'bg-blue-100 text-blue-700',
+    approved: 'bg-purple-100 text-purple-700',
+    published: 'bg-green-100 text-green-700',
+};
+
+export const OUTCOME_LABELS = {
+    passed: { label: 'ناجح', className: 'text-green-700' },
+    failed: { label: 'راسب', className: 'text-red-600' },
+    incomplete: { label: 'غير مكتمل', className: 'text-gray-400' },
+};
+
+/** "85.00" -> "85", "7.50" -> "7.5". */
+export function formatMark(value) {
+    if (value === null || value === undefined || value === '') return '';
+    return String(Number(value));
+}
 
 export const SPEC_LABELS = { Gen: 'عام', Sci: 'علمي', Lit: 'أدبي' };
 

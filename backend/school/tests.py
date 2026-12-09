@@ -10,6 +10,7 @@ from school import services
 from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
+    Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
 )
 
 User = get_user_model()
@@ -343,9 +344,7 @@ class RoleTests(Fixture):
     def test_academic_enters_scores_only(self):
         _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
         student, e = self.student()
-        res = academic.post('/api/results/add_subject/',
-                            {'student_id': student.pk, 'subject_name': 'Math', 'score': 0}, format='json')
-        self.assertEqual(res.status_code, 201)
+        self.assertEqual(academic.post('/api/subjects/', {'name': 'منطق'}, format='json').status_code, 201)
         self.assertEqual(self.pay(e, 1000, client=academic).status_code, 403)
         self.assertEqual(academic.get('/api/students/').status_code, 200)
         self.assertEqual(academic.post('/api/academic-years/', {}, format='json').status_code, 403)
@@ -398,23 +397,217 @@ class StudentDeleteTests(Fixture):
         self.assertEqual(Student.objects.count(), 2)
 
 
-class ResultTests(Fixture):
-    def add(self, student, name, score):
-        return self.client.post('/api/results/add_subject/',
-                                {'student_id': student.pk, 'subject_name': name, 'score': score}, format='json')
-
-    def test_scores(self):
+class LegacyResultTests(Fixture):
+    def test_old_results_are_read_only(self):
         student, _ = self.student()
-        self.assertEqual(self.add(student, 'Math', 0).status_code, 201)
-        res = self.add(student, 'Physics', 75.5)
-        self.assertEqual(res.data['total_score'], '75.50')
-        for score in (-1, 'abc', ''):
-            self.assertEqual(self.add(student, 'Bio', score).status_code, 400)
-        self.assertEqual(self.add(student, 'Math', 10).status_code, 400)
-        res = self.client.patch(f'/api/students/{student.pk}/', {'total_score': 99}, format='json')
-        self.assertEqual(res.status_code, 400)
+        result = Result.objects.create(student=student, total_score=50)
+        SubjectResult.objects.create(result=result, subject_name='Math', score=50)
+        self.assertEqual(self.client.get(f'/api/results/?student={student.pk}').status_code, 200)
+        self.assertEqual(self.client.post('/api/results/', {'student': student.pk}, format='json').status_code, 405)
+        self.assertIn(self.client.post('/api/results/add_subject/', {}, format='json').status_code, (404, 405))
         res = self.client.get('/api/students/')
         self.assertEqual(res.data[0]['result']['subjects'][0]['subject_name'], 'Math')
+
+
+class ExamFixture(Fixture):
+    """Grade g8 (with tracks): Arabic and Math for all, Physics for science only."""
+
+    def setUp(self):
+        super().setUp()
+        self.arabic = Subject.objects.create(name='عربي-ت', order=1)
+        self.math = Subject.objects.create(name='رياضيات-ت', order=2)
+        self.physics = Subject.objects.create(name='فيزياء-ت', order=3)
+        GradeSubject.objects.create(grade_level=self.g8, subject=self.arabic, max_score=100, pass_score=50)
+        GradeSubject.objects.create(grade_level=self.g8, subject=self.math, max_score=50, pass_score=25)
+        GradeSubject.objects.create(grade_level=self.g8, subject=self.physics, specialization='Sci',
+                                    max_score=100, pass_score=50)
+        self.sci, self.e_sci = self.student('SCI', self.g8)
+        self.e_sci.specialization = 'Sci'
+        self.e_sci.save()
+        self.lit, self.e_lit = self.student('LIT', self.g8)
+        self.e_lit.specialization = 'Lit'
+        self.e_lit.save()
+
+    def create_exam(self, client=None, **extra):
+        data = {'academic_year': self.y1.pk, 'grade_level': self.g8.pk, 'name': 'نهائي', 'kind': 'final'}
+        data.update(extra)
+        return (client or self.client).post('/api/exams/', data, format='json')
+
+    def exam(self):
+        res = self.create_exam()
+        self.assertEqual(res.status_code, 201, res.data)
+        exam = Exam.objects.get(pk=res.data['id'])
+        es = {s.subject_id: s for s in exam.subjects.all()}
+        return exam, es[self.arabic.pk], es[self.math.pk], es[self.physics.pk]
+
+    def save(self, exam, rows, client=None):
+        scores = [{'exam_subject': es.pk, 'enrollment': e.pk, **v} for es, e, v in rows]
+        return (client or self.client).post(f'/api/exams/{exam.pk}/scores/', {'scores': scores}, format='json')
+
+    def fill(self, exam, ar, ma, ph):
+        return self.save(exam, [
+            (ar, self.e_sci, {'score': 90}), (ma, self.e_sci, {'score': 40}), (ph, self.e_sci, {'score': 70}),
+            (ar, self.e_lit, {'score': 60}), (ma, self.e_lit, {'status': 'absent'}),
+        ])
+
+
+class ExamTests(ExamFixture):
+    def test_exam_copies_grade_subjects_and_freezes_marks(self):
+        exam, ar, ma, ph = self.exam()
+        self.assertEqual(exam.subjects.count(), 3)
+        self.assertEqual(ma.max_score, 50)
+        GradeSubject.objects.filter(subject=self.math).update(max_score=80)
+        ma.refresh_from_db()
+        self.assertEqual(ma.max_score, 50)
+        self.assertEqual(self.create_exam().status_code, 400)  # same name again
+        res = self.create_exam(grade_level=self.g6.pk, name='x')
+        self.assertEqual(res.status_code, 400)  # grade has no subjects
+
+    def test_score_validation(self):
+        exam, ar, ma, ph = self.exam()
+        res = self.save(exam, [(ma, self.e_sci, {'score': 51})])
+        self.assertEqual(res.status_code, 400)
+        res = self.save(exam, [(ph, self.e_lit, {'score': 10})])  # physics is science-only
+        self.assertEqual(res.status_code, 400)
+        res = self.save(exam, [(ar, self.e_sci, {'score': 80}), (ma, self.e_sci, {'score': -1})])
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(Score.objects.exists())  # all or nothing
+        other, _ = self.student('OTHER', self.g6)
+        res = self.save(exam, [(ar, other.enrollments.get(), {'score': 10})])
+        self.assertEqual(res.status_code, 400)
+
+    def test_results_absent_exempt_rank(self):
+        exam, ar, ma, ph = self.exam()
+        self.assertEqual(self.fill(exam, ar, ma, ph).status_code, 200)
+        res = self.client.get(f'/api/exams/{exam.pk}/sheet/')
+        rows = {r['student_code']: r for r in res.data['rows']}
+        sci, lit = rows['SCI'], rows['LIT']
+        self.assertEqual(sci['outcome'], 'passed')
+        self.assertEqual(sci['total'], '200.00')
+        self.assertEqual(sci['max_total'], '250.00')
+        self.assertEqual(sci['percentage'], '80.00')
+        self.assertEqual(sci['rank'], 1)
+        self.assertEqual(lit['outcome'], 'failed')  # absent in math
+        self.assertEqual(lit['failed_subjects'], [self.math.name])
+        self.assertEqual(lit['max_total'], '150.00')  # absent counts in the max
+        self.assertEqual(res.data['missing']['total_missing'], 0)
+
+        # Exempt is left out of the totals entirely.
+        self.save(exam, [(ma, self.e_lit, {'status': 'exempt'})])
+        res = self.client.get(f'/api/exams/{exam.pk}/sheet/')
+        lit = next(r for r in res.data['rows'] if r['student_code'] == 'LIT')
+        self.assertEqual((lit['outcome'], lit['max_total'], lit['percentage']), ('passed', '100.00', '60.00'))
+        self.assertEqual(lit['rank'], 2)
+
+    def test_missing_scores_block_submission(self):
+        exam, ar, ma, ph = self.exam()
+        self.save(exam, [(ar, self.e_sci, {'score': 90})])
+        res = self.client.post(f'/api/exams/{exam.pk}/transition/', {'action': 'submit'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        sheet = self.client.get(f'/api/exams/{exam.pk}/sheet/').data
+        self.assertEqual(sheet['missing']['total_missing'], 4)
+        self.assertEqual(next(r for r in sheet['rows'] if r['student_code'] == 'SCI')['outcome'], 'incomplete')
+
+    def test_withdrawn_students_are_left_out(self):
+        exam, ar, ma, ph = self.exam()
+        self.client.post(f'/api/enrollments/{self.e_lit.pk}/close/', {'decision': 'withdrawn'}, format='json')
+        sheet = self.client.get(f'/api/exams/{exam.pk}/sheet/').data
+        self.assertEqual([r['student_code'] for r in sheet['rows']], ['SCI'])
+
+    def test_workflow_locks_scores_and_logs_reopen(self):
+        exam, ar, ma, ph = self.exam()
+        self.fill(exam, ar, ma, ph)
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+
+        def go(action, client=None, **extra):
+            return (client or self.client).post(
+                f'/api/exams/{exam.pk}/transition/', {'action': action, **extra}, format='json')
+
+        self.assertEqual(go('approve').status_code, 400)  # not submitted yet
+        self.assertEqual(go('submit', academic).status_code, 200)
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 10})]).status_code, 400)  # locked
+        self.assertEqual(go('approve', academic).status_code, 403)  # admin only
+        self.assertEqual(go('return').status_code, 400)  # reason required
+        self.assertEqual(go('return', reason='راجع الرياضيات').status_code, 200)
+        self.assertEqual(go('submit').status_code, 200)
+        self.assertEqual(go('approve').status_code, 200)
+        self.assertEqual(go('publish').status_code, 200)
+        self.assertEqual(self.client.delete(f'/api/exams/{exam.pk}/').status_code, 409)
+
+        # Correcting a published mark: reopen with a reason, change, and it is logged.
+        self.assertEqual(go('reopen').status_code, 400)
+        self.assertEqual(go('reopen', reason='خطأ في جمع ورقة').status_code, 200)
+        res = self.save(exam, [(ar, self.e_sci, {'score': 95, 'reason': 'تصحيح جمع'})])
+        self.assertEqual(res.status_code, 200)
+        change = ScoreChange.objects.get()
+        self.assertEqual((change.old_score, change.new_score, change.reason), (Decimal('90'), Decimal('95'), 'تصحيح جمع'))
+        history = self.client.get(f'/api/exams/{exam.pk}/changes/').data
+        self.assertEqual((history[0]['old'], history[0]['new']), ('90', '95'))
+        actions = list(exam.events.values_list('action', flat=True))
+        self.assertEqual(actions[0], 'reopened')
+        self.assertIn('returned', actions)
+
+    def test_teacher_enters_only_assigned_subjects(self):
+        teacher, client = self.make_user(StaffProfile.ROLE_TEACHER)
+        exam, ar, ma, ph = self.exam()
+        self.assertEqual(client.get('/api/exams/').data, [])  # no assignment yet
+        res = self.client.post('/api/teacher-assignments/', {
+            'user': teacher.pk, 'grade_level': self.g8.pk, 'subject': self.math.pk}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(len(client.get('/api/exams/').data), 1)
+        self.assertEqual(self.client.get('/api/teacher-assignments/teachers/').data,
+                         [{'id': teacher.pk, 'name': 'teacher'}])
+        self.assertEqual(client.get('/api/teacher-assignments/teachers/').status_code, 403)
+
+        self.assertEqual(self.save(exam, [(ma, self.e_sci, {'score': 30})], client).status_code, 200)
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 30})], client).status_code, 403)
+        sheet = client.get(f'/api/exams/{exam.pk}/sheet/').data
+        self.assertEqual([s['name'] for s in sheet['subjects']], [self.math.name])
+        self.assertNotIn('total', sheet['rows'][0])
+        self.assertEqual(self.create_exam(client, name='y').status_code, 403)
+        self.assertEqual(client.post(f'/api/exams/{exam.pk}/transition/', {'action': 'submit'},
+                                     format='json').status_code, 403)
+        self.assertEqual(client.get('/api/students/').status_code, 403)
+
+        # Only teacher accounts can be assigned.
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+        academic_user = User.objects.get(username='academic')
+        res = self.client.post('/api/teacher-assignments/', {
+            'user': academic_user.pk, 'grade_level': self.g8.pk, 'subject': self.math.pk}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+    def test_report_card_shows_published_exams_only(self):
+        exam, ar, ma, ph = self.exam()
+        self.fill(exam, ar, ma, ph)
+        url = f'/api/students/{self.sci.pk}/report-card/?year={self.y1.pk}'
+        self.assertEqual(self.client.get(url).data['exams'], [])
+        for action in ('submit', 'approve', 'publish'):
+            self.client.post(f'/api/exams/{exam.pk}/transition/', {'action': action}, format='json')
+        card = self.client.get(url).data
+        self.assertEqual(card['grade'], self.g8.name)
+        result = card['exams'][0]
+        self.assertEqual((result['percentage'], result['rank'], result['class_size']), ('80.00', 1, 2))
+        self.assertEqual([s['name'] for s in result['subjects']], [self.arabic.name, self.math.name, self.physics.name])
+        self.assertEqual(result['subjects'][1]['score'], '40')
+        lit_card = self.client.get(f'/api/students/{self.lit.pk}/report-card/?year={self.y1.pk}').data
+        self.assertEqual(len(lit_card['exams'][0]['subjects']), 2)  # no physics for literary track
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.get(url).status_code, 403)
+
+    def test_student_with_exam_scores_cannot_be_deleted(self):
+        exam, ar, ma, ph = self.exam()
+        self.save(exam, [(ar, self.e_sci, {'score': 50})])
+        self.assertEqual(self.client.delete(f'/api/students/{self.sci.pk}/').status_code, 409)
+
+    def test_draft_exam_marks_can_be_adjusted(self):
+        exam, ar, ma, ph = self.exam()
+        self.save(exam, [(ma, self.e_sci, {'score': 45})])
+        res = self.client.patch(f'/api/exam-subjects/{ma.pk}/', {'max_score': 40}, format='json')
+        self.assertEqual(res.status_code, 400)  # below an entered score
+        res = self.client.patch(f'/api/exam-subjects/{ma.pk}/', {'max_score': 60, 'pass_score': 30}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        empty, _ = self.save(exam, [(ma, self.e_sci, {'score': ''})]), None
+        self.assertFalse(Score.objects.exists())  # empty cell clears the score
 
 
 class AuthAndPublicTests(TestCase):

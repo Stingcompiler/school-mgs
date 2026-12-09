@@ -248,38 +248,100 @@ class ApiService {
         return this.request(`/users/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
     }
 
-    // Results
+    // Legacy results (read-only, from before exams)
     getResults(studentId = null) {
         const query = studentId ? `?student=${studentId}` : '';
         return this.request(`/results/${query}`);
     }
 
-    createResult(studentId, totalScore) {
-        return this.request('/results/', {
+    // Subjects and curriculum
+    getSubjects() {
+        return this.request('/subjects/');
+    }
+
+    saveSubject(subject) {
+        return subject.id
+            ? this.request(`/subjects/${subject.id}/`, { method: 'PATCH', body: JSON.stringify(subject) })
+            : this.request('/subjects/', { method: 'POST', body: JSON.stringify(subject) });
+    }
+
+    getGradeSubjects(gradeId) {
+        return this.request(`/grade-subjects/${gradeId ? `?grade=${gradeId}` : ''}`);
+    }
+
+    saveGradeSubject(item) {
+        return item.id
+            ? this.request(`/grade-subjects/${item.id}/`, { method: 'PATCH', body: JSON.stringify(item) })
+            : this.request('/grade-subjects/', { method: 'POST', body: JSON.stringify(item) });
+    }
+
+    deleteGradeSubject(id) {
+        return this.request(`/grade-subjects/${id}/`, { method: 'DELETE' });
+    }
+
+    getTeacherAssignments() {
+        return this.request('/teacher-assignments/');
+    }
+
+    createTeacherAssignment(data) {
+        return this.request('/teacher-assignments/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getTeachers() {
+        return this.request('/teacher-assignments/teachers/');
+    }
+
+    deleteTeacherAssignment(id) {
+        return this.request(`/teacher-assignments/${id}/`, { method: 'DELETE' });
+    }
+
+    // Exams
+    getExams(params = {}) {
+        const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/exams/${query ? `?${query}` : ''}`);
+    }
+
+    createExam(data) {
+        return this.request('/exams/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateExam(id, data) {
+        return this.request(`/exams/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    deleteExam(id) {
+        return this.request(`/exams/${id}/`, { method: 'DELETE' });
+    }
+
+    getExamSheet(id) {
+        return this.request(`/exams/${id}/sheet/`);
+    }
+
+    saveScores(id, scores) {
+        return this.request(`/exams/${id}/scores/`, { method: 'POST', body: JSON.stringify({ scores }) });
+    }
+
+    examTransition(id, action, reason = '') {
+        return this.request(`/exams/${id}/transition/`, {
             method: 'POST',
-            body: JSON.stringify({
-                student: studentId,
-                total_score: totalScore,
-            }),
+            body: JSON.stringify({ action, reason }),
         });
     }
 
-    updateResult(id, totalScore) {
-        return this.request(`/results/${id}/`, {
-            method: 'PATCH',
-            body: JSON.stringify({ total_score: totalScore }),
-        });
+    getExamChanges(id) {
+        return this.request(`/exams/${id}/changes/`);
     }
 
-    addSubjectResult(studentId, subjectName, score) {
-        return this.request('/results/add_subject/', {
-            method: 'POST',
-            body: JSON.stringify({
-                student_id: studentId,
-                subject_name: subjectName,
-                score,
-            }),
-        });
+    syncExamSubjects(id) {
+        return this.request(`/exams/${id}/sync_subjects/`, { method: 'POST' });
+    }
+
+    updateExamSubject(id, data) {
+        return this.request(`/exam-subjects/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    getReportCard(studentId, yearId) {
+        return this.request(`/students/${studentId}/report-card/${yearId ? `?year=${yearId}` : ''}`);
     }
 
     // Contact Messages (public)

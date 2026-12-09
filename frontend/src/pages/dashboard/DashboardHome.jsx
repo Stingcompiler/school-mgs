@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import { formatMoney } from '../../lib/format';
-import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle } from 'lucide-react';
+import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck } from 'lucide-react';
 
 function DashboardHome() {
     const [stats, setStats] = useState(null);
@@ -52,6 +52,20 @@ function DashboardHome() {
             icon: AlertTriangle,
             color: 'from-red-500 to-rose-600',
             link: '/dashboard/finance',
+        },
+        stats?.exams && {
+            title: 'امتحانات قيد الرصد',
+            value: stats.exams.draft,
+            icon: FileText,
+            color: 'from-sky-500 to-blue-600',
+            link: '/dashboard/exams',
+        },
+        stats?.exams && {
+            title: 'بانتظار الاعتماد',
+            value: stats.exams.submitted,
+            icon: ClipboardCheck,
+            color: 'from-violet-500 to-purple-600',
+            link: '/dashboard/exams?status=submitted',
         },
         showMessages && {
             title: 'رسائل غير مقروءة',

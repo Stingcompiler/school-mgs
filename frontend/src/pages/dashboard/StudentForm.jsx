@@ -18,7 +18,6 @@ function StudentForm() {
         parent_phone: '',
         grade_level: '',
         specialization: 'Gen',
-        total_score: '',
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -28,7 +27,6 @@ function StudentForm() {
     // and whether payments already fix its grade.
     const [hasCurrentEnrollment, setHasCurrentEnrollment] = useState(!isEdit);
     const [gradeLocked, setGradeLocked] = useState(false);
-    const [hasSubjects, setHasSubjects] = useState(false);
 
     useEffect(() => {
         Promise.all([api.getGradeLevels(true), api.getAcademicYears()])
@@ -60,11 +58,9 @@ function StudentForm() {
                 parent_phone: data.parent_phone,
                 grade_level: current?.grade_level || '',
                 specialization: current?.specialization || 'Gen',
-                total_score: data.result?.total_score ?? '',
             });
             setHasCurrentEnrollment(!!current);
             setGradeLocked(!!current && Number(current.totals.total_paid) > 0);
-            setHasSubjects((data.result?.subjects || []).length > 0);
         } catch (error) {
             console.error('Failed to load student:', error);
             navigate('/dashboard/students');
@@ -95,13 +91,6 @@ function StudentForm() {
         setLoading(true);
 
         const submitData = { ...formData };
-
-        // Handle empty total_score (DRF DecimalField doesn't like empty strings)
-        if (submitData.total_score === '' || submitData.total_score === null || hasSubjects) {
-            delete submitData.total_score;
-        } else {
-            submitData.total_score = Number(submitData.total_score);
-        }
 
         if (!hasCurrentEnrollment || gradeLocked) {
             // Grade belongs to the yearly enrollment; nothing to change here.
@@ -275,21 +264,6 @@ function StudentForm() {
                             <option value="Sci">علمي</option>
                             <option value="Lit">أدبي</option>
                         </select>
-                    </div>
-
-                    {/* Total Score */}
-                    <div>
-                        <label className="block text-gray-700 font-medium mb-2">النتيجة (اختياري)</label>
-                        <input
-                            type="number"
-                            name="total_score"
-                            value={formData.total_score}
-                            onChange={handleChange}
-                            disabled={hasSubjects}
-                            min="0"
-                            className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                            placeholder={hasSubjects ? 'يُحسب من درجات المواد' : 'الدرجة الكلية'}
-                        />
                     </div>
                 </div>
 

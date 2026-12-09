@@ -11,7 +11,17 @@ from .views import (
     ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet,
 )
 
+from .exam_views import (
+    ExamSubjectViewSet, ExamViewSet, GradeSubjectViewSet, ReportCardView, SubjectViewSet,
+    TeacherAssignmentViewSet,
+)
+
 router = DefaultRouter()
+router.register(r'subjects', SubjectViewSet, basename='subject')
+router.register(r'grade-subjects', GradeSubjectViewSet, basename='grade-subject')
+router.register(r'teacher-assignments', TeacherAssignmentViewSet, basename='teacher-assignment')
+router.register(r'exams', ExamViewSet, basename='exam')
+router.register(r'exam-subjects', ExamSubjectViewSet, basename='exam-subject')
 router.register(r'academic-years', AcademicYearViewSet, basename='academic-year')
 router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
 router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
@@ -33,6 +43,7 @@ urlpatterns = [
 
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
+    path('students/<int:student_id>/report-card/', ReportCardView.as_view(), name='report-card'),
 
     # Dashboard stats
     path('dashboard/stats/', DashboardStatsView.as_view(), name='dashboard-stats'),
