@@ -27,7 +27,8 @@
 | `/opt/stingacademy/env` | الإعدادات والأسرار (root:stingacademy 640) |
 | `/opt/stingacademy/current` | الإصدار الحي |
 | `/etc/caddy/sites.d/stingacademy.caddy` | النطاق وشهادة HTTPS |
-| `/srv/backups/stingacademy/` | نسخة يومية من قاعدة البيانات (03:20 UTC، آخر 14 يوماً) |
+| `/opt/stingacademy/private_media/` | مرفقات رسائل أولياء الأمور، لا يقرؤها إلا التطبيق ولا يعرضها Caddy |
+| `/srv/backups/stingacademy/` | نسخة يومية (03:20 UTC، آخر 14 يوماً): قاعدة البيانات `db-*.dump`، والملفات المرفوعة `files-*.tgz` (media وprivate_media) |
 
 ## أوامر مفيدة
 

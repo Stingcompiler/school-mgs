@@ -21,6 +21,8 @@ id stingacademy-deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bas
 install -d -o root -g root -m 755 "$BASE" "$BASE/bin" "$BASE/releases"
 # Uploads outlive releases; the app writes them, Caddy reads them.
 install -d -o stingacademy -g stingacademy -m 755 "$BASE/media"
+# Message attachments: readable by the app only, never served by Caddy.
+install -d -o stingacademy -g stingacademy -m 700 "$BASE/private_media"
 install -o root -g root -m 755 "$HERE/receive-release" "$HERE/deploy-entry" "$HERE/backup.sh" "$BASE/bin/"
 
 # Database and secrets: generated here, written only to the env file.
