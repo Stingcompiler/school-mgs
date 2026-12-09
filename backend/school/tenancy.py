@@ -13,6 +13,7 @@ a request (migrations, shell, Django admin) no school is set and managers
 are not filtered.
 """
 
+import contextlib
 import contextvars
 
 from django.db import models
@@ -41,6 +42,16 @@ def current_stages():
 
 def activate_stages(stages):
     return _current_stages.set(None if stages is None else frozenset(stages))
+
+
+@contextlib.contextmanager
+def viewing_stages(stages):
+    """Queries inside see these stages only (None: the whole school)."""
+    token = activate_stages(stages)
+    try:
+        yield
+    finally:
+        _current_stages.reset(token)
 
 
 class SchoolScopedManager(models.Manager):

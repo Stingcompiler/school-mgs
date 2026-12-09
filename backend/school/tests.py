@@ -2170,7 +2170,7 @@ class StageScopeTests(Fixture):
         stats = self.mgr.get('/api/dashboard/stats/').data
         self.assertEqual(stats['total_students'], 1)
         self.assertEqual(Decimal(stats['finance']['total_collected']), Decimal('1000'))
-        self.assertIsNone(stats['finance']['month_expenses'])
+        self.assertEqual(Decimal(stats['finance']['month_expenses']), 0)  # their stage's expenses
         self.assertIsNone(stats['unread_messages'])
 
         # Works like the owner inside the stage: enrol, take payments.
@@ -2186,7 +2186,7 @@ class StageScopeTests(Fixture):
             ('post', '/api/stages/', {'name': 'x'}),
             ('post', '/api/academic-years/', {'name': 'x', 'start_date': '2030-07-01', 'end_date': '2031-06-30'}),
             ('post', '/api/grade-levels/', {'school_stage': self.primary.pk, 'name': 'x', 'order': 99}),
-            ('get', '/api/expenses/', None), ('get', '/api/employees/', None),
+            ('get', '/api/employees/', None), ('post', '/api/expense-categories/', {'name': 'x'}),
             ('get', '/api/contact-messages/', None), ('get', '/api/school-page/', None),
         ]:
             res = getattr(self.mgr, method)(url, body, format='json') if body else getattr(self.mgr, method)(url)
@@ -2206,7 +2206,8 @@ class StageScopeTests(Fixture):
         payments = acct_client.get('/api/payments/').data
         payments = payments.get('results', payments) if isinstance(payments, dict) else payments
         self.assertEqual({Decimal(p['amount']) for p in payments}, {Decimal('2000')})
-        self.assertEqual(acct_client.get('/api/expenses/').status_code, 403)
+        self.assertEqual(acct_client.get('/api/expenses/').status_code, 200)  # their stage's
+        self.assertEqual(acct_client.get('/api/payroll-runs/').status_code, 403)
         _, all_client = self.make_user(StaffProfile.ROLE_FINANCE, 'acct-all')  # no stages: whole school
         self.assertEqual(all_client.get('/api/expenses/').status_code, 200)
         payments = all_client.get('/api/payments/').data
@@ -2244,3 +2245,63 @@ class StageScopeTests(Fixture):
         self.assertEqual(self.mgr.patch(f'/api/users/{owners_teacher.pk}/', {'is_active': False},
                                         format='json').status_code, 404)
         self.assertEqual(self.mgr.patch(f'/api/users/{mine}/', {'role': 'finance'}, format='json').status_code, 400)
+
+
+class StageReportTests(StageScopeTests.__mro__[1]):
+    """Money out tagged to a stage or the whole school; the report per stage."""
+
+    def setUp(self):
+        super().setUp()
+        self.primary, self.secondary = self.g6.school_stage, self.g8.school_stage
+        _, self.p_enr = self.student('P1', self.g6)
+        _, self.s_enr = self.student('S9', self.g8)
+        self.pay(self.p_enr, 1000)
+        self.pay(self.s_enr, 2000)
+        rent = ExpenseCategory.objects.get(name='إيجار')
+        Expense.objects.create(category=rent, amount=300, spent_on='2025-09-05', description='p', stage=self.primary)
+        Expense.objects.create(category=rent, amount=500, spent_on='2025-09-05', description='s', stage=self.secondary)
+        Expense.objects.create(category=rent, amount=7000, spent_on='2025-09-05', description='rent')  # school-wide
+
+    def test_owner_report_and_stage_filter(self):
+        data = self.client.get('/api/reports/stages/').data
+        rows = {r['name']: r for r in data['stages']}
+        self.assertEqual(Decimal(rows[self.primary.name]['collected']), 1000)
+        self.assertEqual(Decimal(rows[self.primary.name]['expenses']), 300)
+        self.assertEqual(Decimal(rows[self.secondary.name]['expenses']), 500)
+        self.assertEqual(Decimal(data['general']['expenses']), 7000)
+        self.assertEqual(Decimal(data['totals']['expenses']), 7800)
+        self.assertEqual(Decimal(data['totals']['collected']), 3000)
+        self.assertEqual(data['totals']['students'], 2)
+
+        # One stage chosen (X-Stage): every list shows that stage, no school-wide items.
+        res = self.client.get('/api/expenses/', HTTP_X_STAGE=str(self.primary.pk)).data
+        res = res.get('results', res) if isinstance(res, dict) else res
+        self.assertEqual({Decimal(x['amount']) for x in res}, {Decimal('300')})
+        data = self.client.get('/api/reports/stages/', HTTP_X_STAGE=str(self.primary.pk)).data
+        self.assertEqual([r['name'] for r in data['stages']], [self.primary.name])
+        self.assertIsNone(data['general'])
+        codes = self.client.get('/api/students/', HTTP_X_STAGE=str(self.secondary.pk)).data
+        codes = codes.get('results', codes) if isinstance(codes, dict) else codes
+        self.assertEqual({c['student_code'] for c in codes}, {'S9'})
+
+    def test_stage_finance_records_for_their_stage(self):
+        acct, client = self.make_user(StaffProfile.ROLE_FINANCE, 'acct-primary')
+        acct.staff_profile.stages.set([self.primary])
+        res = client.get('/api/expenses/').data
+        res = res.get('results', res) if isinstance(res, dict) else res
+        self.assertEqual({Decimal(x['amount']) for x in res}, {Decimal('300')})
+        # X-Stage cannot widen their view.
+        res = client.get('/api/expenses/', HTTP_X_STAGE=str(self.secondary.pk)).data
+        res = res.get('results', res) if isinstance(res, dict) else res
+        self.assertEqual({Decimal(x['amount']) for x in res}, {Decimal('300')})
+        cat = ExpenseCategory.objects.get(name='إيجار').pk
+        body = {'category': cat, 'amount': '50', 'spent_on': '2025-10-01', 'description': 'chalk'}
+        self.assertEqual(client.post('/api/expenses/', body, format='json').status_code, 400)  # stage needed
+        self.assertEqual(client.post('/api/expenses/', {**body, 'stage': self.secondary.pk},
+                                     format='json').status_code, 400)
+        self.assertEqual(client.post('/api/expenses/', {**body, 'stage': self.primary.pk},
+                                     format='json').status_code, 201)
+        data = client.get('/api/reports/stages/').data
+        self.assertEqual([r['name'] for r in data['stages']], [self.primary.name])
+        self.assertIsNone(data['general'])
+        self.assertEqual(Decimal(data['totals']['expenses']), 350)

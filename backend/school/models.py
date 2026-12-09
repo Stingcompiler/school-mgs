@@ -828,6 +828,8 @@ class Expense(SchoolOwned):
     """
 
     category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name='expenses')
+    # The stage it was spent for; empty: the whole school (rent, electricity, guards...).
+    stage = models.ForeignKey('Stage', null=True, blank=True, on_delete=models.PROTECT, related_name='expenses')
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     spent_on = models.DateField(default=timezone.localdate)
     description = models.CharField(max_length=300)
@@ -856,6 +858,8 @@ class Employee(SchoolOwned):
     job_title = models.CharField(max_length=100, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    # The stage whose report their salary counts in; empty: the whole school.
+    stage = models.ForeignKey('Stage', null=True, blank=True, on_delete=models.PROTECT, related_name='employees')
     hired_on = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     notes = models.CharField(max_length=300, blank=True)
@@ -1419,5 +1423,10 @@ for _model, _scope in {
     SubjectResult: _by_student('result__student'),
     Conversation: _by_student('student'),
     PortalAccount: staticmethod(_portal_accounts),
+    # Money out: a stage sees what was spent for it; school-wide items only in the whole school's view.
+    Expense: _by_path('stage'),
+    Employee: _by_path('stage'),
+    SalaryAdvance: _by_path('employee__stage'),
+    PayrollLine: _by_path('employee__stage'),
 }.items():
     _model.scope_to_stages = _scope

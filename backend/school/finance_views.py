@@ -14,7 +14,7 @@ from rest_framework.response import Response
 
 from . import payroll as svc
 from .models import (
-    AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance,
+    AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance, Stage,
 )
 from .permissions import ADMIN, FINANCE, RolePermission
 from .serializers import money, unique_in_school
@@ -40,6 +40,8 @@ class ExpenseCategorySerializer(serializers.ModelSerializer):
 
 class ExpenseSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True)
+    stage = serializers.PrimaryKeyRelatedField(queryset=Stage.objects.all(), required=False, allow_null=True)
+    stage_name = serializers.CharField(source='stage.name', read_only=True, default='')
     method_display = serializers.CharField(source='get_method_display', read_only=True)
     created_by_name = serializers.SerializerMethodField()
     voided_by_name = serializers.SerializerMethodField()
@@ -47,10 +49,16 @@ class ExpenseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Expense
-        fields = ['id', 'category', 'category_name', 'amount', 'spent_on', 'description', 'payee',
-                  'method', 'method_display', 'reference', 'created_by_name', 'created_at',
+        fields = ['id', 'category', 'category_name', 'stage', 'stage_name', 'amount', 'spent_on', 'description',
+                  'payee', 'method', 'method_display', 'reference', 'created_by_name', 'created_at',
                   'is_void', 'voided_at', 'voided_by_name', 'void_reason']
         read_only_fields = ['id', 'created_at', 'voided_at', 'void_reason']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['stage'].queryset = Stage.objects.all()  # the current school's (and the account's stages)
+        return fields
+
 
     def get_created_by_name(self, obj):
         return user_name(obj.created_by)
@@ -74,16 +82,26 @@ class ExpenseSerializer(serializers.ModelSerializer):
             raise ValidationError({'category': 'هذا البند موقوف.'})
         if attrs.get('spent_on') and attrs['spent_on'] > timezone.localdate():
             raise ValidationError({'spent_on': 'لا يمكن تسجيل مصروف بتاريخ لاحق.'})
+        request = self.context.get('request')
+        if request is not None and getattr(request, 'stage_scope', None) is not None and not attrs.get('stage'):
+            raise ValidationError({'stage': 'اختر المرحلة؛ المصروفات العامة للمدرسة يسجّلها المالك.'})
         return attrs
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
     advance_balance = serializers.SerializerMethodField()
+    stage = serializers.PrimaryKeyRelatedField(queryset=Stage.objects.all(), required=False, allow_null=True)
+    stage_name = serializers.CharField(source='stage.name', read_only=True, default='')
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['stage'].queryset = Stage.objects.all()
+        return fields
 
     class Meta:
         model = Employee
-        fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'hired_on', 'is_active', 'notes',
-                  'advance_balance']
+        fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'stage', 'stage_name', 'hired_on', 'is_active',
+                  'notes', 'advance_balance']
 
     def get_advance_balance(self, obj):
         return money(svc.advance_balance(obj))
@@ -171,7 +189,7 @@ class ExpenseCategoryViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mix
                              viewsets.GenericViewSet):
     permission_classes = [RolePermission]
     role_map = {'list': MONEY_ROLES, '*': (ADMIN,)}
-    school_wide = True
+    owner_only = 'writes'
     serializer_class = ExpenseCategorySerializer
 
     def get_queryset(self):
@@ -183,11 +201,10 @@ class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     """Expenses are entered and listed; never edited or deleted, only voided."""
     permission_classes = [RolePermission]
     role_map = {'void': (ADMIN,), '*': MONEY_ROLES}
-    school_wide = True
     serializer_class = ExpenseSerializer
 
     def get_queryset(self):
-        qs = Expense.objects.select_related('category', 'created_by', 'voided_by')
+        qs = Expense.objects.select_related('category', 'stage', 'created_by', 'voided_by')
         p = self.request.query_params
         if p.get('from'):
             qs = qs.filter(spent_on__gte=p['from'])
@@ -334,11 +351,31 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         return Response(PayrollRunSerializer(run).data)
 
 
+class StageReportView(views.APIView):
+    """?year=<id> (default current): each stage's figures, school-wide costs and the totals."""
+    permission_classes = [RolePermission]
+    role_map = {'*': MONEY_ROLES}
+
+    def get(self, request):
+        p = request.query_params
+        year = AcademicYear.objects.filter(pk=p['year']).first() if p.get('year') else AcademicYear.get_current()
+        if year is None:
+            raise ValidationError('لا يوجد عام دراسي.')
+        data = svc.stage_report(year)
+
+        def fmt(row):
+            return {k: (money(v) if k not in ('id', 'name', 'students') else v) for k, v in row.items()}
+        data['stages'] = [fmt(r) for r in data['stages']]
+        data['general'] = data['general'] and fmt(data['general'])
+        data['totals'] = fmt(data['totals'])
+        data['year'] = year.name
+        return Response(data)
+
+
 class CashSummaryView(views.APIView):
     """?year=<id> (default current) or ?from=YYYY-MM-DD&to=YYYY-MM-DD."""
     permission_classes = [RolePermission]
     role_map = {'*': MONEY_ROLES}
-    school_wide = True
 
     def get(self, request):
         p = request.query_params

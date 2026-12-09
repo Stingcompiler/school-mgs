@@ -6,6 +6,8 @@ const API_BASE = '/api';
 
 // Was the operator's chosen school; only cleared now (see AuthContext).
 export const SCHOOL_KEY = 'schoolId';
+// The stage the dashboard is looking at (empty: all the account's stages).
+export const STAGE_KEY = 'viewStage';
 
 class ApiService {
     async request(endpoint, options = {}) {
@@ -14,6 +16,7 @@ class ApiService {
             credentials: 'include', // Important for cookies
             headers: {
                 'Content-Type': 'application/json',
+                'X-Stage': localStorage.getItem(STAGE_KEY) || undefined,
             },
         };
 
@@ -537,6 +540,11 @@ class ApiService {
 
     payrollAction(runId, action, data = {}) {
         return this.request(`/payroll-runs/${runId}/${action}/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getStageReport(params = {}) {
+        const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/reports/stages/${query ? `?${query}` : ''}`);
     }
 
     getCashSummary(params = {}) {

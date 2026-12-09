@@ -17,7 +17,7 @@ from .exam_views import (
 )
 
 from .finance_views import (
-    CashSummaryView, EmployeeViewSet, ExpenseCategoryViewSet, ExpenseViewSet, PayrollRunViewSet,
+    CashSummaryView, StageReportView, EmployeeViewSet, ExpenseCategoryViewSet, ExpenseViewSet, PayrollRunViewSet,
     SalaryAdvanceViewSet,
 )
 
@@ -111,6 +111,7 @@ urlpatterns = [
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
     path('reports/cash-summary/', CashSummaryView.as_view(), name='report-cash-summary'),
+    path('reports/stages/', StageReportView.as_view(), name='report-stages'),
     path('students/<int:student_id>/report-card/', ReportCardView.as_view(), name='report-card'),
 
     # Dashboard stats

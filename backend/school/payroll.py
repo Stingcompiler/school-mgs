@@ -7,12 +7,16 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import ExpressionWrapper, F, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from .models import Employee, Expense, Payment, PayrollLine, PayrollRun, SalaryAdvance
+from .models import (
+    Charge, Employee, Enrollment, Expense, Payment, PaymentAllocation, PayrollLine, PayrollRun, SalaryAdvance,
+    Stage,
+)
+from .tenancy import current_stages, viewing_stages
 
 ZERO = Decimal('0')
 COUNTED = (PayrollRun.STATUS_APPROVED, PayrollRun.STATUS_PAID)
@@ -227,3 +231,63 @@ def cash_summary(start, end):
         'start': start, 'end': end, 'months': rows, 'totals': totals,
         'by_category': [{'name': c['category__name'], 'total': c['total']} for c in by_category],
     }
+
+
+# ---------------------------------------------------------- stage report
+
+def _sum(qs, field='amount'):
+    return qs.aggregate(s=Sum(field))['s'] or ZERO
+
+
+def _salaries(lines, start, end):
+    return sum((l.net for l in lines.filter(run__status=PayrollRun.STATUS_PAID, run__paid_on__range=(start, end))),
+               ZERO)
+
+
+def _stage_figures(year, start, end):
+    """The figures of what the current stage scope shows."""
+    enrollments = Enrollment.objects.filter(academic_year=year)
+    billed = _sum(Charge.objects.filter(enrollment__academic_year=year).annotate(
+        net=ExpressionWrapper(F('amount') - F('discount'), output_field=Charge._meta.get_field('amount'))), 'net')
+    allocated = _sum(PaymentAllocation.objects.filter(charge__enrollment__academic_year=year))
+    collected = _sum(Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True))
+    expenses = _sum(Expense.objects.filter(spent_on__range=(start, end), voided_at__isnull=True))
+    salaries = _salaries(PayrollLine.objects.all(), start, end)
+    advances = _sum(SalaryAdvance.objects.filter(given_on__range=(start, end)))
+    return {
+        'students': enrollments.exclude(
+            status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]).count(),
+        'billed': billed, 'collected': collected, 'outstanding': billed - allocated,
+        'expenses': expenses, 'salaries': salaries, 'advances': advances,
+        'net': collected - expenses - salaries - advances,
+    }
+
+
+def stage_report(year):
+    """
+    The school year by stage: students, fees and money out for each stage
+    the viewer sees, then (for a whole-school view) what was spent for the
+    school as a whole, kept apart and not shared out between stages.
+    """
+    start, end = year.start_date, year.end_date
+    whole_school = current_stages() is None
+    rows = []
+    stages = Stage.objects.filter(  # the open stages, and closed ones that still had students that year
+        Q(is_active=True) | Q(grades__enrollments__academic_year=year)).distinct().order_by('order', 'id')
+    for stage in stages:
+        with viewing_stages({stage.id}):
+            rows.append({'id': stage.id, 'name': stage.name, **_stage_figures(year, start, end)})
+    general = None
+    if whole_school:
+        expenses = _sum(Expense.objects.filter(stage__isnull=True, spent_on__range=(start, end),
+                                               voided_at__isnull=True))
+        salaries = _salaries(PayrollLine.objects.filter(employee__stage__isnull=True), start, end)
+        advances = _sum(SalaryAdvance.objects.filter(employee__stage__isnull=True, given_on__range=(start, end)))
+        general = {'expenses': expenses, 'salaries': salaries, 'advances': advances,
+                   'net': -(expenses + salaries + advances)}
+    keys = ('students', 'billed', 'collected', 'outstanding', 'expenses', 'salaries', 'advances', 'net')
+    totals = {k: sum((r[k] for r in rows), ZERO if k != 'students' else 0) for k in keys}
+    if general:
+        for k in ('expenses', 'salaries', 'advances', 'net'):
+            totals[k] += general[k]
+    return {'start': start, 'end': end, 'stages': rows, 'general': general, 'totals': totals}

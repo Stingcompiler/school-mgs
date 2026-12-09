@@ -92,7 +92,7 @@ function App() {
                         <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
                         <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
-                        <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']} schoolWide><Expenses /></RequireAuth>} />
+                        <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']}><Expenses /></RequireAuth>} />
                         <Route path="payroll/:id" element={<RequireAuth roles={['admin', 'finance']} schoolWide><PayrollRun /></RequireAuth>} />
                         <Route path="exams" element={<RequireAuth roles={EXAMS}><Exams /></RequireAuth>} />
                         <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />

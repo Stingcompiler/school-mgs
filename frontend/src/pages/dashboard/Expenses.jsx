@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Receipt, Users, Banknote, BarChart3, Plus, Trash2, Ban } from 'lucide-react';
+import { Receipt, Users, Banknote, BarChart3, Layers, Plus, Trash2, Ban } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -28,11 +28,30 @@ function Card({ title, actions, children }) {
 // --------------------------------------------------------------- expenses
 
 const emptyExpense = () => ({
-    category: '', amount: '', spent_on: today(), description: '', payee: '', method: 'cash', reference: '',
+    category: '', stage: '', amount: '', spent_on: today(), description: '', payee: '', method: 'cash', reference: '',
 });
 
+/** The stages an expense or employee can be put under (the account's own). */
+function useStageOptions() {
+    const [stages, setStages] = useState([]);
+    useEffect(() => { api.getStages().then((s) => setStages(s.filter((x) => x.is_active))).catch(() => {}); }, []);
+    return stages;
+}
+
+/** A stage, or (for whole-school accounts) «عام للمدرسة». */
+function StageSelect({ value, onChange, stages, required, className = smallInputClass, ...rest }) {
+    const { stageLimited } = useAuth();
+    return (
+        <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={required || stageLimited} className={className} {...rest}>
+            {stageLimited ? <option value="">اختر</option> : <option value="">عام للمدرسة</option>}
+            {stages.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+        </select>
+    );
+}
+
 function ExpensesTab({ notify }) {
-    const { hasRole } = useAuth();
+    const { hasRole, isOwner } = useAuth();
+    const stages = useStageOptions();
     const [categories, setCategories] = useState([]);
     const [expenses, setExpenses] = useState([]);
     const [filters, setFilters] = useState({ from: '', to: '', category: '', search: '' });
@@ -47,9 +66,11 @@ function ExpensesTab({ notify }) {
         e.preventDefault();
         setSaving(true);
         try {
-            await api.createExpense({ ...form, category: Number(form.category), amount: Number(form.amount) });
+            await api.createExpense({
+                ...form, category: Number(form.category), amount: Number(form.amount), stage: form.stage ? Number(form.stage) : null,
+            });
             notify('success', 'تم تسجيل المصروف');
-            setForm({ ...emptyExpense(), category: form.category, spent_on: form.spent_on });
+            setForm({ ...emptyExpense(), category: form.category, stage: form.stage, spent_on: form.spent_on });
             load();
         } catch (err) {
             notify('error', errorText(err, 'تعذر تسجيل المصروف'));
@@ -82,6 +103,9 @@ function ExpensesTab({ notify }) {
                             <option value="">اختر</option>
                             {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
+                    </label>
+                    <label className="text-sm text-gray-600">المرحلة
+                        <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
                     </label>
                     <label className="text-sm text-gray-600">المبلغ (ج.س)
                         <input type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={smallInputClass} />
@@ -146,7 +170,9 @@ function ExpensesTab({ notify }) {
                                 {expenses.map((x) => (
                                     <tr key={x.id} className={x.is_void ? 'text-gray-400' : ''}>
                                         <td className="py-2">{formatDate(x.spent_on)}</td>
-                                        <td className="py-2">{x.category_name}</td>
+                                        <td className="py-2">{x.category_name}
+                                            <div className="text-xs text-gray-400">{x.stage_name || 'عام للمدرسة'}</div>
+                                        </td>
                                         <td className="py-2">
                                             <span className={x.is_void ? 'line-through' : ''}>{x.description}</span>
                                             {x.payee && <span className="text-gray-400"> — {x.payee}</span>}
@@ -170,7 +196,7 @@ function ExpensesTab({ notify }) {
                 )}
             </Card>
 
-            {hasRole('admin') && <CategoriesCard categories={categories} reload={() => api.getExpenseCategories().then(setCategories)} notify={notify} />}
+            {isOwner && <CategoriesCard categories={categories} reload={() => api.getExpenseCategories().then(setCategories)} notify={notify} />}
         </div>
     );
 }
@@ -219,10 +245,11 @@ function CategoriesCard({ categories, reload, notify }) {
 
 // -------------------------------------------------------------- employees
 
-const emptyEmployee = () => ({ name: '', job_title: '', phone: '', base_salary: '', hired_on: '' });
+const emptyEmployee = () => ({ name: '', job_title: '', phone: '', base_salary: '', hired_on: '', stage: '' });
 
 function EmployeesTab({ notify }) {
     const { hasRole } = useAuth();
+    const stages = useStageOptions();
     const [employees, setEmployees] = useState([]);
     const [advances, setAdvances] = useState([]);
     const [form, setForm] = useState(emptyEmployee());
@@ -250,6 +277,7 @@ function EmployeesTab({ notify }) {
         e.preventDefault();
         const ok = await run(() => api.saveEmployee({
             ...form, base_salary: Number(form.base_salary), hired_on: form.hired_on || null,
+            stage: form.stage ? Number(form.stage) : null,
         }), 'تمت إضافة الموظف');
         if (ok) setForm(emptyEmployee());
     };
@@ -290,7 +318,13 @@ function EmployeesTab({ notify }) {
                             {employees.map((emp) => (
                                 <tr key={emp.id} className={emp.is_active ? '' : 'text-gray-400'}>
                                     <td className="py-2 font-medium">{emp.name}{!emp.is_active && ' (موقوف)'}</td>
-                                    <td className="py-2 hidden sm:table-cell">{emp.job_title || '-'}</td>
+                                                    <td className="py-2 hidden sm:table-cell">{emp.job_title || '-'}
+                                        <div>
+                                            <StageSelect value={emp.stage ? String(emp.stage) : ''} stages={stages} aria-label={`مرحلة ${emp.name}`}
+                                                className="text-xs text-gray-500 bg-transparent"
+                                                onChange={(v) => run(() => api.saveEmployee({ id: emp.id, stage: v ? Number(v) : null }), 'حُفظت المرحلة')} />
+                                        </div>
+                                    </td>
                                     <td className="py-2">
                                         <button onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
                                     </td>
@@ -317,6 +351,9 @@ function EmployeesTab({ notify }) {
                     </label>
                     <label className="text-sm text-gray-600">الهاتف
                         <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
+                    </label>
+                    <label className="text-sm text-gray-600">المرحلة
+                        <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
                     </label>
                     <label className="text-sm text-gray-600">الراتب الأساسي
                         <input type="number" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
@@ -543,14 +580,105 @@ function SummaryTab({ notify }) {
 
 // ------------------------------------------------------------------- page
 
+// ------------------------------------------------------------ by stage
+
+function StagesTab({ notify }) {
+    const { isOwner } = useAuth();
+    const [years, setYears] = useState([]);
+    const [yearId, setYearId] = useState('');
+    const [data, setData] = useState(null);
+
+    useEffect(() => {
+        api.getAcademicYears().then((y) => {
+            setYears(y);
+            const current = y.find((x) => x.is_current) || y[0];
+            if (current) setYearId(String(current.id));
+        }).catch(() => {});
+    }, []);
+    useEffect(() => {
+        if (!yearId) return;
+        setData(null);
+        api.getStageReport({ year: yearId }).then(setData).catch((err) => notify('error', errorText(err, 'تعذر تحميل التقرير')));
+    }, [yearId]);
+
+    const cols = [
+        ['students', 'الطلاب'], ['billed', 'المستحق'], ['collected', 'المحصّل'], ['outstanding', 'المتبقي'],
+        ['expenses', 'المصروفات'], ['salaries', 'الرواتب'], ['advances', 'السلف'], ['net', 'الصافي'],
+    ];
+    const cell = (row, key) => {
+        if (row[key] === undefined) return <span className="text-gray-300">—</span>;
+        if (key === 'students') return row[key];
+        return <span dir="ltr" className={key === 'net' && Number(row[key]) < 0 ? 'text-red-600' : ''}>{formatMoney(row[key])}</span>;
+    };
+    const general = data?.general;
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center gap-3">
+                <select value={yearId} onChange={(e) => setYearId(e.target.value)} aria-label="العام الدراسي" className="px-3 py-2 rounded-lg border border-gray-200 text-sm">
+                    {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                </select>
+                <button onClick={() => window.print()} className={`${btn} bg-gray-100 text-gray-700 print:hidden`}>طباعة</button>
+                <p className="text-xs text-gray-500 basis-full">
+                    الرسوم عن طلاب العام الدراسي، والمصروفات والرواتب والسلف خلال مدته. ما سُجّل «عاماً للمدرسة» يظهر في سطر وحده ولا يُوزَّع على المراحل.
+                </p>
+            </div>
+            {!data ? (
+                <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
+            ) : (
+                <Card title={`حسب المرحلة · ${data.year}`}>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="text-gray-500 border-b border-gray-100">
+                                    <th className="text-right font-medium py-2">المرحلة</th>
+                                    {cols.map(([k, l]) => <th key={k} className="text-right font-medium py-2">{l}</th>)}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-50">
+                                {data.stages.map((r) => (
+                                    <tr key={r.id}>
+                                        <td className="py-2 font-medium">{r.name}</td>
+                                        {cols.map(([k]) => <td key={k} className="py-2">{cell(r, k)}</td>)}
+                                    </tr>
+                                ))}
+                                {general && (
+                                    <tr className="text-gray-600">
+                                        <td className="py-2 font-medium">عام للمدرسة</td>
+                                        {cols.map(([k]) => <td key={k} className="py-2">{cell(general, k)}</td>)}
+                                    </tr>
+                                )}
+                            </tbody>
+                            <tfoot>
+                                <tr className="border-t-2 border-gray-200 font-bold text-gray-800">
+                                    <td className="py-2">{general ? 'إجمالي المدرسة' : 'الإجمالي'}</td>
+                                    {cols.map(([k]) => <td key={k} className="py-2">{cell(data.totals, k)}</td>)}
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    {isOwner && !general && (
+                        <p className="text-xs text-gray-500 mt-3">تعرض مرحلة واحدة؛ اختر «كل المراحل» أعلى الصفحة لترى إجمالي المدرسة.</p>
+                    )}
+                </Card>
+            )}
+        </div>
+    );
+}
+
 const TABS = [
     { key: 'expenses', label: 'المصروفات', icon: Receipt, Component: ExpensesTab },
     { key: 'employees', label: 'الموظفون والسلف', icon: Users, Component: EmployeesTab },
     { key: 'payroll', label: 'الرواتب', icon: Banknote, Component: PayrollTab },
     { key: 'summary', label: 'الملخص المالي', icon: BarChart3, Component: SummaryTab },
+    { key: 'stages', label: 'حسب المرحلة', icon: Layers, Component: StagesTab },
 ];
+// Employees and payroll are the whole school's; staff limited to stages see their stages' money only.
+const SCHOOL_WIDE_TABS = ['employees', 'payroll'];
 
 function Expenses() {
+    const { stageLimited } = useAuth();
+    const tabs = stageLimited ? TABS.filter((t) => !SCHOOL_WIDE_TABS.includes(t.key)) : TABS;
     const [tab, setTab] = useState(() => sessionStorage.getItem('expensesTab') || 'expenses');
     const [toast, setToast] = useState(null);
     const notify = (type, message) => {
@@ -561,7 +689,8 @@ function Expenses() {
         sessionStorage.setItem('expensesTab', key);
         setTab(key);
     };
-    const Current = (TABS.find((t) => t.key === tab) || TABS[0]).Component;
+    const current = tabs.find((t) => t.key === tab) || tabs[0];
+    const Current = current.Component;
 
     return (
         <div className="space-y-6 animate-fadeIn">
@@ -571,11 +700,11 @@ function Expenses() {
                 <p className="text-gray-500">ما يخرج من الخزينة، والموظفون والسلف، وملخص الداخل والخارج</p>
             </div>
             <div className="flex flex-wrap gap-2 print:hidden">
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                     <button
                         key={t.key}
                         onClick={() => choose(t.key)}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${tab === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${current.key === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                     >
                         <t.icon className="w-4 h-4" /> {t.label}
                     </button>
