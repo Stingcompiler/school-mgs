@@ -906,12 +906,17 @@ export function PortalNewMessage() {
     );
 }
 
-export function MessageBubble({ m, mineSide }) {
-    // The family's own messages sit on one side, the school's on the other.
+/**
+ * One message. The family's own messages sit on one side in the card colour;
+ * the school's sit on the other in the school's colour (schoolColor, or the
+ * platform green), so the two stay apart in light, dark and warm modes.
+ */
+export function MessageBubble({ m, mineSide, schoolColor }) {
     const mine = mineSide(m);
     return (
         <div className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-white ring-1 ring-gray-100' : 'bg-gray-800 text-white'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-white ring-1 ring-gray-200' : `text-white shadow-sm ${schoolColor ? '' : 'bg-primary-700'}`}`}
+                style={!mine && schoolColor ? { background: schoolColor } : undefined}>
                 <p className={`text-xs mb-1 ${mine ? 'text-gray-500' : 'text-white/70'}`}>
                     {m.sender}{m.staff_name ? ` · ${m.staff_name}` : ''} · {formatDate(m.created_at)}
                 </p>
@@ -975,6 +980,7 @@ export function PortalConversation() {
             <div className="space-y-3">
                 {c.messages.map((m) => (
                     <MessageBubble key={m.id} m={{ ...m, loadAttachment: () => portalApi.attachment(m.attachment.url) }}
+                        schoolColor={`color-mix(in srgb, ${theme.main} 75%, black)`}
                         mineSide={(x) => !x.from_school} />
                 ))}
             </div>
