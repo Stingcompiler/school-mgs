@@ -206,6 +206,10 @@ class ApiService {
         return this.request(`/receipts/${id}/`);
     }
 
+    voidPayment(paymentId, reason) {
+        return this.request(`/payments/${paymentId}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
     getArrears(params = {}) {
         const query = new URLSearchParams(params).toString();
         return this.request(`/reports/arrears/${query ? `?${query}` : ''}`);

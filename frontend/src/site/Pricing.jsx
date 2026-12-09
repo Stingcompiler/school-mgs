@@ -54,7 +54,7 @@ export function PlanCards() {
                 return (
                     <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-500 shadow-2xl shadow-primary-900/10 lg:-translate-y-2' : 'ring-1 ring-gray-200'}`}>
                         {highlight && (
-                            <span className="absolute -top-3 right-6 rounded-full gradient-primary text-white text-xs font-bold px-3 py-1">الأكثر طلباً</span>
+                            <span className="absolute -top-3 right-6 rounded-full gradient-primary text-white text-xs font-bold px-3 py-1">نوصي بها</span>
                         )}
                         <h3 className="text-xl font-extrabold text-gray-900">{plan.name}</h3>
                         {plan.description && <p className="mt-1 text-sm text-gray-500 leading-6">{plan.description}</p>}
@@ -71,7 +71,7 @@ export function PlanCards() {
                         <ul className="mt-5 space-y-2 text-sm text-gray-700">
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_students, 'طالب')}</li>
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_staff, 'حساب موظف')}</li>
-                            <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> كل مزايا المنصة</li>
+                            <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> كل مزايا إدارة المدرسة</li>
                             <li className={`flex gap-2 ${plan.includes_page ? '' : 'text-gray-400'}`}>
                                 <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_page ? 'text-primary-600' : 'text-gray-300'}`} />
                                 {plan.includes_page ? 'صفحة تعريفية للمدرسة برابطها الخاص' : 'الصفحة التعريفية: إضافة اختيارية'}
@@ -95,7 +95,7 @@ export default function Pricing() {
     return (
         <SiteLayout>
             <PageHero eyebrow="الأسعار والباقات" title="ادفع على قدر مدرستك">
-                كل الباقات تبدأ بتجربة مجانية {TRIAL_DAYS} يوماً، وتشمل كل المزايا. الفرق فقط في عدد الطلاب والموظفين.
+                كل الباقات تبدأ بتجربة مجانية {TRIAL_DAYS} يوماً، وتشمل كل مزايا إدارة المدرسة. تختلف في عدد الطلاب والموظفين، وفي شمول الصفحة التعريفية للمدرسة.
             </PageHero>
             <section className="px-4 sm:px-6 pb-16 pt-6">
                 <PlanCards />

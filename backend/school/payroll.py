@@ -197,7 +197,7 @@ def cash_summary(start, end):
 
     start_dt = timezone.make_aware(datetime.datetime.combine(start, datetime.time.min))
     end_dt = timezone.make_aware(datetime.datetime.combine(end, datetime.time.max))
-    for row in Payment.objects.filter(paid_at__range=(start_dt, end_dt)).annotate(
+    for row in Payment.objects.filter(paid_at__range=(start_dt, end_dt), voided_at__isnull=True).annotate(
             m=TruncMonth('paid_at')).values('m').annotate(s=Sum('amount')):
         months[key(row['m'])]['income'] += row['s']
 

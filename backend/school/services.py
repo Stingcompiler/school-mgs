@@ -250,6 +250,34 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     return payment, receipt, unlocked
 
 
+@transaction.atomic
+def void_payment(payment, user, reason):
+    """
+    Void a payment: it stays on record (and its receipt keeps its number)
+    marked void with who, when and why. Its allocations are released so the
+    charges are owed again; their breakdown is kept on the payment.
+    Uniform and books already handed over are not taken back.
+    """
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValidationError({'reason': 'اذكر سبب الإلغاء.'})
+    Enrollment.objects.select_for_update().get(pk=payment.enrollment_id)
+    payment = Payment.objects.select_for_update().get(pk=payment.pk)
+    if payment.voided_at:
+        raise ValidationError({'error': 'هذا الإيصال ملغى مسبقاً.'})
+    allocations = list(payment.allocations.select_related('charge'))
+    payment.voided_allocations = [
+        {'charge': a.charge_id, 'description': a.charge.description, 'amount': f'{a.amount:.2f}'}
+        for a in allocations
+    ]
+    PaymentAllocation.objects.filter(pk__in=[a.pk for a in allocations]).delete()
+    payment.voided_at = timezone.now()
+    payment.voided_by = user
+    payment.void_reason = reason[:300]
+    payment.save()
+    return payment
+
+
 def _release_uniform_and_books(enrollment):
     """
     Existing academy rule: uniform and books are handed over once the first

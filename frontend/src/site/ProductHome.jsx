@@ -255,7 +255,7 @@ export default function ProductHome() {
                     <div className="text-center mb-12">
                         <p className="text-primary-700 font-bold text-sm">الباقات</p>
                         <h2 className="mt-2 text-3xl font-extrabold text-gray-900">باقة تناسب حجم مدرستك</h2>
-                        <p className="mt-3 text-gray-600">كل الباقات تشمل كل المزايا؛ الفرق في عدد الطلاب والموظفين.</p>
+                        <p className="mt-3 text-gray-600">كل الباقات تشمل كل مزايا إدارة المدرسة؛ وتختلف في عدد الطلاب والموظفين والصفحة التعريفية.</p>
                     </div>
                     <PlanCards />
                 </div>

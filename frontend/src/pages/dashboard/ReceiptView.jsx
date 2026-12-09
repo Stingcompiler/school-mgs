@@ -1,17 +1,36 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowRight, Printer } from 'lucide-react';
+import { ArrowRight, Ban, Printer } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatDate, formatMoney } from '../../lib/format';
 
 /** A single receipt, laid out for printing. */
 function ReceiptView() {
-    const { schoolName } = useAuth();
+    const { schoolName, hasRole } = useAuth();
     const { id } = useParams();
     const location = useLocation();
     const [receipt, setReceipt] = useState(null);
     const [error, setError] = useState('');
+    const [voidError, setVoidError] = useState('');
+    const [voiding, setVoiding] = useState(false);
+
+    // The receipt keeps its number; voiding marks it and reopens what it paid.
+    const voidReceipt = async () => {
+        const reason = window.prompt('سبب إلغاء الإيصال (يُحفظ في السجل ويظهر على الإيصال):');
+        if (reason === null) return;
+        if (!reason.trim()) { setVoidError('اذكر سبب الإلغاء.'); return; }
+        setVoiding(true);
+        setVoidError('');
+        try {
+            const res = await api.voidPayment(receipt.payment, reason.trim());
+            setReceipt(res.receipt);
+        } catch (err) {
+            setVoidError(err.message || 'تعذر إلغاء الإيصال');
+        } finally {
+            setVoiding(false);
+        }
+    };
 
     useEffect(() => {
         api.getReceipt(id).then(setReceipt).catch(() => setError('تعذر تحميل الإيصال'));
@@ -39,10 +58,27 @@ function ReceiptView() {
                 <Link to={`/dashboard/students/${receipt.student}`} className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-800">
                     <ArrowRight className="w-5 h-5" /> ملف الطالب
                 </Link>
-                <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium">
-                    <Printer className="w-4 h-4" /> طباعة الإيصال
-                </button>
+                <div className="flex flex-wrap gap-2">
+                    {hasRole('admin') && !receipt.voided_at && (
+                        <button data-write onClick={voidReceipt} disabled={voiding} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-600 font-medium disabled:opacity-50">
+                            <Ban className="w-4 h-4" /> {voiding ? 'جاري الإلغاء...' : 'إلغاء الإيصال'}
+                        </button>
+                    )}
+                    <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium">
+                        <Printer className="w-4 h-4" /> طباعة الإيصال
+                    </button>
+                </div>
             </div>
+
+            {voidError && <div className="p-4 rounded-xl bg-red-50 text-red-600 print:hidden">{voidError}</div>}
+
+            {receipt.voided_at && (
+                <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">
+                    <p className="font-bold">إيصال ملغى</p>
+                    <p className="mt-1">ألغاه {receipt.voided_by || '-'} بتاريخ {formatDate(receipt.voided_at)}. السبب: {receipt.void_reason}</p>
+                    <p className="mt-1 text-red-700 print:hidden">لا يُحتسب المبلغ ضمن المحصّل، وعادت المطالبات التي سددها مستحقة على الطالب.</p>
+                </div>
+            )}
 
             {location.state?.unlocked && (
                 <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-green-700 font-medium print:hidden">
@@ -50,7 +86,12 @@ function ReceiptView() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl p-8 shadow-lg print:shadow-none print:border print:border-gray-800">
+            <div className="relative overflow-hidden bg-white rounded-2xl p-8 shadow-lg print:shadow-none print:border print:border-gray-800">
+                {receipt.voided_at && (
+                    <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <span className="-rotate-12 border-4 border-red-500/60 text-red-500/60 text-6xl font-extrabold px-8 py-2 rounded-2xl">ملغى</span>
+                    </div>
+                )}
                 <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <h1 className="text-xl font-bold">{schoolName}</h1>
                     <h2 className="text-lg font-bold mt-1">إيصال استلام مبلغ</h2>

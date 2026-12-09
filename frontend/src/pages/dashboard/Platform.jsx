@@ -155,12 +155,12 @@ function Overview({ data }) {
                 </div>
                 <div className="bg-white rounded-2xl shadow-lg p-6">
                     <h2 className="font-bold text-gray-800 mb-4">المحصّل آخر ستة أشهر</h2>
-                    <div className="flex items-end gap-3 h-32">
+                    <div className="flex items-end gap-1 sm:gap-3 h-32">
                         {months.map((m) => (
-                            <div key={m.month} className="flex-1 flex flex-col items-center justify-end h-full">
-                                <span className="text-[10px] text-gray-500 mb-1">{Number(m.total) ? formatMoney(m.total) : ''}</span>
+                            <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+                                <span className="text-[10px] text-gray-500 mb-1 max-w-full truncate">{Number(m.total) ? formatMoney(m.total) : ''}</span>
                                 <div className="w-full rounded-t-md bg-primary-500" style={{ height: `${(Number(m.total) / peak) * 100}%`, minHeight: Number(m.total) ? 4 : 1 }} />
-                                <span className="text-[10px] text-gray-500 mt-1 whitespace-nowrap">{monthLabel(m.month)}</span>
+                                <span className="text-[10px] text-gray-500 mt-1 max-w-full truncate">{monthLabel(m.month)}</span>
                             </div>
                         ))}
                     </div>

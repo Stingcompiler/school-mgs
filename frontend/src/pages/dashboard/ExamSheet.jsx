@@ -225,37 +225,37 @@ function ExamSheet() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {editing && (
-                        <button onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium disabled:opacity-50">
+                        <button data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium disabled:opacity-50">
                             <Save className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : `حفظ${dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}`}
                         </button>
                     )}
                     {isStaff && exam.status === 'draft' && (
-                        <button onClick={() => transition('submit', { confirm: 'إرسال الامتحان للمراجعة؟ لن تُعدَّل الدرجات بعدها إلا بإعادته للرصد.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => transition('submit', { confirm: 'إرسال الامتحان للمراجعة؟ لن تُعدَّل الدرجات بعدها إلا بإعادته للرصد.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium">
                             <Send className="w-4 h-4" /> إرسال للمراجعة
                         </button>
                     )}
                     {isAdmin && exam.status === 'submitted' && (
                         <>
-                            <button onClick={() => transition('approve', { confirm: 'اعتماد النتيجة؟' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
+                            <button data-write onClick={() => transition('approve', { confirm: 'اعتماد النتيجة؟' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
                                 <CheckCircle2 className="w-4 h-4" /> اعتماد
                             </button>
-                            <button onClick={() => transition('return', { askReason: 'سبب الإعادة للرصد (يظهر لمن يرصد):' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
+                            <button data-write onClick={() => transition('return', { askReason: 'سبب الإعادة للرصد (يظهر لمن يرصد):' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
                                 <Undo2 className="w-4 h-4" /> إعادة للرصد
                             </button>
                         </>
                     )}
                     {isAdmin && exam.status === 'approved' && (
-                        <button onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
                             <Globe className="w-4 h-4" /> نشر
                         </button>
                     )}
                     {isAdmin && ['approved', 'published'].includes(exam.status) && (
-                        <button onClick={() => transition('reopen', { askReason: 'سبب إعادة فتح الامتحان لتعديل الدرجات (يُحفظ في السجل):' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 text-sm font-medium">
+                        <button data-write onClick={() => transition('reopen', { askReason: 'سبب إعادة فتح الامتحان لتعديل الدرجات (يُحفظ في السجل):' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 text-sm font-medium">
                             <RotateCcw className="w-4 h-4" /> إعادة فتح
                         </button>
                     )}
                     {isStaff && exam.status === 'draft' && (
-                        <button onClick={syncSubjects} title="إضافة مواد أُسندت للصف بعد إنشاء الامتحان" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm">
+                        <button data-write onClick={syncSubjects} title="إضافة مواد أُسندت للصف بعد إنشاء الامتحان" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm">
                             <RefreshCw className="w-4 h-4" />
                         </button>
                     )}
@@ -268,7 +268,7 @@ function ExamSheet() {
                         <Printer className="w-4 h-4" />
                     </button>
                     {isStaff && exam.status === 'draft' && (
-                        <button onClick={removeExam} title="حذف الامتحان" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 text-red-600 text-sm">
+                        <button data-write onClick={removeExam} title="حذف الامتحان" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 text-red-600 text-sm">
                             <Trash2 className="w-4 h-4" />
                         </button>
                     )}

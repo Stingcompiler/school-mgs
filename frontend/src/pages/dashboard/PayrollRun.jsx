@@ -131,17 +131,17 @@ function PayrollRun() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isAdmin && draft && (
-                        <button onClick={() => window.confirm(`اعتماد كشف ${monthLabel(run.year, run.month)} بصافي ${formatMoney(run.totals.net)} ج.س؟`) && act('approve', {}, 'اعتُمد الكشف')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => window.confirm(`اعتماد كشف ${monthLabel(run.year, run.month)} بصافي ${formatMoney(run.totals.net)} ج.س؟`) && act('approve', {}, 'اعتُمد الكشف')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
                             <CheckCircle2 className="w-4 h-4" /> اعتماد
                         </button>
                     )}
                     {run.status === 'approved' && (
-                        <button onClick={pay} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
+                        <button data-write onClick={pay} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
                             <Banknote className="w-4 h-4" /> تسجيل الصرف
                         </button>
                     )}
                     {isAdmin && run.status === 'approved' && (
-                        <button onClick={() => act('reopen', {}, 'أُعيد الكشف لمسودة')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
+                        <button data-write onClick={() => act('reopen', {}, 'أُعيد الكشف لمسودة')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
                             <Undo2 className="w-4 h-4" /> إعادة لمسودة
                         </button>
                     )}
@@ -149,7 +149,7 @@ function PayrollRun() {
                         <Printer className="w-4 h-4" />
                     </button>
                     {isAdmin && draft && (
-                        <button onClick={removeRun} title="حذف الكشف" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 text-red-600 text-sm">
+                        <button data-write onClick={removeRun} title="حذف الكشف" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 text-red-600 text-sm">
                             <Trash2 className="w-4 h-4" />
                         </button>
                     )}
@@ -204,7 +204,7 @@ function PayrollRun() {
                                 <td className="p-3 hidden print:table-cell w-32" />
                                 {draft && (
                                     <td className="p-1 print:hidden">
-                                        <button onClick={() => removeLine(line)} title="إزالة من الكشف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                                        <button data-write onClick={() => removeLine(line)} title="إزالة من الكشف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                     </td>
@@ -230,7 +230,7 @@ function PayrollRun() {
                         <option value="">إضافة موظف غير موجود في الكشف</option>
                         {missing.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
                     </select>
-                    <button onClick={addEmployee} disabled={!addId} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm disabled:opacity-50">
+                    <button data-write onClick={addEmployee} disabled={!addId} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm disabled:opacity-50">
                         <Plus className="w-4 h-4" /> إضافة
                     </button>
                 </div>

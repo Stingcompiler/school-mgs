@@ -161,7 +161,7 @@ function StudentDetail() {
                 </div>
                 <div className="flex flex-wrap gap-3 print:hidden">
                     {canEditStudent && (
-                        <Link
+                        <Link data-write
                             to={`/dashboard/students/${id}/edit`}
                             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
                         >
@@ -177,7 +177,7 @@ function StudentDetail() {
                         طباعة
                     </button>
                     {canPay && (
-                        <button
+                        <button data-write
                             onClick={() => setModal({ type: 'pay', enrollment: shown })}
                             disabled={totalOwedAllYears <= 0}
                             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50"
@@ -252,7 +252,7 @@ function StudentDetail() {
                             <div className="mb-4 p-3 rounded-xl bg-amber-50 text-amber-800 text-sm flex flex-wrap items-center justify-between gap-2 print:hidden">
                                 <span>الطالب غير مقيد في العام الدراسي الحالي.</span>
                                 {canEditStudent && (
-                                    <button onClick={() => setModal({ type: 'enroll' })} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-medium">
+                                    <button data-write onClick={() => setModal({ type: 'enroll' })} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-medium">
                                         قيد في عام دراسي
                                     </button>
                                 )}
@@ -303,17 +303,17 @@ function StudentDetail() {
                                 </div>
                                 <div className="flex flex-wrap gap-2 print:hidden">
                                     {canPay && Number(enrollment.totals.remaining) > 0 && (
-                                        <button onClick={() => setModal({ type: 'pay', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium">
+                                        <button data-write onClick={() => setModal({ type: 'pay', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium">
                                             <CreditCard className="w-4 h-4" /> دفعة
                                         </button>
                                     )}
                                     {canPay && (
-                                        <button onClick={() => setModal({ type: 'charge', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
+                                        <button data-write onClick={() => setModal({ type: 'charge', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
                                             <Plus className="w-4 h-4" /> مطالبة
                                         </button>
                                     )}
                                     {canEditStudent && enrollment.status === 'active' && (
-                                        <button onClick={() => setModal({ type: 'close', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-sm font-medium">
+                                        <button data-write onClick={() => setModal({ type: 'close', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-sm font-medium">
                                             قرار نهاية العام
                                         </button>
                                     )}
@@ -380,11 +380,11 @@ function StudentDetail() {
                                                                 {isAdmin && (
                                                                     <td className="py-2 print:hidden">
                                                                         <div className="flex gap-1 justify-end">
-                                                                            <button title="خصم أو إعفاء" aria-label="خصم أو إعفاء" onClick={() => setModal({ type: 'discount', charge: c })} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
+                                                                            <button data-write title="خصم أو إعفاء" aria-label="خصم أو إعفاء" onClick={() => setModal({ type: 'discount', charge: c })} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
                                                                                 <Percent className="w-4 h-4" />
                                                                             </button>
                                                                             {Number(c.paid) === 0 && (
-                                                                                <button title="حذف" aria-label="حذف المطالبة" onClick={() => handleDeleteCharge(c)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500">
+                                                                                <button data-write title="حذف" aria-label="حذف المطالبة" onClick={() => handleDeleteCharge(c)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500">
                                                                                     <Trash2 className="w-4 h-4" />
                                                                                 </button>
                                                                             )}
@@ -442,7 +442,7 @@ function StudentDetail() {
                                     {student.receipts.map((receipt) => (
                                         <div key={receipt.id} className="p-3 rounded-lg bg-gray-50 text-sm flex items-center justify-between gap-2">
                                             <div className="min-w-0">
-                                                <p className="font-bold text-primary-600">{formatMoney(receipt.amount)} ج.س</p>
+                                                <p className={`font-bold ${receipt.voided_at ? 'text-gray-400 line-through' : 'text-primary-600'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-600 no-underline inline-block">ملغى</span>}</p>
                                                 <p className="text-gray-500 truncate">
                                                     {receipt.academic_year_name} · {receipt.method_display} · {formatDate(receipt.paid_at)}
                                                 </p>

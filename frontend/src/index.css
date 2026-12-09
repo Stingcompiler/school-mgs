@@ -188,3 +188,11 @@ body {
   -webkit-mask-image: radial-gradient(ellipse at top, #000 30%, transparent 75%);
   mask-image: radial-gradient(ellipse at top, #000 30%, transparent 75%);
 }
+
+/* Expired subscription: write actions look and behave disabled; the
+   layout also stops their clicks and form submits. */
+.read-only [data-write],
+.read-only form button[type="submit"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

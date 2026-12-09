@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
     Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
@@ -12,6 +12,39 @@ function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, switchSchool } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const menuButton = useRef(null);
+    const closeButton = useRef(null);
+    const wasOpen = useRef(false);
+    // An expired subscription is read-only for school staff (the server
+    // refuses writes); platform admins may still fix things.
+    const readOnly = user?.subscription?.status === 'expired' && !isPlatformAdmin;
+
+    // Move focus into the mobile menu when it opens and back when it closes;
+    // Escape closes it.
+    useEffect(() => {
+        if (sidebarOpen) {
+            // The panel becomes focusable once its visibility transition starts.
+            const timer = setTimeout(() => closeButton.current?.focus(), 30);
+            const onKey = (e) => e.key === 'Escape' && setSidebarOpen(false);
+            document.addEventListener('keydown', onKey);
+            wasOpen.current = true;
+            return () => {
+                clearTimeout(timer);
+                document.removeEventListener('keydown', onKey);
+            };
+        }
+        if (wasOpen.current) menuButton.current?.focus();
+        wasOpen.current = false;
+    }, [sidebarOpen]);
+
+    // Stop write actions before they reach the server, with the reason.
+    const blockWrites = (e) => {
+        if (!readOnly) return;
+        const target = e.type === 'submit' ? e.target : e.target.closest?.('[data-write]');
+        if (!target) return;
+        e.preventDefault();
+        e.stopPropagation();
+    };
 
     useEffect(() => {
         document.title = schoolName ? `${schoolName} · ${PLATFORM_NAME}` : PLATFORM_NAME;
@@ -48,10 +81,10 @@ function DashboardLayout() {
             )}
 
             {/* Sidebar */}
-            <aside className={`
-        fixed top-0 right-0 h-full w-72 bg-white shadow-xl z-50 transform transition-transform duration-300
-        lg:static lg:translate-x-0
-        ${sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
+            <aside id="dashboard-nav" aria-label="القائمة الرئيسية" className={`
+        fixed top-0 right-0 h-full w-72 bg-white shadow-xl z-50 transform transition-[transform,visibility] duration-300
+        lg:sticky lg:h-screen lg:translate-x-0 lg:visible
+        ${sidebarOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'}
         print:hidden
       `}>
 
@@ -60,10 +93,19 @@ function DashboardLayout() {
                     <div className="p-6 border-b border-gray-100">
                         <div className="flex items-center gap-3">
                             <BrandMark className="w-12 h-12 shrink-0 drop-shadow" />
-                            <div>
+                            <div className="min-w-0 flex-1">
                                 <h1 className="font-bold text-gray-800">{schoolName || 'لا توجد مدرسة'}</h1>
                                 <p className="text-xs text-gray-500">{PLATFORM_NAME}</p>
                             </div>
+                            <button
+                                ref={closeButton}
+                                type="button"
+                                onClick={() => setSidebarOpen(false)}
+                                aria-label="إغلاق القائمة"
+                                className="lg:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
                         </div>
                     </div>
 
@@ -82,7 +124,7 @@ function DashboardLayout() {
                     )}
 
                     {/* Navigation */}
-                    <nav className="flex-1 p-4 space-y-1">
+                    <nav className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
                         {navItems.map((item) => (
                             <NavLink
                                 key={item.path}
@@ -128,12 +170,17 @@ function DashboardLayout() {
             </aside>
 
             {/* Main Content */}
-            <div className="flex-1 flex flex-col min-h-screen">
+            <div className="flex-1 min-w-0 flex flex-col min-h-screen">
                 {/* Top Bar */}
                 <header className="bg-white shadow-sm sticky top-0 z-30 print:hidden">
                     <div className="flex items-center justify-between px-6 py-4">
                         <button
+                            ref={menuButton}
+                            type="button"
                             onClick={() => setSidebarOpen(true)}
+                            aria-label="فتح القائمة"
+                            aria-expanded={sidebarOpen}
+                            aria-controls="dashboard-nav"
                             className="lg:hidden p-2 rounded-lg hover:bg-gray-100"
                         >
                             <Menu className="w-6 h-6" />
@@ -149,7 +196,11 @@ function DashboardLayout() {
                 <SubscriptionBanner subscription={user?.subscription} isAdmin={hasRole('admin')} />
 
                 {/* Page Content */}
-                <main className="flex-1 p-6">
+                <main
+                    className={`flex-1 min-w-0 p-4 sm:p-6 ${readOnly ? 'read-only' : ''}`}
+                    onClickCapture={blockWrites}
+                    onSubmitCapture={blockWrites}
+                >
                     <Outlet />
                 </main>
             </div>
@@ -165,7 +216,7 @@ function SubscriptionBanner({ subscription, isAdmin }) {
     let text = null;
     if (status === 'expired') {
         tone = 'bg-red-50 text-red-800 border-red-200';
-        text = 'انتهى اشتراك المدرسة: يمكنكم الاطلاع على كل البيانات وطباعتها، لكن لا يمكن الإضافة أو التعديل حتى التجديد.';
+        text = 'انتهى اشتراك المدرسة: يمكنكم الاطلاع على كل البيانات وطباعتها، أما أزرار الإضافة والتعديل فمعطّلة حتى التجديد.';
     } else if (status === 'grace') {
         tone = 'bg-amber-50 text-amber-800 border-amber-200';
         text = `انتهى الاشتراك وأنتم في فترة سماح حتى ${formatDate(graceEnds)}. بعدها يصبح النظام للقراءة فقط.`;

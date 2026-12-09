@@ -10,10 +10,13 @@ function Finance() {
     const [yearId, setYearId] = useState('');
     const [receipts, setReceipts] = useState([]);
     const [arrears, setArrears] = useState(null);
+    const [grades, setGrades] = useState([]);
+    const [gradeId, setGradeId] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     useEffect(() => {
+        api.getGradeLevels(true).then(setGrades).catch(() => {});
         api.getAcademicYears().then((y) => {
             setYears(y);
             const current = y.find((x) => x.is_current) || y[0];
@@ -31,11 +34,12 @@ function Finance() {
         setError('');
         const load = tab === 'receipts'
             ? api.getReceipts({ year: yearId }).then(setReceipts)
-            : api.getArrears({ year: yearId }).then(setArrears);
+            : api.getArrears({ year: yearId, ...(gradeId ? { grade: gradeId } : {}) }).then(setArrears);
         load.catch(() => setError('تعذر تحميل البيانات')).finally(() => setLoading(false));
-    }, [tab, yearId]);
+    }, [tab, yearId, gradeId]);
 
-    const collected = receipts.reduce((sum, r) => sum + Number(r.amount), 0);
+    // Voided receipts stay listed but are not money collected.
+    const collected = receipts.reduce((sum, r) => sum + (r.voided_at ? 0 : Number(r.amount)), 0);
 
     const tabClass = (name) =>
         `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
@@ -59,9 +63,20 @@ function Finance() {
                 </select>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
                 <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
+                {tab === 'arrears' && (
+                    <select
+                        value={gradeId}
+                        onChange={(e) => setGradeId(e.target.value)}
+                        aria-label="الصف"
+                        className="mr-auto px-4 py-2 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500"
+                    >
+                        <option value="">كل الصفوف</option>
+                        {grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                )}
             </div>
 
             {error && <div className="p-4 rounded-xl bg-red-50 text-red-600">{error}</div>}
@@ -99,12 +114,15 @@ function Finance() {
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                         {receipts.map((r) => (
-                                            <tr key={r.id} className="hover:bg-gray-50">
+                                            <tr key={r.id} className={r.voided_at ? 'bg-red-50/40' : 'hover:bg-gray-50'}>
                                                 <td className="px-4 py-3">
                                                     <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-600">{r.student_name}</Link>
                                                     <p className="text-xs text-gray-500 font-mono">{r.student_code}</p>
                                                 </td>
-                                                <td className="px-4 py-3 font-bold text-primary-600">{formatMoney(r.amount)}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className={`font-bold ${r.voided_at ? 'text-gray-400 line-through' : 'text-primary-600'}`}>{formatMoney(r.amount)}</span>
+                                                    {r.voided_at && <span className="mr-2 text-xs font-bold text-red-600">ملغى</span>}
+                                                </td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">
                                                     {r.method_display}{r.reference ? ` · ${r.reference}` : ''}
                                                 </td>
@@ -127,7 +145,7 @@ function Finance() {
                         <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
                             <h2 className="font-bold text-gray-800 flex items-center gap-2">
                                 <AlertTriangle className="w-5 h-5 text-red-500" />
-                                الطلاب المدينون ({arrears?.rows.length || 0})
+                                الطلاب المدينون ({arrears?.rows.length || 0}){gradeId && grades.find((g) => String(g.id) === gradeId) ? ` · ${grades.find((g) => String(g.id) === gradeId).name}` : ''}
                             </h2>
                             <p className="text-sm text-gray-600">
                                 المتبقي: <span className="font-bold text-red-600">{formatMoney(arrears?.totals.remaining)}</span>
@@ -135,7 +153,7 @@ function Finance() {
                             </p>
                         </div>
                         {!arrears?.rows.length ? (
-                            <p className="text-center text-gray-500 py-16">لا توجد مبالغ مستحقة في هذا العام ✓</p>
+                            <p className="text-center text-gray-500 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف ✓' : 'لا توجد مبالغ مستحقة في هذا العام ✓'}</p>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full">
@@ -153,7 +171,7 @@ function Finance() {
                                             <tr key={row.enrollment_id} className="hover:bg-gray-50">
                                                 <td className="px-4 py-3">
                                                     <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-600">{row.student_name}</Link>
-                                                    <p className="text-xs text-gray-500">{row.student_code} · {row.status_display}</p>
+                                                    <p className="text-xs text-gray-500">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.grade_level_name}</span></p>
                                                 </td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.grade_level_name}</td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>
