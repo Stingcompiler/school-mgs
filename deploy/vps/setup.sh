@@ -13,7 +13,7 @@ set -euo pipefail
 DEPLOY_KEY="${1:?usage: setup.sh '<ssh public key>'}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BASE=/opt/stingacademy
-HOSTS=sabouramogran.com,stingacademy.stingdev.pro,stingacademy.51-161-178-11.sslip.io
+HOSTS=sabouramogran.stingdev.pro,sabouramogran.com,stingacademy.stingdev.pro,stingacademy.51-161-178-11.sslip.io
 
 id stingacademy >/dev/null 2>&1 || useradd --system --home-dir "$BASE" --shell /usr/sbin/nologin stingacademy
 id stingacademy-deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash stingacademy-deploy
@@ -42,7 +42,7 @@ DEBUG=false
 SECRET_KEY=$SECRET
 DATABASE_URL=postgres://stingacademy:$DB_PASSWORD@127.0.0.1:5432/stingacademy
 SITE_HOSTS=$HOSTS
-# Emailed links use the domain the request came from; set SITE_URL to force one.
+SITE_URL=https://sabouramogran.stingdev.pro
 TRUST_X_FORWARDED_PROTO=true
 # Password reset email (see docs): EMAIL_HOST=… EMAIL_PORT=587 EMAIL_HOST_USER=… EMAIL_HOST_PASSWORD=… DEFAULT_FROM_EMAIL=…
 ENV
