@@ -21,7 +21,9 @@ from .finance_views import (
     SalaryAdvanceViewSet,
 )
 
-from .school_views import PlanViewSet, PlatformOverviewView, SchoolViewSet
+from .school_views import (
+    PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet, TrackVisitView,
+)
 
 router = DefaultRouter()
 router.register(r'schools', SchoolViewSet, basename='school')
@@ -63,6 +65,8 @@ urlpatterns = [
     # Dashboard stats
     path('dashboard/stats/', DashboardStatsView.as_view(), name='dashboard-stats'),
     path('platform/overview/', PlatformOverviewView.as_view(), name='platform-overview'),
+    path('platform/analytics/', PlatformAnalyticsView.as_view(), name='platform-analytics'),
+    path('analytics/track/', TrackVisitView.as_view(), name='analytics-track'),
 
     # Router URLs
     path('', include(router.urls)),

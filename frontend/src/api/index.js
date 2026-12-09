@@ -449,6 +449,12 @@ class ApiService {
         return this.request('/platform/overview/');
     }
 
+    getPlatformAnalytics(days, section) {
+        const params = new URLSearchParams({ days: String(days) });
+        if (section) params.set('section', section);
+        return this.request(`/platform/analytics/?${params}`);
+    }
+
     getPlans() {
         return this.request('/plans/');
     }

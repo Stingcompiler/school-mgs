@@ -17,6 +17,8 @@ import PayrollRun from './pages/dashboard/PayrollRun'
 import Schools from './pages/dashboard/Schools'
 import Platform from './pages/dashboard/Platform'
 import SchoolSubscription from './pages/dashboard/SchoolSubscription'
+import PlatformAnalytics from './pages/dashboard/PlatformAnalytics'
+import { PageTracker } from './lib/analytics'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
@@ -30,6 +32,7 @@ function App() {
     return (
         <AuthProvider>
             <Router>
+                <PageTracker />
                 <Routes>
                     {/* Public Routes */}
                     <Route path="/" element={<LandingPage />} />
@@ -60,6 +63,7 @@ function App() {
                         <Route path="schools" element={<Schools />} />
                         <Route path="schools/:id" element={<SchoolSubscription />} />
                         <Route path="platform" element={<Platform />} />
+                        <Route path="analytics" element={<PlatformAnalytics />} />
                     </Route>
                 </Routes>
             </Router>

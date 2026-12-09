@@ -4,16 +4,17 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from school import services
 from school.tenancy import activate, deactivate
-from school import subscriptions
+from school import analytics, subscriptions
 from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
-    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment,
+    Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
 )
 
 User = get_user_model()
@@ -1062,6 +1063,95 @@ class SubscriptionTests(Fixture):
         res = self.client.patch(f'/api/schools/{self.school_b.pk}/subscription/', {'plan': res.data['id']},
                                 format='json')
         self.assertEqual(res.status_code, 400)
+
+
+IPHONE = ('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 '
+          '(KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1')
+ANDROID = ('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) '
+           'Chrome/124.0.0.0 Mobile Safari/537.36')
+ANDROID_OLD = ('Mozilla/5.0 (Linux; Android 11; TECNO KF6i Build/RP1A.200720.011) AppleWebKit/537.36 '
+               '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36')
+WINDOWS = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
+           'Chrome/124.0.0.0 Safari/537.36')
+
+
+class AnalyticsTests(TestCase):
+    VISITOR = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+
+    def track(self, ua=WINDOWS, visitor=None, path='/', **extra):
+        headers = extra.pop('headers', {})
+        data = {'visitor': visitor or self.VISITOR, 'session': 'aaaaaaaa-0000-4000-8000-000000000001',
+                'path': path, 'tz': 'Africa/Khartoum', **extra}
+        return APIClient().post('/api/analytics/track/', data, format='json', HTTP_USER_AGENT=ua, **headers)
+
+    def test_device_parsing(self):
+        self.assertEqual(analytics.parse_device(IPHONE)['device'], 'mobile')
+        self.assertEqual(analytics.parse_device(IPHONE)['brand'], 'Apple')
+        info = analytics.parse_device(ANDROID, 'SM-A515F', True)
+        self.assertEqual((info['device'], info['os'], info['brand'], info['model']),
+                         ('mobile', 'Android', 'Samsung', 'SM-A515F'))
+        info = analytics.parse_device(ANDROID_OLD)
+        self.assertEqual((info['brand'], info['model']), ('Tecno', 'TECNO KF6i'))
+        self.assertEqual(analytics.parse_device(ANDROID)['brand'], 'غير معروف')  # reduced UA, no hint
+        info = analytics.parse_device(WINDOWS)
+        self.assertEqual((info['device'], info['os'], info['browser']), ('desktop', 'Windows', 'Chrome'))
+
+    def test_track_stores_no_ip_and_resolves_country(self):
+        self.assertEqual(self.track(path='/dashboard/students/15?x=1').status_code, 204)
+        visit = Visit.objects.get()
+        self.assertEqual((visit.country, visit.section, visit.path), ('SD', 'dashboard', '/dashboard/students/:id'))
+        self.assertNotIn('127.0.0.1', str(visit.__dict__))
+        # A trusted proxy header wins over the time zone.
+        self.track(headers={'HTTP_CF_IPCOUNTRY': 'sa'})
+        self.assertEqual(Visit.objects.first().country, 'SA')
+
+    def test_bots_and_bad_input_are_ignored(self):
+        self.track(ua='Googlebot/2.1 (+http://www.google.com/bot.html)')
+        self.track(visitor='not a uuid; drop table')
+        self.track(path='/api/students/')
+        self.track(path='https://evil.example/')
+        self.assertEqual(Visit.objects.count(), 0)
+
+    def test_stats_for_platform_admin_only(self):
+        self.track(ua=IPHONE)
+        self.track(ua=IPHONE, path='/about')
+        self.track(ua=ANDROID, visitor='2b4e28ba-2fa1-11d2-883f-0016d3cca427', model='SM-A515F', mobile=True,
+                   tz='Asia/Riyadh', referrer='https://www.google.com/search?q=x')
+        self.track(visitor='3b4e28ba-2fa1-11d2-883f-0016d3cca427', tz='UTC', path='/dashboard')
+
+        self.assertEqual(APIClient().get('/api/platform/analytics/').status_code, 401)
+        admin = User.objects.create_superuser('platform', 'p@example.com', 'x')
+        client = APIClient()
+        client.force_authenticate(admin)
+        data = client.get('/api/platform/analytics/?days=7').data
+        self.assertEqual(data['totals'], {'visitors': 3, 'sessions': 1, 'views': 4})
+        self.assertEqual(data['today']['visitors'], 3)
+        self.assertEqual(data['live'], 3)
+        self.assertEqual(len(data['daily']), 7)
+        self.assertEqual(data['daily'][-1]['visitors'], 3)
+        self.assertEqual({c['key']: c['visitors'] for c in data['countries']}, {'SD': 1, 'SA': 1})
+        self.assertEqual(data['unknown_country_visitors'], 1)
+        self.assertEqual({d['key']: d['visitors'] for d in data['devices']}, {'mobile': 2, 'desktop': 1})
+        self.assertEqual({b['key'] for b in data['brands']}, {'Apple', 'Samsung'})
+        self.assertEqual(data['models'][0]['key'], 'SM-A515F')
+        self.assertEqual(data['referrers'][0]['key'], 'google.com')
+        public = client.get('/api/platform/analytics/?section=public').data
+        self.assertEqual(public['totals']['visitors'], 2)
+
+        # School staff can't see platform statistics.
+        school = School.objects.order_by('id').first()
+        staff = User.objects.create_user('clerk', password='x')
+        StaffProfile.objects.create(user=staff, role=StaffProfile.ROLE_ADMIN, school=school)
+        other = APIClient()
+        other.force_authenticate(staff)
+        self.assertEqual(other.get('/api/platform/analytics/').status_code, 403)
+
+    def test_prune(self):
+        self.track()
+        Visit.objects.update(created_at=timezone.now() - datetime.timedelta(days=500))
+        self.track()
+        self.assertEqual(analytics.prune(400), 1)
+        self.assertEqual(Visit.objects.count(), 1)
 
 
 class AuthAndPublicTests(TestCase):
