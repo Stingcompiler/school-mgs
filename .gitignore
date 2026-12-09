@@ -55,3 +55,6 @@ coverage.xml
 .secret_key
 
 backend/media/
+
+# Message attachments (local)
+backend/private_media/

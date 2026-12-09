@@ -1754,7 +1754,7 @@ class PortalResultsTests(ExamFixture):
         self.assertEqual(parent.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 200)
 
 
-@override_settings(MEDIA_ROOT=Path(tempfile.mkdtemp(prefix='msg-test-')))
+@override_settings(PRIVATE_MEDIA_ROOT=Path(tempfile.mkdtemp(prefix='msg-test-')))
 class FamilyMessageTests(PortalFixture):
     """Portal phase 3: conversations routed by topic, attachments, limits."""
 
@@ -1852,3 +1852,59 @@ class FamilyMessageTests(PortalFixture):
         _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
         self.assertEqual(len(finance.get('/api/canned-replies/').data), 1)
         self.assertEqual(finance.post('/api/canned-replies/', {'title': 'x', 'body': 'y'}, format='json').status_code, 403)
+
+
+class PortalPushTests(PortalFixture):
+    """Phase 4: notifications when the school answers, and the installable portal."""
+
+    SUB = {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc123',
+           'keys': {'p256dh': 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+                    'auth': 'tBHItJI5svbpez7KI4CCXg'}}
+
+    def test_subscribe_only_to_real_push_services(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        key = parent.get('/api/portal/push/').data['key']
+        self.assertEqual(len(key), 87)  # an uncompressed P-256 point
+        bad = {**self.SUB, 'endpoint': 'https://169.254.169.254/latest'}
+        self.assertEqual(parent.post('/api/portal/push/', bad, format='json').status_code, 400)
+        self.assertEqual(parent.post('/api/portal/push/', self.SUB, format='json').status_code, 201)
+        self.assertTrue(parent.get('/api/portal/push/', {'endpoint': self.SUB['endpoint']}).data['subscribed'])
+        # Signing out everywhere drops the device's notifications too.
+        parent.post('/api/portal/logout-all/')
+        from school.models import PushSubscription
+        self.assertEqual(PushSubscription.objects.count(), 0)
+
+    def test_school_reply_sends_a_notification(self):
+        from unittest import mock
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        parent.post('/api/portal/push/', self.SUB, format='json')
+        conv = parent.post('/api/portal/conversations/', {'student': self.s1.pk, 'topic': 'fees',
+                                                          'subject': 'استفسار', 'body': 'نص'}, format='json').data['id']
+        with mock.patch('pywebpush.webpush') as send, self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f'/api/family-messages/{conv}/reply/', {'body': 'تم'}, format='json')
+        self.assertEqual(send.call_count, 1)
+        payload = send.call_args.args[1]
+        self.assertIn(f'/portal/{self.school.slug}/messages/{conv}', payload)
+        self.assertIn('إدارة المدرسة', payload)
+
+    def test_gone_subscriptions_are_forgotten(self):
+        from unittest import mock
+        from pywebpush import WebPushException
+        from school import push
+        from school.models import PortalAccount, PushSubscription
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        parent.post('/api/portal/push/', self.SUB, format='json')
+        gone = WebPushException('gone', response=mock.Mock(status_code=410))
+        with mock.patch('pywebpush.webpush', side_effect=gone):
+            push.notify(PortalAccount.objects.get(), 'x', 'y', '/portal')
+        self.assertEqual(PushSubscription.objects.count(), 0)
+
+    def test_manifest_and_service_worker(self):
+        res = APIClient().get(f'/api/portal/schools/{self.school.slug}/manifest.webmanifest')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['start_url'], f'/portal/{self.school.slug}/home')
+        self.assertEqual(data['display'], 'standalone')
+        sw = APIClient().get('/portal-sw.js')
+        self.assertEqual(sw['Content-Type'], 'application/javascript; charset=utf-8')
+        self.assertIn(b"addEventListener('push'", sw.content)

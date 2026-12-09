@@ -2,11 +2,13 @@
 Models for School Management System.
 """
 
+import os
 import uuid
 from decimal import Decimal
 
 from django.core.validators import MinValueValidator
 from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.utils import timezone
 
@@ -1176,16 +1178,29 @@ class PortalEvent(SchoolOwned):
 
 # ------------------------------------------------------------- family messages
 
+class PrivateStorage(FileSystemStorage):
+    """PRIVATE_MEDIA_ROOT, read when used so tests can point it elsewhere."""
+
+    @property
+    def base_location(self):
+        return str(settings.PRIVATE_MEDIA_ROOT)
+
+    @property
+    def location(self):
+        return os.path.abspath(self.base_location)
+
+    @property
+    def base_url(self):
+        return None
+
+
 def _private_storage():
-    from django.core.files.storage import FileSystemStorage
-    # Files go under MEDIA_ROOT/private with random names and are only sent
-    # through the API after a permission check; the model never builds a URL.
-    return FileSystemStorage()
+    return PrivateStorage()
 
 
 def _attachment_path(instance, filename):
     ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'bin'
-    return f'private/messages/{instance.conversation.school_id}/{uuid.uuid4().hex}.{ext}'
+    return f'messages/{instance.conversation.school_id}/{uuid.uuid4().hex}.{ext}'
 
 
 class Conversation(SchoolOwned):
@@ -1253,3 +1268,14 @@ class CannedReply(SchoolOwned):
 
     class Meta:
         ordering = ['title']
+
+
+class PushSubscription(SchoolOwned):
+    """A browser that asked for portal notifications (Web Push)."""
+
+    account = models.ForeignKey(PortalAccount, on_delete=models.CASCADE, related_name='push_subscriptions')
+    endpoint = models.URLField(max_length=500, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    key_id = models.CharField(max_length=16)  # which server key it was made for
+    created_at = models.DateTimeField(auto_now_add=True)

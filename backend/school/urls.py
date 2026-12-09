@@ -66,6 +66,7 @@ router.register(r'results', ResultViewSet, basename='result')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
 
 from . import family_messages as fm
+from . import push
 urlpatterns = [
     # Auth endpoints
     path('auth/login/', LoginView.as_view(), name='login'),
@@ -92,6 +93,8 @@ urlpatterns = [
     path('portal/conversations/<int:pk>/', fm.PortalConversationView.as_view(), name='portal-conversation'),
     path('portal/conversations/<int:pk>/reply/', fm.PortalReplyView.as_view(), name='portal-conversation-reply'),
     path('portal/attachments/<int:pk>/', fm.PortalAttachmentView.as_view(), name='portal-attachment'),
+    path('portal/push/', push.PortalPushView.as_view(), name='portal-push'),
+    path('portal/schools/<slug:slug>/manifest.webmanifest', push.manifest, name='portal-manifest'),
     path('family-messages/', fm.FamilyMessagesView.as_view(), name='family-messages'),
     path('family-messages/summary/', fm.FamilyMessagesSummaryView.as_view(), name='family-messages-summary'),
     path('family-messages/attachments/<int:pk>/', fm.FamilyAttachmentView.as_view(), name='family-attachment'),

@@ -23,7 +23,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from . import subscriptions
+from . import push, subscriptions
 from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
 from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, RolePermission, get_role
 from .portal import PortalView, _current_enrollment, _student_of
@@ -368,6 +368,11 @@ class FamilyMessageActionView(StaffMessagesBase):
                 conv.last_message_at = now
                 conv.first_reply_at = conv.first_reply_at or now
                 conv.save()
+            if conv.account is not None:
+                account, office = conv.account, OFFICE.get(get_role(request.user), 'المدرسة')
+                transaction.on_commit(lambda: push.notify(
+                    account, conv.school.name, f'ردّت {office} على رسالتكم: {conv.subject}',
+                    f'/portal/{conv.school.slug}/messages/{conv.pk}'))
         elif action == 'close':
             conv.status = Conversation.STATUS_CLOSED
             conv.save(update_fields=['status'])

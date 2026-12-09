@@ -129,6 +129,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # release directories and Caddy serves them directly.
 MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT') or BASE_DIR / 'media')
+# Message attachments: never under a public URL, sent only through the API
+# after a permission check. On the server: /opt/stingacademy/private_media.
+PRIVATE_MEDIA_ROOT = Path(os.environ.get('PRIVATE_MEDIA_ROOT') or MEDIA_ROOT.parent / 'private_media')
 FILE_UPLOAD_MAX_MEMORY_SIZE = 3 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
 STATICFILES_DIRS = [
