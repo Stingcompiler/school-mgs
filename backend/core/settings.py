@@ -11,7 +11,32 @@ from datetime import timedelta
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Security settings - read from environment with development fallbacks
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-dev-key-change-in-production')
+def _load_secret_key():
+    """
+    SECRET_KEY signs the login tokens, so it must never be a value that is
+    published in the repository. Use the environment variable when set;
+    otherwise generate a random key once and keep it in an untracked file.
+    """
+    key = os.environ.get('SECRET_KEY')
+    if key:
+        return key
+    key_file = BASE_DIR / '.secret_key'
+    try:
+        key = key_file.read_text().strip()
+    except OSError:
+        key = ''
+    if not key:
+        from django.core.management.utils import get_random_secret_key
+        key = get_random_secret_key()
+        try:
+            key_file.write_text(key)
+            os.chmod(key_file, 0o600)
+        except OSError:
+            pass  # read-only filesystem: key lasts for this process only
+    return key
+
+
+SECRET_KEY = _load_secret_key()
 DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
 
 # Allowed hosts
@@ -149,7 +174,10 @@ SIMPLE_JWT = {
     'AUTH_COOKIE_SECURE': not DEBUG,  # True in production (HTTPS)
     'AUTH_COOKIE_HTTP_ONLY': True,
     'AUTH_COOKIE_PATH': '/',
-    'AUTH_COOKIE_SAMESITE': 'Lax' if DEBUG else 'None',
+    # The frontend is served from this same origin, so the auth cookies never
+    # need to travel on cross-site requests. 'Lax' blocks cross-site POSTs
+    # (CSRF) from carrying the session.
+    'AUTH_COOKIE_SAMESITE': 'Lax',
 }
 
 # Cookie names

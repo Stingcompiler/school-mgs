@@ -22,7 +22,7 @@ class InstallmentAdmin(admin.ModelAdmin):
 
 @admin.register(Receipt)
 class ReceiptAdmin(admin.ModelAdmin):
-    list_display = ['receipt_number', 'student', 'total_paid', 'remaining_amount', 'created_at']
+    list_display = ['receipt_number', 'student', 'amount', 'total_paid', 'remaining_amount', 'created_at']
     search_fields = ['student__name', 'receipt_number']
 
 

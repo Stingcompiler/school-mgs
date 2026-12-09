@@ -382,6 +382,9 @@ function StudentDetail() {
                                         <p className="font-mono text-gray-600 truncate">
                                             {receipt.receipt_number.slice(0, 8)}...
                                         </p>
+                                        <p className="font-bold text-primary-600">
+                                            القسط {receipt.installment_number}: {receipt.amount} ج.س
+                                        </p>
                                         <p className="text-gray-500">
                                             {new Date(receipt.created_at).toLocaleDateString('ar-SD')}
                                         </p>

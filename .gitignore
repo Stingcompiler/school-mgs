@@ -50,3 +50,6 @@ coverage.xml
 
 # mypy
 .mypy_cache/
+
+# Locally generated Django secret key
+.secret_key

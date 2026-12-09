@@ -91,7 +91,7 @@ function StudentList() {
             loadStudents();
         } catch (error) {
             console.error('Failed to delete student:', error);
-            showToast('error', 'فشل حذف الطالب');
+            showToast('error', error.message && error.message !== 'An error occurred' ? error.message : 'فشل حذف الطالب');
         } finally {
             setConfirmDialog({ isOpen: false, studentId: null });
         }
