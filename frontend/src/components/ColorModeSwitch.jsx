@@ -1,10 +1,10 @@
-import { Coffee, Moon, Sun } from 'lucide-react';
+import { Coffee, Droplets, Moon, Sun } from 'lucide-react';
 import { MODES, useColorMode } from '../lib/colorMode';
 
-const ICONS = { light: Sun, dark: Moon, warm: Coffee };
+const ICONS = { light: Sun, dark: Moon, warm: Coffee, glass: Droplets };
 
 /**
- * Three small buttons: light, dark, warm. `tone="onDark"` for coloured headers.
+ * Four small buttons: light, dark, warm, glass. `tone="onDark"` for coloured headers.
  */
 export default function ColorModeSwitch({ tone = 'default', className = '' }) {
     const [mode, setMode] = useColorMode();

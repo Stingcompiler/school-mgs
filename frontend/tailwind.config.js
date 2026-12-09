@@ -136,6 +136,8 @@ export default {
                 '@media screen': {
                     '[data-theme="dark"]': { ...variables('dark'), colorScheme: 'dark' },
                     '[data-theme="warm"]': variables('warm'),
+                    // glass: the light colours over a soft coloured backdrop (index.css frosts the surfaces)
+                    '[data-theme="glass"]': { '--page': '238 245 242' },
                 },
             });
         }),

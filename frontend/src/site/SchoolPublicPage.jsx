@@ -109,7 +109,7 @@ export default function SchoolPublicPage() {
     const hasContact = page.phone || wa || page.email || page.address || page.map_url || page.facebook_url;
 
     return (
-        <div className="min-h-screen bg-white text-gray-800" dir="rtl">
+        <div className="school-page min-h-screen bg-white text-gray-800" dir="rtl" style={{ '--school-main': theme.main, '--school-tint': theme.tint }}>
             {/* Hero */}
             <header className="relative overflow-hidden text-white" style={{ background: `linear-gradient(135deg, ${theme.dark}, ${theme.main})` }}>
                 {page.cover && <img src={page.cover} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" />}
