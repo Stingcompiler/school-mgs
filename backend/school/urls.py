@@ -16,7 +16,17 @@ from .exam_views import (
     TeacherAssignmentViewSet,
 )
 
+from .finance_views import (
+    CashSummaryView, EmployeeViewSet, ExpenseCategoryViewSet, ExpenseViewSet, PayrollRunViewSet,
+    SalaryAdvanceViewSet,
+)
+
 router = DefaultRouter()
+router.register(r'expense-categories', ExpenseCategoryViewSet, basename='expense-category')
+router.register(r'expenses', ExpenseViewSet, basename='expense')
+router.register(r'employees', EmployeeViewSet, basename='employee')
+router.register(r'salary-advances', SalaryAdvanceViewSet, basename='salary-advance')
+router.register(r'payroll-runs', PayrollRunViewSet, basename='payroll-run')
 router.register(r'subjects', SubjectViewSet, basename='subject')
 router.register(r'grade-subjects', GradeSubjectViewSet, basename='grade-subject')
 router.register(r'teacher-assignments', TeacherAssignmentViewSet, basename='teacher-assignment')
@@ -43,6 +53,7 @@ urlpatterns = [
 
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
+    path('reports/cash-summary/', CashSummaryView.as_view(), name='report-cash-summary'),
     path('students/<int:student_id>/report-card/', ReportCardView.as_view(), name='report-card'),
 
     # Dashboard stats

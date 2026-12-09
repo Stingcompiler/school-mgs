@@ -630,3 +630,152 @@ class ExamEvent(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+# ------------------------------------------------------ expenses & payroll
+
+class ExpenseCategory(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class Expense(models.Model):
+    """
+    Money spent (rent, electricity, maintenance...). Never deleted: a
+    mistake is voided by an admin with a reason and stays visible.
+    Salaries and advances are recorded through payroll, not here.
+    """
+
+    category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name='expenses')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    spent_on = models.DateField(default=timezone.localdate)
+    description = models.CharField(max_length=300)
+    payee = models.CharField(max_length=150, blank=True)
+    method = models.CharField(max_length=20, choices=Payment.METHODS, default='cash')
+    reference = models.CharField(max_length=100, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ['-spent_on', '-id']
+
+    def __str__(self):
+        return f"{self.category} - {self.amount}"
+
+
+class Employee(models.Model):
+    """Anyone the school pays a salary to (teachers, staff, workers)."""
+
+    name = models.CharField(max_length=150)
+    job_title = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    hired_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    notes = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-is_active', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class SalaryAdvance(models.Model):
+    """
+    Money advanced to an employee (سلفة), repaid by deductions from the
+    following payrolls, `monthly_deduction` at a time.
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='advances')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    monthly_deduction = models.DecimalField(
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))]
+    )
+    given_on = models.DateField(default=timezone.localdate)
+    method = models.CharField(max_length=20, choices=Payment.METHODS, default='cash')
+    notes = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['given_on', 'id']
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(monthly_deduction__lte=models.F('amount')),
+                name='advance_installment_not_above_amount',
+            ),
+        ]
+
+
+class PayrollRun(models.Model):
+    """
+    Salaries of one month. Draft lines can be edited; an admin approves;
+    then it is marked paid. Only approved and paid runs count toward
+    advance repayments and the financial summary.
+    """
+
+    STATUS_DRAFT = 'draft'
+    STATUS_APPROVED = 'approved'
+    STATUS_PAID = 'paid'
+    STATUSES = [(STATUS_DRAFT, 'مسودة'), (STATUS_APPROVED, 'معتمد'), (STATUS_PAID, 'مصروف')]
+
+    year = models.PositiveIntegerField()
+    month = models.PositiveSmallIntegerField()
+    status = models.CharField(max_length=10, choices=STATUSES, default=STATUS_DRAFT)
+    notes = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    paid_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    paid_on = models.DateField(null=True, blank=True)
+    paid_method = models.CharField(max_length=20, choices=Payment.METHODS, blank=True)
+
+    class Meta:
+        ordering = ['-year', '-month']
+        unique_together = ['year', 'month']
+        constraints = [
+            models.CheckConstraint(check=models.Q(month__gte=1, month__lte=12), name='payroll_month_valid'),
+        ]
+
+    def __str__(self):
+        return f"{self.month}/{self.year}"
+
+
+class PayrollLine(models.Model):
+    run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name='lines')
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='payroll_lines')
+    base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    allowances = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                     validators=[MinValueValidator(Decimal('0'))])
+    deductions = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                     validators=[MinValueValidator(Decimal('0'))])
+    advance_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                            validators=[MinValueValidator(Decimal('0'))])
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['employee__name']
+        unique_together = ['run', 'employee']
+
+    @property
+    def net(self):
+        return self.base_salary + self.allowances - self.deductions - self.advance_deduction

@@ -12,6 +12,8 @@ import Finance from './pages/dashboard/Finance'
 import Exams from './pages/dashboard/Exams'
 import ExamSheet from './pages/dashboard/ExamSheet'
 import ReportCard from './pages/dashboard/ReportCard'
+import Expenses from './pages/dashboard/Expenses'
+import PayrollRun from './pages/dashboard/PayrollRun'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
@@ -45,6 +47,8 @@ function App() {
                         <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
                         <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
+                        <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']}><Expenses /></RequireAuth>} />
+                        <Route path="payroll/:id" element={<RequireAuth roles={['admin', 'finance']}><PayrollRun /></RequireAuth>} />
                         <Route path="exams" element={<RequireAuth roles={EXAMS}><Exams /></RequireAuth>} />
                         <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />
                         <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />

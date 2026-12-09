@@ -24,7 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
 from .models import (
-    AcademicYear, Charge, ContactMessage, Enrollment, Exam, FeePlan, GradeLevel, Payment, Score,
+    AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
     TeacherAssignment,
     PaymentAllocation, Receipt, Result, Student, SubjectResult, UniformStatus,
 )
@@ -660,6 +660,9 @@ class DashboardStatsView(views.APIView):
                 'total_collected': payments.aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'total_outstanding': charges_net - allocated,
                 'payments_count': payments.count(),
+                'month_expenses': Expense.objects.filter(
+                    voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
+                ).aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'recent_payments': PaymentSerializer(
                     Payment.objects.select_related(
                         'enrollment__student', 'enrollment__academic_year', 'receipt'

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import { formatMoney } from '../../lib/format';
-import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck } from 'lucide-react';
+import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet } from 'lucide-react';
 
 function DashboardHome() {
     const [stats, setStats] = useState(null);
@@ -66,6 +66,13 @@ function DashboardHome() {
             icon: ClipboardCheck,
             color: 'from-violet-500 to-purple-600',
             link: '/dashboard/exams?status=submitted',
+        },
+        finance && {
+            title: 'مصروفات هذا الشهر (ج.س)',
+            value: formatMoney(finance.month_expenses),
+            icon: Wallet,
+            color: 'from-slate-500 to-slate-700',
+            link: '/dashboard/expenses',
         },
         showMessages && {
             title: 'رسائل غير مقروءة',
