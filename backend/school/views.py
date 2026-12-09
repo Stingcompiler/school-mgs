@@ -26,7 +26,7 @@ from . import password_reset, services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
     TeacherAssignment,
-    PaymentAllocation, Receipt, Result, Student, SubjectResult, UniformStatus,
+    PaymentAllocation, Receipt, Result, Stage, Student, SubjectResult, UniformStatus,
 )
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, activate_request_school, get_role
@@ -35,7 +35,7 @@ from .operator_auth import otp_ticket, two_factor_enabled
 from .serializers import (
     AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
     ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,
-    FeePlanSerializer, GradeLevelSerializer, NewEnrollmentSerializer, PaymentCreateSerializer,
+    FeePlanSerializer, GradeLevelSerializer, NewEnrollmentSerializer, PaymentCreateSerializer, StageSerializer,
     PaymentSerializer, ReceiptSerializer, ResultSerializer, StaffUserSerializer,
     StudentDetailSerializer, StudentListSerializer, StudentWriteSerializer, UserSerializer,
 )
@@ -305,6 +305,26 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
             raise ValidationError({'to_year': 'اختر العام الدراسي الجديد.'})
         counts = services.promote_all(from_year, to_year, request.user)
         return Response(counts)
+
+
+class StageViewSet(viewsets.ModelViewSet):
+    """The school's stages; its owner adds, renames, orders and turns them on or off."""
+    permission_classes = [RolePermission]
+    role_map = {'list': ALL_ROLES, 'retrieve': ALL_ROLES, '*': (ADMIN,)}
+    serializer_class = StageSerializer
+
+    def get_queryset(self):
+        qs = Stage.objects.all()
+        if self.request.query_params.get('active') == 'true':
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        stage = self.get_object()
+        if stage.grades.exists():
+            return Response({'error': 'المرحلة فيها صفوف. احذف صفوفها أو أوقف المرحلة بدلاً من حذفها.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return super().destroy(request, *args, **kwargs)
 
 
 class GradeLevelViewSet(viewsets.ModelViewSet):

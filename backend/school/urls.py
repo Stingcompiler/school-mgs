@@ -6,7 +6,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
     LoginView, LogoutView, MeView, RefreshTokenView, PasswordResetRequestView, PasswordResetConfirmView,
-    AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet,
+    AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet, StageViewSet,
     StudentViewSet, EnrollmentViewSet, ChargeViewSet, PaymentViewSet, ReceiptViewSet,
     ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet,
 )
@@ -55,6 +55,7 @@ router.register(r'exams', ExamViewSet, basename='exam')
 router.register(r'exam-subjects', ExamSubjectViewSet, basename='exam-subject')
 router.register(r'academic-years', AcademicYearViewSet, basename='academic-year')
 router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
+router.register(r'stages', StageViewSet, basename='stage')
 router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
 router.register(r'users', StaffUserViewSet, basename='staff-user')
 router.register(r'students', StudentViewSet, basename='student')

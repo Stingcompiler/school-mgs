@@ -5,7 +5,7 @@ import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from .models import AcademicYear, ExpenseCategory, GradeLevel, Subject
+from .models import AcademicYear, ExpenseCategory, GradeLevel, Stage, Subject
 
 STAGES = ['kg', 'primary', 'intermediate', 'secondary']
 
@@ -50,8 +50,15 @@ def current_year_bounds(today=None):
 def seed_school(school, stages=None):
     """Grades of the stages the school teaches are active; the others can be activated later."""
     stages = set(stages or STAGES)
+    # The built-in stages; those the school doesn't teach stay off until its owner turns them on.
+    made = {}
+    for kind in STAGES:
+        made[kind] = Stage.for_kind(school, kind)
+        if made[kind].is_active != (kind in stages):
+            made[kind].is_active = kind in stages
+            made[kind].save(update_fields=['is_active'])
     GradeLevel.objects.bulk_create([
-        GradeLevel(school=school, stage=stage, name=name, order=order,
+        GradeLevel(school=school, stage=stage, school_stage=made[stage], name=name, order=order,
                    has_specialization=spec, is_active=stage in stages)
         for stage, name, order, spec in GRADES
     ])

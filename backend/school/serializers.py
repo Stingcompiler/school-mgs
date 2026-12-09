@@ -12,7 +12,7 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, PaymentAllocation, Receipt, Result, School, StaffProfile, Student,
+    GradeLevel, Payment, PaymentAllocation, Receipt, Result, School, StaffProfile, Stage, Student,
     SubjectResult, UniformStatus, FEE_KINDS,
 )
 from .tenancy import current_school
@@ -189,12 +189,50 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class StageSerializer(serializers.ModelSerializer):
+    grade_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Stage
+        fields = ['id', 'name', 'order', 'is_active', 'kind', 'grade_count']
+        read_only_fields = ['kind']
+
+    def get_grade_count(self, obj):
+        return obj.grades.count()
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError('أدخل اسم المرحلة.')
+        return unique_in_school(self, Stage, 'name', value, 'توجد مرحلة بهذا الاسم.')
+
+    def update(self, instance, validated_data):
+        stage = super().update(instance, validated_data)
+        if 'is_active' in validated_data and not stage.is_active:
+            stage.grades.update(is_active=False)  # a stage turned off takes its grades with it
+        return stage
+
+
 class GradeLevelSerializer(serializers.ModelSerializer):
-    stage_display = serializers.CharField(source='get_stage_display', read_only=True)
+    stage_display = serializers.CharField(source='school_stage.name', read_only=True, default='')
+    school_stage = serializers.PrimaryKeyRelatedField(queryset=Stage.objects.all(), required=False)
 
     class Meta:
         model = GradeLevel
-        fields = ['id', 'stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active']
+        fields = ['id', 'stage', 'school_stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active']
+        extra_kwargs = {'stage': {'required': False}}
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['school_stage'].queryset = Stage.objects.all()  # the current school's, per request
+        return fields
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('school_stage') and not attrs.get('stage'):
+            raise serializers.ValidationError({'school_stage': 'اختر المرحلة.'})
+        if attrs.get('school_stage') and 'stage' not in attrs:
+            attrs['stage'] = attrs['school_stage'].kind
+        return attrs
 
     def validate_name(self, value):
         return unique_in_school(self, GradeLevel, 'name', value, 'يوجد صف بهذا الاسم.')

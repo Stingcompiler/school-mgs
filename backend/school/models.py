@@ -93,7 +93,7 @@ class StaffProfile(models.Model):
     ROLE_ACADEMIC = 'academic'
     ROLE_TEACHER = 'teacher'
     ROLES = [
-        (ROLE_ADMIN, 'الإدارة'),
+        (ROLE_ADMIN, 'المالك (المدير العام)'),
         (ROLE_REGISTRAR, 'التسجيل'),
         (ROLE_FINANCE, 'المالية'),
         (ROLE_ACADEMIC, 'الشؤون الأكاديمية'),
@@ -141,20 +141,58 @@ class AcademicYear(SchoolOwned):
         return cls.objects.filter(is_current=True).first()
 
 
+STAGE_KINDS = [
+    ('kg', 'رياض الأطفال'),
+    ('primary', 'الابتدائي'),
+    ('intermediate', 'المتوسط'),
+    ('secondary', 'الثانوي'),
+]
+
+
+class Stage(SchoolOwned):
+    """
+    One of the school's stages, as its owner names them: a school may have
+    one stage, or رياض / أساس / متوسط / ثانوي. Grades belong to a stage;
+    later, staff (stage managers, finance, registration) are tied to stages.
+    `kind` remembers which built-in template a stage came from, if any.
+    """
+
+    name = models.CharField(max_length=100)
+    order = models.PositiveIntegerField(default=0)
+    kind = models.CharField(max_length=20, choices=STAGE_KINDS, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='stage_name_unique_per_school'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def for_kind(cls, school, kind):
+        """The school's stage made from a built-in template, created on first use."""
+        labels = dict(STAGE_KINDS)
+        order = [k for k, _ in STAGE_KINDS].index(kind) + 1
+        stage = cls._base_manager.filter(school=school, kind=kind).first()
+        if stage is None:
+            stage = cls._base_manager.create(school=school, kind=kind, name=labels[kind], order=order * 10)
+        return stage
+
+
 class GradeLevel(SchoolOwned):
     """
-    A grade in the school's ladder (KG, primary, intermediate, secondary).
+    A grade in the school's ladder, inside one of its stages.
     `order` defines promotion: the next active grade by order.
     """
 
-    STAGES = [
-        ('kg', 'رياض الأطفال'),
-        ('primary', 'الابتدائي'),
-        ('intermediate', 'المتوسط'),
-        ('secondary', 'الثانوي'),
-    ]
+    STAGES = STAGE_KINDS
 
-    stage = models.CharField(max_length=20, choices=STAGES)
+    # The built-in template key (kept for grades made from it); the stage itself is school_stage.
+    stage = models.CharField(max_length=20, choices=STAGES, blank=True, default='')
+    school_stage = models.ForeignKey(Stage, on_delete=models.PROTECT, related_name='grades', null=True)
     name = models.CharField(max_length=100)
     order = models.PositiveIntegerField()
     has_specialization = models.BooleanField(default=False)
@@ -169,6 +207,15 @@ class GradeLevel(SchoolOwned):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if self.school_stage_id is None and self.stage:
+            if self.school_id is None:
+                from .tenancy import current_school
+                self.school = current_school()
+            if self.school_id is not None:
+                self.school_stage = Stage.for_kind(self.school, self.stage)
+        super().save(*args, **kwargs)
 
     def next_level(self):
         return GradeLevel.objects.filter(
