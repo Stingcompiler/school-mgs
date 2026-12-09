@@ -7,7 +7,7 @@
 #
 #   receive-release <commit> < release.tgz
 #
-# Each release lives in /opt/stingacademy/releases/<commit> with its own venv;
+# Each release lives in /opt/stingacademy/releases/<commit>-<time> with its own venv;
 # `current` points at the live one, so code and packages switch together.
 # Checks and migrations run before the switch; a release that does not answer
 # /healthz afterwards is rolled back.
@@ -20,7 +20,8 @@ if ! [[ "$REL" =~ ^[0-9a-f]{7,40}$ ]]; then
 fi
 
 BASE=/opt/stingacademy
-DIR="$BASE/releases/$REL"
+# A new directory per deploy, so redeploying the live commit never touches it.
+DIR="$BASE/releases/${REL:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
 APP_USER=stingacademy
 SERVICE=stingacademy-web
 PYTHON=python3.12
