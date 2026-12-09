@@ -211,12 +211,14 @@ function Messages() {
                                                     <User className="w-4 h-4 text-gray-400" />
                                                     <span>{message.name}</span>
                                                 </div>
-                                                <div className="flex items-center gap-2 text-gray-600">
-                                                    <Mail className="w-4 h-4 text-gray-400" />
-                                                    <a href={`mailto:${message.email}`} className="text-primary-600 hover:underline">
-                                                        {message.email}
-                                                    </a>
-                                                </div>
+                                                {message.email && (
+                                                    <div className="flex items-center gap-2 text-gray-600">
+                                                        <Mail className="w-4 h-4 text-gray-400" />
+                                                        <a href={`mailto:${message.email}`} className="text-primary-600 hover:underline">
+                                                            {message.email}
+                                                        </a>
+                                                    </div>
+                                                )}
                                                 {message.phone && (
                                                     <div className="flex items-center gap-2 text-gray-600">
                                                         <Phone className="w-4 h-4 text-gray-400" />
@@ -250,12 +252,14 @@ function Messages() {
 
                                             {/* Actions */}
                                             <div className="flex gap-3 mt-6 pt-4 border-t border-gray-100">
-                                                <a
-                                                    href={`mailto:${message.email}?subject=رد: ${message.subject}`}
-                                                    className="flex-1 py-2.5 rounded-xl gradient-primary text-white font-medium text-center hover:opacity-90 transition-opacity"
-                                                >
-                                                    رد عبر البريد
-                                                </a>
+                                                {message.email && (
+                                                    <a
+                                                        href={`mailto:${message.email}?subject=رد: ${message.subject}`}
+                                                        className="flex-1 py-2.5 rounded-xl gradient-primary text-white font-medium text-center hover:opacity-90 transition-opacity"
+                                                    >
+                                                        رد عبر البريد
+                                                    </a>
+                                                )}
                                                 {message.phone && (
                                                     <a
                                                         href={`https://wa.me/${message.phone.replace(/\D/g, '').replace(/^0/, '249')}`}

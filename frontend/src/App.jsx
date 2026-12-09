@@ -27,6 +27,9 @@ import Pricing from './site/Pricing'
 import TrialRequest from './site/TrialRequest'
 import ContactPage from './site/ContactPage'
 import TrackRequest from './site/TrackRequest'
+import SchoolsDirectory from './site/SchoolsDirectory'
+import SchoolPublicPage from './site/SchoolPublicPage'
+import SchoolPageEditor from './pages/dashboard/SchoolPageEditor'
 import PlatformRequests from './pages/dashboard/PlatformRequests'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
@@ -50,6 +53,8 @@ function App() {
                     <Route path="/trial" element={<TrialRequest />} />
                     <Route path="/contact" element={<ContactPage />} />
                     <Route path="/track" element={<TrackRequest />} />
+                    <Route path="/schools" element={<SchoolsDirectory />} />
+                    <Route path="/s/:slug" element={<SchoolPublicPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
@@ -76,6 +81,7 @@ function App() {
                         <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />
                         <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']}><Messages /></RequireAuth>} />
                         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
+                        <Route path="school-page" element={<RequireAuth roles={['admin']}><SchoolPageEditor /></RequireAuth>} />
                         <Route path="schools" element={<Schools />} />
                         <Route path="schools/:id" element={<SchoolSubscription />} />
                         <Route path="platform" element={<Platform />} />

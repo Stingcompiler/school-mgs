@@ -1371,3 +1371,115 @@ class PlatformRequestTests(TestCase):
         self.assertEqual(admin.staff_profile.school, school)
         again = self.console.post(f'/api/platform-requests/{lead_id}/convert/', {'slug': 'other'}, format='json')
         self.assertEqual(again.status_code, 400)
+
+
+@override_settings(MEDIA_ROOT='/private/tmp/claude-501/s/700302647897/scratchpad/test-media')
+class SchoolPageTests(TestCase):
+    """Each school's public page: activation by plan or add-on, publishing, editing and messages."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.owner = User.objects.create_superuser('owner', 'owner@example.com', 'pw-for-tests')
+        self.console = APIClient()
+        self.console.force_authenticate(self.owner)
+        self.basic = Plan.objects.get(name='الأساسية')
+        res = self.console.post('/api/schools/', {
+            'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary', 'secondary'], 'plan': self.basic.id,
+            'admin_username': 'rowad_admin', 'admin_password': 'Rowad-pass-2026',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.school = School.objects.get(slug='rowad')
+        self.admin = APIClient()
+        self.admin.force_authenticate(User.objects.get(username='rowad_admin'))
+        self.public = APIClient()
+
+    def publish(self, **extra):
+        return self.admin.patch('/api/school-page/', {
+            'is_published': True, 'tagline': 'تعليم بجودة عالية', 'about': 'مدرسة خاصة في أم درمان',
+            'highlights': [{'title': 'معامل حديثة', 'text': 'علوم وحاسوب'}], **extra,
+        }, format='json')
+
+    def test_plans_seeded_with_the_page_feature(self):
+        self.assertFalse(self.basic.includes_page)
+        self.assertTrue(Plan.objects.get(name='المتقدمة').includes_page)
+
+    def test_basic_plan_page_stays_hidden_until_the_addon(self):
+        res = self.publish()
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertFalse(res.data['access']['enabled'])
+        self.assertFalse(res.data['live'])
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').status_code, 404)
+
+        res = self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['page']['source'], 'addon')
+        page = self.public.get('/api/public/schools/rowad/')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.data['name'], 'مدرسة الرواد')
+        self.assertEqual([s['value'] for s in page.data['stages']], ['primary', 'secondary'])
+        self.assertIsNone(page.data['students'])
+        self.assertEqual([s['slug'] for s in self.public.get('/api/public/schools/').data], ['rowad'])
+
+    def test_plan_that_includes_it_and_unpublishing(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/',
+                           {'plan': Plan.objects.get(name='المتقدمة').id}, format='json')
+        self.publish()
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').status_code, 200)
+        self.admin.patch('/api/school-page/', {'is_published': False}, format='json')
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').status_code, 404)
+        self.assertEqual(self.public.get('/api/public/schools/').data, [])
+
+    def test_expired_or_suspended_school_hides_the_page(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.publish()
+        sub = self.school.subscription
+        sub.period_end = subscriptions.today() - datetime.timedelta(days=60)
+        sub.save()
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').status_code, 404)
+        sub.period_end = subscriptions.today() + datetime.timedelta(days=10)
+        sub.save()
+        self.school.is_active = False
+        self.school.save()
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').status_code, 404)
+
+    def test_only_the_school_admin_edits_and_validation(self):
+        teacher = User.objects.create_user('t1', password='x')
+        from school.models import StaffProfile
+        StaffProfile.objects.create(user=teacher, role=StaffProfile.ROLE_TEACHER, school=self.school)
+        client = APIClient()
+        client.force_authenticate(teacher)
+        self.assertEqual(client.get('/api/school-page/').status_code, 403)
+        self.assertEqual(self.public.get('/api/school-page/').status_code, 401)
+        too_many = [{'title': f'ميزة {i}'} for i in range(7)]
+        self.assertEqual(self.publish(highlights=too_many).status_code, 400)
+        self.assertEqual(self.publish(map_url='javascript:alert(1)').status_code, 400)
+
+    def test_messages_reach_the_school_inbox(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.publish()
+        url = '/api/public/schools/rowad/messages/'
+        self.assertEqual(self.public.post(url, {'name': 'ولي أمر', 'message': 'رسوم الصف الأول؟'}, format='json').status_code, 400)
+        res = self.public.post(url, {'name': 'ولي أمر', 'phone': '0912345678', 'message': 'رسوم الصف الأول؟'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        inbox = self.admin.get('/api/contact-messages/').data
+        inbox = inbox.get('results', inbox) if isinstance(inbox, dict) else inbox
+        self.assertEqual(len(inbox), 1)
+        self.assertEqual(inbox[0]['phone'], '0912345678')
+        self.admin.patch('/api/school-page/', {'accept_messages': False}, format='json')
+        self.assertEqual(self.public.post(url, {'name': 'x', 'phone': '0912345678', 'message': 'y'}, format='json').status_code, 404)
+
+    def test_logo_upload_checks_the_file(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 40), (20, 120, 60)).save(buf, 'PNG')
+        good = SimpleUploadedFile('logo.png', buf.getvalue(), content_type='image/png')
+        res = self.admin.post('/api/school-page/image/', {'kind': 'logo', 'file': good}, format='multipart')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data['logo'].startswith('/media/schools/'))
+        fake = SimpleUploadedFile('x.png', b'<svg onload=alert(1)>', content_type='image/png')
+        self.assertEqual(self.admin.post('/api/school-page/image/', {'kind': 'logo', 'file': fake}, format='multipart').status_code, 400)
+        res = self.admin.delete('/api/school-page/image/?kind=logo')
+        self.assertEqual(res.data['logo'], '')

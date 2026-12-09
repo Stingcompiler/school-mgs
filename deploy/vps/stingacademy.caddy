@@ -3,7 +3,18 @@
 # The sslip.io name works without DNS; remove it once the real domains are live.
 sabouramogran.stingdev.pro, sabouramogran.com, stingacademy.stingdev.pro, stingacademy.51-161-178-11.sslip.io {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:8500
+
+	# Uploaded school logos and covers, straight from disk.
+	handle_path /media/* {
+		root * /opt/stingacademy/media
+		header X-Content-Type-Options nosniff
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8500
+	}
 }
 
 www.sabouramogran.com {

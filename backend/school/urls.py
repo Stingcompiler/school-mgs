@@ -29,6 +29,10 @@ from .request_views import (
     PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
 )
 
+from .page_views import (
+    PublicSchoolMessageView, PublicSchoolPageView, PublicSchoolsView, SchoolPageImageView, SchoolPageView,
+)
+
 router = DefaultRouter()
 router.register(r'platform-requests', PlatformRequestViewSet, basename='platform-request')
 router.register(r'schools', SchoolViewSet, basename='school')
@@ -77,6 +81,11 @@ urlpatterns = [
     path('public/plans/', PublicPlansView.as_view(), name='public-plans'),
     path('public/requests/', PlatformRequestCreateView.as_view(), name='public-requests'),
     path('public/requests/track/', PlatformRequestTrackView.as_view(), name='public-requests-track'),
+    path('public/schools/', PublicSchoolsView.as_view(), name='public-schools'),
+    path('public/schools/<slug:slug>/', PublicSchoolPageView.as_view(), name='public-school-page'),
+    path('public/schools/<slug:slug>/messages/', PublicSchoolMessageView.as_view(), name='public-school-message'),
+    path('school-page/', SchoolPageView.as_view(), name='school-page'),
+    path('school-page/image/', SchoolPageImageView.as_view(), name='school-page-image'),
 
     # Router URLs
     path('', include(router.urls)),
