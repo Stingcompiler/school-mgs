@@ -1,8 +1,8 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, Eye, Wrench } from 'lucide-react';
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
@@ -17,10 +17,24 @@ function DashboardLayout() {
     const menuButton = useRef(null);
     const closeButton = useRef(null);
     const wasOpen = useRef(false);
-    // An expired subscription is read-only for school staff (the server
-    // refuses writes); platform admins may still fix things.
-    const readOnly = user?.subscription?.status === 'expired' && !isPlatformAdmin;
     const location = useLocation();
+    // The operator: two-step sign-in first, then read-only in schools unless
+    // a support session is on (the server enforces both; see support.py).
+    const needsTwoStep = isPlatformAdmin && !user?.security?.mfa;
+    const [support, setSupport] = useState(null);
+    const onSchoolPage = isPlatformAdmin && !PLATFORM_PATHS.some((p) => location.pathname.startsWith(p));
+    useEffect(() => {
+        if (!isPlatformAdmin || needsTwoStep) return undefined;
+        let live = true;
+        const load = () => api.supportStatus().then((d) => live && setSupport(d)).catch(() => {});
+        load();
+        window.addEventListener('support-changed', load);
+        return () => { live = false; window.removeEventListener('support-changed', load); };
+    }, [isPlatformAdmin, needsTwoStep, location.pathname]);
+    // An expired subscription is read-only for school staff (the server
+    // refuses writes); the operator writes only inside a support session.
+    const readOnly = (user?.subscription?.status === 'expired' && !isPlatformAdmin)
+        || (onSchoolPage && !support?.session);
     const familyRoles = ['admin', 'finance', 'academic', 'registrar'];
     const seesFamily = !!user?.role && hasRole(...familyRoles);
     const [familyUnread, setFamilyUnread] = useState(0);
@@ -75,6 +89,7 @@ function DashboardLayout() {
         { path: '/dashboard/requests', icon: Inbox, label: 'طلبات العملاء' },
         { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات' },
         { path: '/dashboard/analytics', icon: BarChart3, label: 'إحصائيات المنصة' },
+        { path: '/dashboard/security', icon: ShieldCheck, label: 'أمان الحساب' },
     ] : [];
     const navItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
@@ -86,7 +101,9 @@ function DashboardLayout() {
         { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'] },
         { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
-    ].filter((item) => !item.roles || hasRole(...item.roles));
+    ].filter((item) => (!item.roles || hasRole(...item.roles))
+        // Family messages are the school's; the operator sees them only if it allows.
+        && !(isPlatformAdmin && item.path === '/dashboard/family-messages' && !support?.family_messages_allowed));
 
     // The tab shows the platform page's name there, the school's name elsewhere.
     const platformPage = platformItems.find((item) => location.pathname.startsWith(item.path));
@@ -234,6 +251,7 @@ function DashboardLayout() {
                 </header>
 
                 <SubscriptionBanner subscription={user?.subscription} isAdmin={hasRole('admin')} />
+                {onSchoolPage && !needsTwoStep && <SupportBanner support={support} />}
 
                 {/* Page Content */}
                 <main
@@ -241,9 +259,89 @@ function DashboardLayout() {
                     onClickCapture={blockWrites}
                     onSubmitCapture={blockWrites}
                 >
-                    <Outlet />
+                    {needsTwoStep && location.pathname !== '/dashboard/security'
+                        ? <Navigate to="/dashboard/security" replace />
+                        : <Outlet />}
                 </main>
             </div>
+        </div>
+    );
+}
+
+const PLATFORM_PATHS = ['/dashboard/platform', '/dashboard/requests', '/dashboard/schools', '/dashboard/analytics', '/dashboard/security'];
+
+/**
+ * For the operator inside a school: read-only by default, every visit
+ * logged for the school's admin; a support session (with a reason, for an
+ * hour) allows changes.
+ */
+function SupportBanner({ support }) {
+    const [asking, setAsking] = useState(false);
+    const [reason, setReason] = useState('');
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    if (!support?.school) return null;
+    const changed = () => window.dispatchEvent(new Event('support-changed'));
+
+    const start = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+            await api.startSupport(reason);
+            setAsking(false);
+            setReason('');
+            changed();
+        } catch (err) {
+            setError(err.data?.reason?.[0] || err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+    const end = async () => {
+        setBusy(true);
+        try { await api.endSupport(); changed(); } finally { setBusy(false); }
+    };
+
+    if (support.session) {
+        const until = new Date(support.session.expires_at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+        return (
+            <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex flex-wrap items-center gap-3 print:hidden">
+                <Wrench className="w-5 h-5 shrink-0" />
+                <span className="flex-1 min-w-48">
+                    <strong>وضع الدعم مفعّل</strong> حتى {until} — {support.session.reason}. كل تعديل يُسجَّل ويراه مدير المدرسة.
+                </span>
+                <button type="button" onClick={end} disabled={busy}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold disabled:opacity-50">إنهاء وضع الدعم</button>
+            </div>
+        );
+    }
+    return (
+        <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 text-sm print:hidden">
+            <div className="flex flex-wrap items-center gap-3">
+                <Eye className="w-5 h-5 shrink-0" />
+                <span className="flex-1 min-w-48">
+                    تشاهد بيانات <strong>{support.school.name}</strong> للقراءة فقط. دخولك مسجّل ويراه مدير المدرسة.
+                </span>
+                {!asking && (
+                    <button type="button" onClick={() => setAsking(true)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold">تفعيل وضع الدعم</button>
+                )}
+            </div>
+            {asking && (
+                <form onSubmit={start} className="mt-3 flex flex-wrap gap-2">
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required autoFocus
+                        placeholder="سبب الدعم، مثلاً: تصحيح رسوم طالب بطلب المدير"
+                        className="flex-1 min-w-56 px-3 py-2 rounded-lg border border-blue-200 bg-white text-gray-800" />
+                    <button type="submit" disabled={busy}
+                        className="px-3 py-2 rounded-lg bg-blue-600 text-white font-bold disabled:opacity-50">
+                        بدء ({support.session_minutes} دقيقة)
+                    </button>
+                    <button type="button" onClick={() => { setAsking(false); setError(''); }}
+                        className="px-3 py-2 rounded-lg text-blue-800">إلغاء</button>
+                    {error && <p className="w-full text-red-700">{error}</p>}
+                </form>
+            )}
         </div>
     );
 }

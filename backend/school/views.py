@@ -30,6 +30,8 @@ from .models import (
 )
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, TEACHER, RolePermission, activate_request_school, get_role
+from . import login_guard
+from .support import otp_ticket, two_factor_enabled
 from .serializers import (
     AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
     ContactMessageSerializer, EnrollmentDetailSerializer, EnrollmentSerializer,
@@ -90,11 +92,17 @@ class LoginView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        ip = login_guard.client_ip(request)
+        if login_guard.blocked(identifier, ip):
+            return Response({'error': login_guard.BLOCKED_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
         user = authenticate(username=_login_username(identifier), password=password)
 
         if user is None:
+            login_guard.record_failure(identifier, ip)
             return Response({'error': 'اسم المستخدم أو البريد الإلكتروني أو كلمة المرور غير صحيحة.'},
                             status=status.HTTP_401_UNAUTHORIZED)
+        login_guard.clear(identifier, ip)
 
         if get_role(user) is None:
             return Response(
@@ -102,16 +110,25 @@ class LoginView(views.APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        refresh = RefreshToken.for_user(user)
-        user.last_login = timezone.now()
-        user.save(update_fields=['last_login'])
+        if two_factor_enabled(user):
+            # Password right; the app code comes next (support.LoginOtpView).
+            return Response({'otp_required': True, 'ticket': otp_ticket(user)})
+        return signed_in_response(request, user, mfa=False)
 
-        response = Response({'message': 'Login successful', 'user': UserSerializer(user).data})
-        _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
-                         settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
-        _set_auth_cookie(response, settings.REFRESH_TOKEN_COOKIE, str(refresh),
-                         settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'])
-        return response
+
+def signed_in_response(request, user, mfa):
+    """Set the sign-in cookies. `mfa` marks a two-step sign-in, which the operator needs."""
+    refresh = RefreshToken.for_user(user)
+    refresh['mfa'] = bool(mfa)
+    user.last_login = timezone.now()
+    user.save(update_fields=['last_login'])
+    data = UserSerializer(user, context={'request': request, 'mfa': bool(mfa)}).data
+    response = Response({'message': 'Login successful', 'user': data})
+    _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
+                     settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
+    _set_auth_cookie(response, settings.REFRESH_TOKEN_COOKIE, str(refresh),
+                     settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'])
+    return response
 
 
 class LogoutView(views.APIView):

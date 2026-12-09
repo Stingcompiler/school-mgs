@@ -33,6 +33,7 @@ import NotFound from './site/NotFound';
 import { PortalActivate, PortalConversation, PortalFees, PortalFrame, PortalHome, PortalMessages, PortalNewMessage, PortalReceipt, PortalResults, PortalSchools, PortalSession, PortalSignIn } from './portal/PortalPages';
 import SchoolPageEditor from './pages/dashboard/SchoolPageEditor'
 import PlatformRequests from './pages/dashboard/PlatformRequests'
+import AccountSecurity from './pages/dashboard/AccountSecurity'
 import Messages from './pages/dashboard/Messages'
 import { FamilyConversation, FamilyMessages } from './pages/dashboard/FamilyMessages';
 import Settings from './pages/dashboard/Settings'
@@ -106,6 +107,7 @@ function App() {
                         <Route path="platform" element={<Platform />} />
                         <Route path="analytics" element={<PlatformAnalytics />} />
                         <Route path="requests" element={<PlatformRequests />} />
+                        <Route path="security" element={<AccountSecurity />} />
                         <Route path="*" element={<NotFound inDashboard />} />
                     </Route>
                     <Route path="*" element={<NotFound />} />
