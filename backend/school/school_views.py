@@ -75,6 +75,10 @@ class SchoolSerializer(serializers.ModelSerializer):
     plan = serializers.PrimaryKeyRelatedField(queryset=Plan.objects.filter(is_active=True), write_only=True,
                                               required=False)
     trial_days = serializers.IntegerField(write_only=True, required=False, min_value=0, max_value=365)
+    # Or, instead of a new admin: an existing owner account that will also run this school.
+    owner = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(staff_profile__role=StaffProfile.ROLE_ADMIN, is_active=True),
+        write_only=True, required=False, allow_null=True)
     students_count = serializers.SerializerMethodField()
     staff_count = serializers.IntegerField(read_only=True, default=0)
     subscription = serializers.SerializerMethodField()
@@ -82,7 +86,7 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ['id', 'name', 'slug', 'address', 'phone', 'is_active', 'created_at',
-                  'admin_username', 'admin_password', 'admin_email', 'stages', 'plan', 'trial_days',
+                  'admin_username', 'admin_password', 'admin_email', 'owner', 'stages', 'plan', 'trial_days',
                   'students_count', 'staff_count', 'subscription']
         read_only_fields = ['id', 'created_at']
 
@@ -95,6 +99,8 @@ class SchoolSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         username = (attrs.get('admin_username') or '').strip()
+        if self.instance is None and username and attrs.get('owner'):
+            raise ValidationError({'owner': 'اختر مالكاً حالياً أو حساب مدير جديداً، لا الاثنين.'})
         if self.instance is None and username:
             if User.objects.filter(username=username).exists():
                 raise ValidationError({'admin_username': 'اسم الدخول مستخدم.'})
@@ -115,6 +121,7 @@ class SchoolSerializer(serializers.ModelSerializer):
         stages = validated_data.pop('stages', None)
         plan = validated_data.pop('plan', None)
         trial_days = validated_data.pop('trial_days', None)
+        owner = validated_data.pop('owner', None)
         school = School.objects.create(**validated_data)
         seed_school(school, stages)
         subscriptions.log('school_created', user, school, school.name)
@@ -124,10 +131,14 @@ class SchoolSerializer(serializers.ModelSerializer):
             admin.set_password(password)
             admin.save()
             StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
+        elif owner is not None:
+            from .models import SchoolOwnership
+            SchoolOwnership.objects.create(user=owner, school=school, added_by=user)
+            subscriptions.log('owner_linked', user, school, owner.username)
         return school
 
     def update(self, instance, validated_data):
-        for key in ('admin_username', 'admin_password', 'admin_email', 'stages', 'plan', 'trial_days'):
+        for key in ('admin_username', 'admin_password', 'admin_email', 'owner', 'stages', 'plan', 'trial_days'):
             validated_data.pop(key, None)
         user = self.context['request'].user
         if 'is_active' in validated_data and validated_data['is_active'] != instance.is_active:
@@ -318,7 +329,9 @@ def _masked(email):
 class OwnerAccountsView(views.APIView):
     """
     The platform's list of owner accounts (المالك) and the schools each runs.
-    Account details only: never anything from inside the schools.
+    Account details only: never anything from inside the schools. Schools
+    join an owner only when created (SchoolSerializer.owner, or their own
+    request), never afterwards.
     """
     permission_classes = [PlatformAdminPermission]
 
@@ -342,47 +355,6 @@ class OwnerAccountsView(views.APIView):
                 'two_factor': two_factor_enabled(u), 'schools': schools,
             })
         return Response(rows)
-
-
-class OwnerSchoolsView(views.APIView):
-    """POST {school}: the owner also runs this school. DELETE ?school=: no longer."""
-    permission_classes = [PlatformAdminPermission]
-
-    def _owner(self, user_id):
-        owner = User.objects.filter(pk=user_id, staff_profile__role=StaffProfile.ROLE_ADMIN).select_related(
-            'staff_profile__school').first()
-        if owner is None:
-            raise NotFound('حساب مالك غير موجود.')
-        return owner
-
-    def _school(self, value):
-        try:
-            school = School.objects.filter(pk=int(value)).first()
-        except (TypeError, ValueError):
-            school = None
-        if school is None:
-            raise ValidationError({'school': 'اختر مدرسة.'})
-        return school
-
-    def post(self, request, user_id):
-        from .models import SchoolOwnership
-        owner, school = self._owner(user_id), self._school(request.data.get('school'))
-        if school.pk == owner.staff_profile.school_id or SchoolOwnership.objects.filter(
-                user=owner, school=school).exists():
-            raise ValidationError({'school': 'يدير هذه المدرسة بالفعل.'})
-        SchoolOwnership.objects.create(user=owner, school=school, added_by=request.user)
-        subscriptions.log('owner_linked', request.user, school, owner.username)
-        return Response(status=status.HTTP_201_CREATED)
-
-    def delete(self, request, user_id):
-        from .models import SchoolOwnership
-        owner, school = self._owner(user_id), self._school(request.query_params.get('school'))
-        if school.pk == owner.staff_profile.school_id:
-            raise ValidationError({'school': 'هذه مدرسته الأصلية؛ تُدار من حسابات المدرسة نفسها.'})
-        deleted, _ = SchoolOwnership.objects.filter(user=owner, school=school).delete()
-        if deleted:
-            subscriptions.log('owner_unlinked', request.user, school, owner.username)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ------------------------------------------------------------------ console

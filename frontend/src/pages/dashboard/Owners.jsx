@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { KeyRound, Plus, UserCog, X } from 'lucide-react';
+import { KeyRound, UserCog } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate } from '../../lib/format';
@@ -13,9 +13,7 @@ import { errorText, formatDate } from '../../lib/format';
 function Owners() {
     const { isPlatformAdmin } = useAuth();
     const [owners, setOwners] = useState(null);
-    const [schools, setSchools] = useState([]);
     const [search, setSearch] = useState('');
-    const [adding, setAdding] = useState({});
     const [result, setResult] = useState(null);
     const [toast, setToast] = useState(null);
     const notify = (type, message) => {
@@ -27,35 +25,8 @@ function Owners() {
     useEffect(() => {
         if (!isPlatformAdmin) return;
         load();
-        api.getSchools().then(setSchools).catch(() => {});
     }, [isPlatformAdmin]);
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
-
-    const link = async (owner) => {
-        const school = adding[owner.id];
-        if (!school) return;
-        const name = schools.find((s) => String(s.id) === school)?.name;
-        if (!window.confirm(`سيدير ${owner.username} مدرسة «${name}» من حسابه نفسه، بكل صلاحيات المالك فيها. متابعة؟`)) return;
-        try {
-            await api.linkOwnerSchool(owner.id, Number(school));
-            notify('success', 'رُبط الحساب بالمدرسة');
-            setAdding({ ...adding, [owner.id]: '' });
-            load();
-        } catch (err) {
-            notify('error', errorText(err, 'تعذر الربط'));
-        }
-    };
-
-    const unlink = async (owner, school) => {
-        if (!window.confirm(`إلغاء إدارة ${owner.username} لمدرسة «${school.name}»؟ تبقى بيانات المدرسة كما هي.`)) return;
-        try {
-            await api.unlinkOwnerSchool(owner.id, school.id);
-            notify('success', 'أُلغي الربط');
-            load();
-        } catch (err) {
-            notify('error', errorText(err, 'تعذر إلغاء الربط'));
-        }
-    };
 
     const sendLink = async (owner) => {
         const home = owner.schools.find((s) => s.home);
@@ -80,8 +51,8 @@ function Owners() {
             <div>
                 <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><UserCog className="w-7 h-7 text-primary-600" /> حسابات الملاك</h1>
                 <p className="text-gray-500">
-                    مالك المدرسة (المدير العام) وما يديره من مدارس. يمكن لحساب واحد أن يدير أكثر من مدرسة: اربطه بها من هنا،
-                    فيتنقّل بينها من أعلى لوحته. لا تظهر هنا أي بيانات من داخل المدارس.
+                    مالك المدرسة (المدير العام) وما يديره من مدارس. تُضاف المدرسة إلى حساب مالك عند إنشائها فقط: يطلبها المالك
+                    من لوحته فتُضاف لحسابه حين تُنشأ، أو تختاره عند إنشاء المدرسة. لا تظهر هنا أي بيانات من داخل المدارس.
                 </p>
             </div>
 
@@ -106,7 +77,6 @@ function Owners() {
                 ) : shown.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد حسابات.</p> : (
                     <div className="divide-y divide-gray-100">
                         {shown.map((o) => {
-                            const free = schools.filter((s) => !o.schools.some((x) => x.id === s.id));
                             return (
                                 <div key={o.id} className="py-4 flex flex-wrap items-start justify-between gap-4">
                                     <div className="min-w-0">
@@ -125,11 +95,7 @@ function Owners() {
                                                 <span key={s.id} className={`inline-flex items-center gap-1 ps-3 pe-1 py-1 rounded-lg text-sm border ${s.home ? 'bg-primary-50 border-primary-100 text-primary-800' : 'bg-gray-50 border-gray-100 text-gray-700'}`}>
                                                     <Link to={`/dashboard/schools/${s.id}`} className="hover:underline">{s.name}</Link>
                                                     {!s.is_active && <span className="text-xs text-red-500">(موقوفة)</span>}
-                                                    {s.home ? <span className="text-xs text-primary-600 pe-2">الأصلية</span> : (
-                                                        <button onClick={() => unlink(o, s)} aria-label={`إلغاء ربط ${s.name}`} className="p-1 text-red-500 hover:bg-red-50 rounded">
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    )}
+                                                    {s.home && <span className="text-xs text-primary-600 pe-2">الأولى</span>}
                                                 </span>
                                             ))}
                                         </div>
@@ -139,17 +105,6 @@ function Owners() {
                                             <button onClick={() => sendLink(o)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm bg-gray-100 text-gray-700 hover:bg-gray-200">
                                                 <KeyRound className="w-4 h-4" /> {o.activated ? 'رابط كلمة مرور' : 'إعادة رابط التفعيل'}
                                             </button>
-                                        )}
-                                        {free.length > 0 && (
-                                            <span className="inline-flex items-center gap-1">
-                                                <select value={adding[o.id] || ''} onChange={(e) => setAdding({ ...adding, [o.id]: e.target.value })}
-                                                    aria-label={`مدرسة أخرى يديرها ${o.username}`} className="px-3 py-2 rounded-xl border border-gray-200 text-sm max-w-52">
-                                                    <option value="">إدارة مدرسة أخرى…</option>
-                                                    {free.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                                </select>
-                                                <button onClick={() => link(o)} disabled={!adding[o.id]} aria-label="ربط"
-                                                    className="p-2 rounded-xl gradient-primary text-white disabled:opacity-40"><Plus className="w-4 h-4" /></button>
-                                            </span>
                                         )}
                                     </div>
                                 </div>

@@ -568,16 +568,12 @@ class ApiService {
         return this.request('/platform/owners/');
     }
 
-    linkOwnerSchool(userId, school) {
-        return this.request(`/platform/owners/${userId}/schools/`, { method: 'POST', body: JSON.stringify({ school }) });
-    }
-
-    unlinkOwnerSchool(userId, school) {
-        return this.request(`/platform/owners/${userId}/schools/?school=${school}`, { method: 'DELETE' });
-    }
-
     getMySchools() {
         return this.request('/my-schools/');
+    }
+
+    requestSchool(data) {
+        return this.request('/my-schools/', { method: 'POST', body: JSON.stringify(data) });
     }
 
     saveSchool(school) {

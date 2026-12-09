@@ -2375,39 +2375,62 @@ class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
         data = data.get('results', data) if isinstance(data, dict) else data
         return {row['student_code'] for row in data}
 
-    def test_operator_links_owner_and_owner_switches(self):
-        # Not linked yet: asking for the other school changes nothing.
+    def test_owner_gets_a_school_only_when_it_is_created(self):
+        # Not theirs: asking for the other school changes nothing, and there is no later "link".
         self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})
         self.assertEqual(self.client.get('/api/auth/me/').data['schools'], [])
+        self.assertIn(self.platform.post(f'/api/platform/owners/{self.admin.pk}/schools/',
+                                            {'school': self.other.pk}, format='json').status_code, (404, 405))
 
+        # The owner asks for another school from their dashboard...
+        _, clerk = self.make_user(StaffProfile.ROLE_REGISTRAR, 'clerk')
+        body = {'school_name': 'مدرسة الفرع الثاني', 'phone': '0912345678', 'city': 'بحري'}
+        self.assertEqual(clerk.post('/api/my-schools/', body, format='json').status_code, 403)
+        self.assertEqual(self.client.post('/api/my-schools/', body, format='json').status_code, 201)
+        self.assertEqual(self.client.post('/api/my-schools/', body, format='json').status_code, 400)  # one open
+        lead = self.platform.get('/api/platform-requests/').data['results'][0]
+        self.assertEqual(lead['owner_account']['username'], 'admin')
+        # ...and when the platform creates it, it joins their account (no new admin account).
+        users_before = User.objects.count()
+        res = self.platform.post(f"/api/platform-requests/{lead['id']}/convert/",
+                                 {'slug': 'branch-two', 'stages': ['primary'], 'admin_username': 'ignored',
+                                  'admin_password': 'Strong-pass-123'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.count(), users_before)
+        new = School.objects.get(slug='branch-two')
+        me = self.client.get('/api/auth/me/').data
+        self.assertEqual({s['id'] for s in me['schools']}, {self.school.pk, new.pk})
+
+        # Or the operator picks the existing owner when creating a school.
+        res = self.platform.post('/api/schools/', {'name': 'مدرسة ثالثة', 'slug': 'third', 'stages': ['primary'],
+                                                    'owner': self.admin.pk}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        res = self.platform.post('/api/schools/', {'name': 'مدرسة رابعة', 'slug': 'fourth', 'stages': ['primary'],
+                                                    'owner': self.admin.pk, 'admin_username': 'x',
+                                                    'admin_password': 'Strong-pass-123'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        third = School.objects.get(slug='third')
+
+        me = self.client.get('/api/auth/me/').data
+        self.assertEqual(len(me['schools']), 3)
+        self.assertEqual(me['school']['id'], self.school.pk)
+        self.assertEqual(self.codes(self.client), {'A1'})
+        me = self.client.get('/api/auth/me/', HTTP_X_SCHOOL=str(third.pk)).data
+        self.assertEqual(me['school']['id'], third.pk)
+        from school.models import Stage
+        stages = {st['name'] for st in self.client.get('/api/stages/', HTTP_X_SCHOOL=str(third.pk)).data}
+        self.assertEqual(stages, {st.name for st in Stage._base_manager.filter(school=third)})
+        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})  # still not theirs
+        overview = {r['name']: r for r in self.client.get('/api/my-schools/').data}
+        self.assertEqual(set(overview), {self.school.name, new.name, third.name})
+        self.assertEqual(overview[self.school.name]['students'], 1)
         owners = self.platform.get('/api/platform/owners/').data
         row = next(r for r in owners if r['username'] == 'admin')
         self.assertEqual(row['email'], 'a***@example.com')  # masked for the operator
-        self.assertEqual([s['name'] for s in row['schools']], [self.school.name])
-        url = f'/api/platform/owners/{self.admin.pk}/schools/'
-        self.assertEqual(self.client.post(url, {'school': self.other.pk}, format='json').status_code, 403)
-        self.assertEqual(self.platform.post(url, {'school': self.other.pk}, format='json').status_code, 201)
-        self.assertEqual(self.platform.post(url, {'school': self.other.pk}, format='json').status_code, 400)
-
-        me = self.client.get('/api/auth/me/').data
-        self.assertEqual({s['id'] for s in me['schools']}, {self.school.pk, self.other.pk})
-        self.assertEqual(me['school']['id'], self.school.pk)
-        self.assertEqual(self.codes(self.client), {'A1'})
-        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'B1'})
-        me = self.client.get('/api/auth/me/', HTTP_X_SCHOOL=str(self.other.pk)).data
-        self.assertEqual(me['school']['id'], self.other.pk)
-        overview = {r['name']: r for r in self.client.get('/api/my-schools/').data}
-        self.assertEqual(set(overview), {self.school.name, self.other.name})
-        self.assertEqual(overview[self.school.name]['students'], 1)
+        self.assertEqual(len(row['schools']), 3)
 
         # Staff never switch, even when the header names a school.
-        _, clerk = self.make_user(StaffProfile.ROLE_REGISTRAR, 'clerk')
-        self.assertEqual(self.codes(clerk, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})
+        self.assertEqual(self.codes(clerk, HTTP_X_SCHOOL=str(third.pk)), {'A1'})
         self.assertEqual(clerk.get('/api/my-schools/').status_code, 403)
-        # The linked owner counts as the other school's admin for the platform.
-        admins = self.platform.get(f'/api/schools/{self.other.pk}/admins/').data
+        admins = self.platform.get(f'/api/schools/{third.pk}/admins/').data
         self.assertEqual([a['username'] for a in admins], ['admin'])
-
-        self.assertEqual(self.platform.delete(f'{url}?school={self.school.pk}').status_code, 400)  # their own
-        self.assertEqual(self.platform.delete(f'{url}?school={self.other.pk}').status_code, 204)
-        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})
