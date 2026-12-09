@@ -6,6 +6,7 @@ import {
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
+import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
 
@@ -207,7 +208,8 @@ function DashboardLayout() {
                             <Menu className="w-6 h-6" />
                         </button>
                         <div className="flex items-center gap-4">
-                            <span className="text-sm text-gray-500">
+                            <ColorModeSwitch />
+                            <span className="hidden sm:inline text-sm text-gray-500">
                                 مرحباً، <span className="font-medium text-gray-800">{user?.username || 'Admin'}</span>
                             </span>
                         </div>

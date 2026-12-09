@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import portalApi from './api';
 import BrandMark from '../components/BrandMark';
+import ColorModeSwitch from '../components/ColorModeSwitch';
 import { PLATFORM_NAME } from '../lib/brand';
 import { OUTCOME_LABELS, formatDate, formatMoney } from '../lib/format';
 import { themeOf } from '../lib/schoolThemes';
@@ -28,7 +29,8 @@ function Spinner() {
 
 function Footer() {
     return (
-        <footer className="py-8 text-center text-xs text-gray-400 print:hidden">
+        <footer className="py-8 flex flex-col items-center gap-3 text-xs text-gray-400 print:hidden">
+            <ColorModeSwitch />
             <Link to="/" className="inline-flex items-center gap-1.5 hover:text-gray-600">
                 <BrandMark className="w-4 h-4" /> تعمل على {PLATFORM_NAME}
             </Link>
@@ -133,7 +135,7 @@ function SchoolHeading({ school, theme, subtitle }) {
     return (
         <div className="text-center">
             <SchoolLogo school={school} className="w-16 h-16 mx-auto shadow-sm" />
-            <h1 className="mt-4 text-xl font-extrabold" style={{ color: theme.dark }}>{school.name}</h1>
+            <h1 className="mt-4 text-xl font-extrabold" style={{ color: theme.ink }}>{school.name}</h1>
             <p className="mt-1 text-gray-500">{subtitle}</p>
         </div>
     );
@@ -227,7 +229,7 @@ export function PortalSignIn() {
             <div className="mt-4 bg-white/70 rounded-2xl p-4 text-sm text-gray-600 space-y-2">
                 <p className="flex gap-2"><KeyRound className="w-4 h-4 mt-0.5 shrink-0" style={{ color: theme.main }} />
                     <span>أول مرة، أو نسيت كلمة المرور؟ اطلب رمز دخول من إدارة المدرسة ثم{' '}
-                        <Link to={`/portal/${school.slug}/activate`} className="font-bold underline" style={{ color: theme.dark }}>فعّل حسابك بالرمز</Link>.
+                        <Link to={`/portal/${school.slug}/activate`} className="font-bold underline" style={{ color: theme.ink }}>فعّل حسابك بالرمز</Link>.
                     </span>
                 </p>
             </div>
@@ -699,7 +701,7 @@ export function PortalResults() {
                         <div className="mx-5 mb-4 grid grid-cols-2 gap-2 text-center">
                             <div className="rounded-2xl p-3" style={{ background: theme.tint }}>
                                 <p className="text-xs text-gray-500">النسبة</p>
-                                <p className="text-2xl font-extrabold" style={{ color: theme.dark }}>{exam.percentage != null ? `${Number(exam.percentage)}%` : '—'}</p>
+                                <p className="text-2xl font-extrabold" style={{ color: theme.ink }}>{exam.percentage != null ? `${Number(exam.percentage)}%` : '—'}</p>
                             </div>
                             <div className="rounded-2xl bg-gray-50 p-3">
                                 <p className="text-xs text-gray-500">{exam.rank ? 'الترتيب' : 'المجموع'}</p>
@@ -979,7 +981,7 @@ export function PortalConversation() {
             {c.status === 'closed' ? (
                 <p className="text-sm text-gray-600 bg-white rounded-2xl px-4 py-3">
                     أُغلقت هذه المحادثة. إن احتجت شيئاً آخر{' '}
-                    <Link to={`/portal/${school.slug}/messages/new`} className="font-bold underline" style={{ color: theme.dark }}>ابدأ رسالة جديدة</Link>.
+                    <Link to={`/portal/${school.slug}/messages/new`} className="font-bold underline" style={{ color: theme.ink }}>ابدأ رسالة جديدة</Link>.
                 </p>
             ) : !c.enabled ? (
                 <p className="text-sm text-amber-800 bg-amber-50 rounded-2xl px-4 py-3">{c.notice || 'إرسال الرسائل متوقف حالياً.'}</p>
