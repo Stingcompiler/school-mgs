@@ -31,6 +31,7 @@ function Button({ children, variant = 'primary', ...props }) {
     };
     return (
         <button
+            data-write
             {...props}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50 ${styles[variant]} ${props.className || ''}`}
         >
