@@ -1,9 +1,12 @@
 import datetime
+import tempfile
+from pathlib import Path
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -1533,8 +1536,8 @@ class SchoolPageTests(TestCase):
         self.assertEqual(res.data['logo'], '')
 
 
-class PortalTests(Fixture):
-    """Parent and student portal: codes, activation, sign-in, isolation and fees."""
+class PortalFixture(Fixture):
+    """A school with the portal add-on, two siblings (P1, P2) and another family (P3)."""
 
     def setUp(self):
         super().setUp()
@@ -1570,6 +1573,10 @@ class PortalTests(Fixture):
             'school': self.school.slug, 'kind': kind, 'identifier': identifier, 'code': code,
             'password': password}, format='json')
         return client, res
+
+
+class PortalTests(PortalFixture):
+    """Parent and student portal: codes, activation, sign-in, isolation and fees."""
 
     def test_code_needs_portal_in_plan_and_office_role(self):
         self.sub.portal_addon = False
@@ -1745,3 +1752,103 @@ class PortalResultsTests(ExamFixture):
         self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 403)
         self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/results/').status_code, 200)
         self.assertEqual(parent.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 200)
+
+
+@override_settings(MEDIA_ROOT=Path(tempfile.mkdtemp(prefix='msg-test-')))
+class FamilyMessageTests(PortalFixture):
+    """Portal phase 3: conversations routed by topic, attachments, limits."""
+
+    def start(self, client, student=None, topic='fees', **extra):
+        data = {'student': (student or self.s1).pk, 'topic': topic, 'subject': 'استفسار', 'body': 'السلام عليكم', **extra}
+        return client.post('/api/portal/conversations/', data, format='multipart' if 'attachment' in extra else 'json')
+
+    def test_topic_routes_to_the_right_office_and_reply_reaches_the_family(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        res = self.start(parent)
+        self.assertEqual(res.status_code, 201, res.data)
+        conv = res.data['id']
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+        self.assertEqual(finance.get('/api/family-messages/summary/').data['unread'], 1)
+        self.assertEqual(academic.get('/api/family-messages/').data['conversations'], [])
+        self.assertEqual(academic.get(f'/api/family-messages/{conv}/').status_code, 404)
+        self.assertEqual(len(self.client.get('/api/family-messages/').data['conversations']), 1)  # admin sees all
+
+        res = finance.post(f'/api/family-messages/{conv}/reply/', {'body': 'تم استلام دفعتكم'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(parent.get('/api/portal/me/').data['unread_messages'], 1)
+        detail = parent.get(f'/api/portal/conversations/{conv}/').data
+        self.assertEqual(detail['status'], 'answered')
+        self.assertEqual(detail['messages'][1]['sender'], 'المحاسبة')
+        self.assertNotIn('staff_name', detail['messages'][1])  # staff names stay inside the school
+        self.assertEqual(parent.get('/api/portal/me/').data['unread_messages'], 0)
+
+        # Reassigning moves it to the academic office.
+        finance.post(f'/api/family-messages/{conv}/reassign/', {'topic': 'results'}, format='json')
+        self.assertEqual(finance.get(f'/api/family-messages/{conv}/').status_code, 404)
+        self.assertEqual(academic.get(f'/api/family-messages/{conv}/').status_code, 200)
+        # Closed: the family can no longer reply there.
+        self.client.post(f'/api/family-messages/{conv}/close/')
+        self.assertEqual(parent.post(f'/api/portal/conversations/{conv}/reply/', {'body': 'شكراً'},
+                                     format='json').status_code, 400)
+
+    def test_family_sees_only_own_conversations_and_children(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        other, _ = self.activate_portal(self.issue(self.s3), identifier='0999999999')
+        conv = self.start(parent).data['id']
+        self.assertEqual(self.start(parent, student=self.s3).status_code, 400)  # not their child
+        self.assertEqual(other.get(f'/api/portal/conversations/{conv}/').status_code, 404)
+        self.assertEqual(other.get('/api/portal/conversations/').data['conversations'], [])
+        # Staff sessions cannot read the portal side, nor portal sessions the staff side.
+        self.assertEqual(parent.get('/api/family-messages/').status_code, 401)
+
+    def test_attachments_are_checked_and_private(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        fake = SimpleUploadedFile('receipt.pdf', b'not a pdf', content_type='application/pdf')
+        self.assertEqual(self.start(parent, attachment=fake).status_code, 400)
+        pdf = SimpleUploadedFile('receipt.pdf', b'%PDF-1.4 test', content_type='application/pdf')
+        conv = self.start(parent, attachment=pdf).data['id']
+        msg = parent.get(f'/api/portal/conversations/{conv}/').data['messages'][0]
+        self.assertTrue(msg['attachment']['url'].startswith('/api/portal/attachments/'))
+        res = parent.get(msg['attachment']['url'])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(b''.join(res.streaming_content), b'%PDF-1.4 test')
+        other, _ = self.activate_portal(self.issue(self.s3), identifier='0999999999')
+        self.assertEqual(other.get(msg['attachment']['url']).status_code, 404)
+        staff_msg = self.client.get(f'/api/family-messages/{conv}/').data['messages'][0]
+        self.assertEqual(self.client.get(staff_msg['attachment']['url']).status_code, 200)
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+        self.assertEqual(academic.get(staff_msg['attachment']['url']).status_code, 404)
+
+    def test_daily_limit_pause_and_read_only(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        for _ in range(5):
+            self.assertEqual(self.start(parent).status_code, 201)
+        self.assertEqual(self.start(parent).status_code, 400)
+        self.client.patch('/api/portal-settings/', {'portal_messages': False,
+                                                    'portal_messages_notice': 'الرسائل متوقفة في العطلة'}, format='json')
+        res = self.start(parent)
+        self.assertEqual(res.status_code, 403)
+        self.assertIn('العطلة', str(res.data))
+        self.assertEqual(parent.get('/api/portal/conversations/').data['notice'], 'الرسائل متوقفة في العطلة')
+
+    def test_new_conversation_emails_the_office_when_chosen(self):
+        from django.core import mail
+        head, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'head')
+        User.objects.filter(pk=head.pk).update(email='head@example.com')
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.start(parent)
+        self.assertEqual(len(mail.outbox), 0)
+        self.client.patch('/api/portal-settings/', {'portal_notify_email': True}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.start(parent)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['head@example.com'])
+
+    def test_canned_replies_written_by_admin(self):
+        res = self.client.post('/api/canned-replies/', {'title': 'استلام', 'body': 'تم استلام دفعتكم'}, format='json')
+        self.assertEqual(res.status_code, 201)
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(len(finance.get('/api/canned-replies/').data), 1)
+        self.assertEqual(finance.post('/api/canned-replies/', {'title': 'x', 'body': 'y'}, format='json').status_code, 403)
