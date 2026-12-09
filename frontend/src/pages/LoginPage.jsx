@@ -17,7 +17,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname || '/dashboard';
+  const from = location.state?.from?.pathname;
 
   useEffect(() => { document.title = `تسجيل الدخول · ${PLATFORM_NAME}`; }, []);
 
@@ -27,8 +27,9 @@ function LoginPage() {
     setLoading(true);
 
     try {
-      await login(username, password);
-      navigate(from, { replace: true });
+      const { user } = await login(username, password);
+      // Operators start on the platform's own dashboard.
+      navigate(from || (user?.is_platform_admin ? '/dashboard/platform' : '/dashboard'), { replace: true });
     } catch (err) {
       setError(err.message || 'فشل تسجيل الدخول');
     } finally {
@@ -71,7 +72,7 @@ function LoginPage() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="login-username" className="block text-gray-700 font-medium mb-2">اسم المستخدم</label>
+              <label htmlFor="login-username" className="block text-gray-700 font-medium mb-2">اسم المستخدم أو البريد الإلكتروني</label>
               <div className="relative">
                 <User className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                 <input
@@ -85,7 +86,7 @@ function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full pr-12 pl-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                  placeholder="أدخل اسم المستخدم"
+                  placeholder="اسم المستخدم أو البريد"
                   required
                 />
               </div>
