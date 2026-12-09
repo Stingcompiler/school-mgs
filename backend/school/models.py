@@ -978,3 +978,60 @@ class Visit(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+class PlatformRequest(models.Model):
+    """
+    A request from the platform's public website: a free trial, a demo or
+    a question. The requester follows it with its tracking code and phone.
+    """
+
+    KIND_TRIAL, KIND_DEMO, KIND_QUESTION = 'trial', 'demo', 'question'
+    KINDS = [(KIND_TRIAL, 'تجربة مجانية'), (KIND_DEMO, 'عرض توضيحي'), (KIND_QUESTION, 'استفسار')]
+
+    NEW, CONTACTED, SCHEDULED, TRIAL, DONE, CLOSED = 'new', 'contacted', 'scheduled', 'trial', 'done', 'closed'
+    STATUSES = [
+        (NEW, 'تم الاستلام'),
+        (CONTACTED, 'تم التواصل'),
+        (SCHEDULED, 'تم تحديد موعد'),
+        (TRIAL, 'بدأت التجربة'),
+        (DONE, 'مكتمل'),
+        (CLOSED, 'مغلق'),
+    ]
+
+    code = models.CharField(max_length=12, unique=True)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    status = models.CharField(max_length=10, choices=STATUSES, default=NEW)
+    contact_name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
+    school_name = models.CharField(max_length=150, blank=True)
+    role = models.CharField(max_length=50, blank=True)
+    city = models.CharField(max_length=50, blank=True)
+    students_estimate = models.PositiveIntegerField(null=True, blank=True)
+    plan = models.ForeignKey(Plan, on_delete=models.SET_NULL, null=True, blank=True, related_name='requests')
+    preferred_time = models.CharField(max_length=50, blank=True)
+    message = models.TextField(blank=True)
+    internal_notes = models.TextField(blank=True)
+    school = models.ForeignKey(School, on_delete=models.SET_NULL, null=True, blank=True, related_name='requests')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return self.code
+
+
+class PlatformRequestUpdate(models.Model):
+    """A step in a request's timeline. The note is shown to the requester."""
+
+    request = models.ForeignKey(PlatformRequest, on_delete=models.CASCADE, related_name='updates')
+    status = models.CharField(max_length=10, choices=PlatformRequest.STATUSES)
+    note = models.CharField(max_length=500, blank=True)
+    user = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']

@@ -63,7 +63,11 @@ class ApiService {
         }
 
         if (!response.ok) {
-            throw new Error(this.extractError(data));
+            const error = new Error(this.extractError(data));
+            // Field-level messages, for forms that show each next to its field.
+            error.status = response.status;
+            error.data = response.status === 400 ? data : null;
+            throw error;
         }
 
         return data;
@@ -472,6 +476,33 @@ class ApiService {
 
     getPlans() {
         return this.request('/plans/');
+    }
+
+    // ---- platform website (public)
+    getPublicPlans() {
+        return this.request('/public/plans/');
+    }
+
+    submitPlatformRequest(data) {
+        return this.request('/public/requests/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    trackPlatformRequest(code, phone) {
+        return this.request('/public/requests/track/', { method: 'POST', body: JSON.stringify({ code, phone }) });
+    }
+
+    // ---- platform requests (console)
+    getPlatformRequests(params = {}) {
+        const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+        return this.request(`/platform-requests/${query ? `?${query}` : ''}`);
+    }
+
+    progressPlatformRequest(id, data) {
+        return this.request(`/platform-requests/${id}/progress/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    convertPlatformRequest(id, data) {
+        return this.request(`/platform-requests/${id}/convert/`, { method: 'POST', body: JSON.stringify(data) });
     }
 
     savePlan(plan) {

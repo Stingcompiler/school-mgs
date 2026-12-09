@@ -25,7 +25,12 @@ from .school_views import (
     PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet, TrackVisitView,
 )
 
+from .request_views import (
+    PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
+)
+
 router = DefaultRouter()
+router.register(r'platform-requests', PlatformRequestViewSet, basename='platform-request')
 router.register(r'schools', SchoolViewSet, basename='school')
 router.register(r'plans', PlanViewSet, basename='plan')
 router.register(r'expense-categories', ExpenseCategoryViewSet, basename='expense-category')
@@ -69,6 +74,9 @@ urlpatterns = [
     path('platform/overview/', PlatformOverviewView.as_view(), name='platform-overview'),
     path('platform/analytics/', PlatformAnalyticsView.as_view(), name='platform-analytics'),
     path('analytics/track/', TrackVisitView.as_view(), name='analytics-track'),
+    path('public/plans/', PublicPlansView.as_view(), name='public-plans'),
+    path('public/requests/', PlatformRequestCreateView.as_view(), name='public-requests'),
+    path('public/requests/track/', PlatformRequestTrackView.as_view(), name='public-requests-track'),
 
     # Router URLs
     path('', include(router.urls)),

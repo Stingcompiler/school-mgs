@@ -21,7 +21,13 @@ import Platform from './pages/dashboard/Platform'
 import SchoolSubscription from './pages/dashboard/SchoolSubscription'
 import PlatformAnalytics from './pages/dashboard/PlatformAnalytics'
 import { PageTracker } from './lib/analytics'
-import { isPlatformHost } from './lib/brand'
+import { isSchoolSiteHost } from './lib/brand'
+import ProductHome from './site/ProductHome'
+import Pricing from './site/Pricing'
+import TrialRequest from './site/TrialRequest'
+import ContactPage from './site/ContactPage'
+import TrackRequest from './site/TrackRequest'
+import PlatformRequests from './pages/dashboard/PlatformRequests'
 import Messages from './pages/dashboard/Messages'
 import Settings from './pages/dashboard/Settings'
 import ReceiptView from './pages/dashboard/ReceiptView'
@@ -38,7 +44,12 @@ function App() {
                 <PageTracker />
                 <Routes>
                     {/* Public Routes */}
-                    <Route path="/" element={isPlatformHost() ? <Navigate to="/dashboard" replace /> : <LandingPage />} />
+                    {/* The platform's website; a school's own domain shows that school's site instead. */}
+                    <Route path="/" element={isSchoolSiteHost() ? <LandingPage /> : <ProductHome />} />
+                    <Route path="/pricing" element={<Pricing />} />
+                    <Route path="/trial" element={<TrialRequest />} />
+                    <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/track" element={<TrackRequest />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
@@ -69,6 +80,7 @@ function App() {
                         <Route path="schools/:id" element={<SchoolSubscription />} />
                         <Route path="platform" element={<Platform />} />
                         <Route path="analytics" element={<PlatformAnalytics />} />
+                        <Route path="requests" element={<PlatformRequests />} />
                     </Route>
                 </Routes>
             </Router>
