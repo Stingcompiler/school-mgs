@@ -2061,6 +2061,11 @@ class AdminResetLinkTests(Fixture):
         self.assertTrue(res.data['sent_by_email'])
         self.assertNotIn('link', res.data)
         self.assertEqual(mail.outbox[-1].to, ['head-b@example.com'])
+        html, kind = mail.outbox[-1].alternatives[0]
+        self.assertEqual(kind, 'text/html')
+        self.assertIn('dir="rtl"', html)
+        self.assertIn('/reset-password?uid=', html)
+        self.assertIn('/reset-password?uid=', mail.outbox[-1].body)  # plain-text copy too
         head = User.objects.get(username='b-head')
         self.assertFalse(head.has_usable_password())  # the operator never knows it
         self.assertEqual(head.staff_profile.school, self.school_b)
@@ -2071,3 +2076,15 @@ class AdminResetLinkTests(Fixture):
         self.assertEqual(self.platform.post(f'/api/schools/{self.school.pk}/admins/', {'username': 'x2'},
                                             format='json').status_code, 400)
         self.assertEqual(self.client.post(url, {'username': 'x3'}, format='json').status_code, 403)
+
+
+class EmailLayoutTests(TestCase):
+    def test_html_is_escaped_and_empty_facts_dropped(self):
+        from django.core import mail
+        from school import emails
+        self.assertTrue(emails.send(['x@example.com'], 'Hi', title='<b>t</b>', facts=[('A', ''), ('B', '<i>v</i>')]))
+        html = mail.outbox[-1].alternatives[0][0]
+        self.assertIn('&lt;b&gt;t&lt;/b&gt;', html)
+        self.assertIn('&lt;i&gt;v&lt;/i&gt;', html)
+        self.assertNotIn('>A<', html)
+        self.assertFalse(emails.send([''], 'Hi', title='t'))

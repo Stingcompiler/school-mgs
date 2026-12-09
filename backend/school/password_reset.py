@@ -8,29 +8,26 @@ use (the token is tied to the current password hash), and invalid once
 the account is deactivated.
 """
 
-import logging
-
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.db.models import Q
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework.exceptions import ValidationError
 
+from . import emails
 from .permissions import get_role, school_for
 
-logger = logging.getLogger(__name__)
 User = get_user_model()
 
 INVALID_LINK = 'رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.'
 
 
 def _site(request):
-    return settings.SITE_URL or request.build_absolute_uri('/').rstrip('/')
+    return emails.site_url(request)
 
 
 def _school_name(user):
@@ -38,13 +35,8 @@ def _school_name(user):
     return school.name if school else settings.PLATFORM_NAME
 
 
-def _send(user, subject, text):
-    subject = f'{subject} · {settings.PLATFORM_NAME}'
-    text = f'{text}\n—\n{settings.PLATFORM_NAME}\n'
-    try:
-        send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
-    except Exception:  # SMTP down or misconfigured: log it, never tell the requester.
-        logger.exception('Could not send email to user %s', user.pk)
+def _name(user):
+    return user.first_name or user.username
 
 
 def request_reset(request, identifier):
@@ -57,14 +49,15 @@ def request_reset(request, identifier):
     for user in users:
         if get_role(user) is None:
             continue
-        link = reset_link(request, user)
         minutes = settings.PASSWORD_RESET_TIMEOUT // 60
-        _send(user, 'استعادة كلمة المرور', (
-            f'مرحباً {user.first_name or user.username}،\n\n'
-            f'طُلبت استعادة كلمة المرور لحسابك ({user.username}) في {_school_name(user)}.\n'
-            f'لتعيين كلمة مرور جديدة افتح الرابط التالي خلال {minutes} دقيقة:\n\n{link}\n\n'
-            'إذا لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.\n'
-        ))
+        emails.send(
+            [user.email], 'استعادة كلمة المرور', request=request, school=_school_name(user),
+            title='استعادة كلمة المرور', greeting=f'مرحباً {_name(user)}،',
+            paragraphs=['طُلبت استعادة كلمة المرور لحسابك. اضغط الزر واختر كلمة مرور جديدة.'],
+            facts=[('اسم الدخول', user.username), ('صلاحية الرابط', f'{minutes} دقيقة، ولمرة واحدة')],
+            button_label='تعيين كلمة مرور جديدة', button_url=reset_link(request, user),
+            note='إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.',
+        )
 
 
 def reset_link(request, user):
@@ -78,17 +71,24 @@ def send_platform_link(request, user, link, new_account=False):
     """Email a link the platform's team issued at the school's request."""
     minutes = settings.PASSWORD_RESET_TIMEOUT // 60
     if new_account:
-        subject = 'حساب مدير المدرسة'
-        intro = (f'أنشأت إدارة المنصة حساب مدير لمدرستكم ({_school_name(user)}) باسم الدخول ({user.username}). '
-                 f'اختر كلمة المرور بنفسك من الرابط التالي خلال {minutes} دقيقة:')
+        subject = title = 'مرحباً بك مديراً للمدرسة'
+        paragraphs = [
+            'أنشأت إدارة المنصة حساب مدير لمدرستكم. اختر كلمة المرور بنفسك من الزر أدناه، '
+            'ثم ادخل وأضف بقية الموظفين من الإعدادات.',
+            'لا يعرف أحد كلمة مرورك غيرك، ولا ترى إدارة المنصة بيانات مدرستكم.',
+        ]
+        button = 'اختر كلمة المرور وابدأ'
     else:
-        subject = 'إعادة تعيين كلمة المرور'
-        intro = (f'بناءً على طلب مدرستكم ({_school_name(user)}) أرسلت إدارة المنصة رابطاً لتعيين كلمة مرور جديدة '
-                 f'لحسابك ({user.username}). افتحه خلال {minutes} دقيقة:')
-    _send(user, subject, (
-        f'مرحباً {user.first_name or user.username}،\n\n{intro}\n\n{link}\n\n'
-        'إذا لم يطلب أحد في مدرستكم ذلك فتجاهل الرسالة وتواصل مع إدارة المنصة.\n'
-    ))
+        subject = title = 'إعادة تعيين كلمة المرور'
+        paragraphs = ['بناءً على طلب مدرستكم أرسلت إدارة المنصة رابطاً لتعيين كلمة مرور جديدة لحسابك.']
+        button = 'تعيين كلمة مرور جديدة'
+    emails.send(
+        [user.email], subject, request=request, school=_school_name(user),
+        title=title, greeting=f'مرحباً {_name(user)}،', paragraphs=paragraphs,
+        facts=[('اسم الدخول', user.username), ('صلاحية الرابط', f'{minutes} دقيقة، ولمرة واحدة')],
+        button_label=button, button_url=link,
+        note='إن لم يطلب أحد في مدرستكم ذلك فتجاهل الرسالة وتواصل مع إدارة المنصة.',
+    )
 
 
 def _user_from(uidb64, token):
@@ -116,9 +116,12 @@ def confirm(uidb64, token, password):
         raise ValidationError({'password': list(exc.messages)})
     user.set_password(password)
     user.save(update_fields=['password'])
-    _send(user, 'تم تغيير كلمة المرور', (
-        f'مرحباً {user.first_name or user.username}،\n\n'
-        f'تم تغيير كلمة مرور حسابك ({user.username}) في {_school_name(user)}.\n'
-        'إذا لم تكن أنت من غيّرها فتواصل مع إدارة المدرسة فوراً.\n'
-    ))
+    emails.send(
+        [user.email], 'تم تغيير كلمة المرور', school=_school_name(user),
+        title='تم تغيير كلمة المرور', greeting=f'مرحباً {_name(user)}،',
+        paragraphs=['تم تغيير كلمة مرور حسابك بنجاح. يمكنك الدخول الآن بكلمة المرور الجديدة.'],
+        facts=[('اسم الدخول', user.username)],
+        button_label='الدخول إلى الحساب', button_url=f'{emails.site_url()}/login' if emails.site_url() else '',
+        note='إن لم تكن أنت من غيّرها فتواصل مع إدارة المدرسة فوراً.',
+    )
     return user

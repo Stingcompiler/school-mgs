@@ -10,10 +10,9 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 
-from . import subscriptions
+from . import emails, subscriptions
 from .models import PlatformRequest, PlatformRequestUpdate
 
 logger = logging.getLogger(__name__)
@@ -39,16 +38,6 @@ def new_code():
     return 'SM-' + ''.join(secrets.choice(ALPHABET) for _ in range(6))
 
 
-def _send(to, subject, text):
-    if not to:
-        return
-    try:
-        send_mail(f'{subject} · {settings.PLATFORM_NAME}', f'{text}\n—\n{settings.PLATFORM_NAME}\n',
-                  settings.DEFAULT_FROM_EMAIL, to, fail_silently=False)
-    except Exception:
-        logger.exception('Could not send request email')
-
-
 def _site(request):
     return settings.SITE_URL or request.build_absolute_uri('/').rstrip('/')
 
@@ -72,27 +61,24 @@ def create(request, **data):
     track = f'{site}/track?code={lead.code}'
     admins = list(User.objects.filter(is_superuser=True, is_active=True, staff_profile__isnull=True)
                   .exclude(email='').values_list('email', flat=True))
-    _send(admins, f'طلب جديد: {lead.get_kind_display()}', '\n'.join(filter(None, [
-        f'الرقم: {lead.code}',
-        f'المدرسة: {lead.school_name}' if lead.school_name else '',
-        f'الاسم: {lead.contact_name}',
-        f'الهاتف: {lead.phone}',
-        f'البريد: {lead.email}' if lead.email else '',
-        f'المدينة: {lead.city}' if lead.city else '',
-        f'عدد الطلاب: {lead.students_estimate}' if lead.students_estimate else '',
-        f'الرسالة: {lead.message}' if lead.message else '',
-        '',
-        f'المتابعة: {site}/dashboard/requests',
-    ])))
+    emails.send(
+        admins, f'طلب جديد: {lead.get_kind_display()}', request=request,
+        title=f'طلب جديد: {lead.get_kind_display()}',
+        paragraphs=['وصل طلب جديد من الموقع وينتظر التواصل.'],
+        facts=[('الرقم', lead.code), ('المدرسة', lead.school_name), ('الاسم', lead.contact_name),
+               ('الهاتف', lead.phone), ('البريد', lead.email), ('المدينة', lead.city),
+               ('عدد الطلاب', lead.students_estimate), ('الرسالة', lead.message)],
+        button_label='فتح طلبات العملاء', button_url=f'{site}/dashboard/requests',
+    )
     if lead.email:
-        _send([lead.email], f'استلمنا طلبك ({lead.code})', '\n'.join([
-            f'مرحباً {lead.contact_name}،',
-            '',
-            f'استلمنا طلب {lead.get_kind_display()}، وسيتواصل معك فريقنا قريباً.',
-            f'رقم طلبك: {lead.code}',
-            f'تابع حالته في أي وقت: {track}',
-            '(ستحتاج رقم هاتفك الذي سجلته في الطلب)',
-        ]))
+        emails.send(
+            [lead.email], f'استلمنا طلبك ({lead.code})', request=request,
+            title='استلمنا طلبك', greeting=f'مرحباً {lead.contact_name}،',
+            paragraphs=[f'شكراً لاهتمامك. استلمنا طلب {lead.get_kind_display()}، وسيتواصل معك فريقنا قريباً.'],
+            facts=[('رقم الطلب', lead.code), ('نوع الطلب', lead.get_kind_display())],
+            button_label='تابع حالة طلبك', button_url=track,
+            note='للمتابعة ستحتاج رقم الطلب ورقم الهاتف الذي سجلته فيه.',
+        )
     return lead
 
 
@@ -111,11 +97,13 @@ def update(lead, user, status=None, note='', internal_notes=None, request=None):
             subscriptions.log('request_status', user, lead.school,
                               f'{lead.code}: {lead.get_status_display()}')
         if lead.email and request is not None:
-            _send([lead.email], f'تحديث على طلبك ({lead.code})', '\n'.join(filter(None, [
-                f'حالة طلبك الآن: {lead.get_status_display()}',
-                note,
-                f'التفاصيل: {_site(request)}/track?code={lead.code}',
-            ])))
+            emails.send(
+                [lead.email], f'تحديث على طلبك ({lead.code})', request=request,
+                title='تحديث على طلبك', greeting=f'مرحباً {lead.contact_name}،',
+                paragraphs=[note] if note else ['تغيّرت حالة طلبك.'],
+                facts=[('رقم الطلب', lead.code), ('الحالة الآن', lead.get_status_display())],
+                button_label='عرض التفاصيل', button_url=f'{_site(request)}/track?code={lead.code}',
+            )
     return lead
 
 
