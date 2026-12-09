@@ -1,7 +1,7 @@
 # النشر على الخادم (VPS)
 
-المنصة: **سبورة المقرن** على `https://sabouramogran.com`، وأيضاً `https://stingacademy.stingdev.pro`.
-قبل ربط النطاقين تعمل على `https://stingacademy.51-161-178-11.sslip.io`.
+المنصة: **سبورة المقرن** على `https://stingacademy.stingdev.pro` (العنوان الأساسي حالياً).
+قبل إضافة سجل DNS تعمل على `https://stingacademy.51-161-178-11.sslip.io`. النطاق `sabouramogran.com` مُعدّ مسبقاً ويعمل متى اشتُري ووُجّه إلى الخادم.
 
 ## كيف يعمل النشر التلقائي
 

@@ -86,8 +86,11 @@ jobs:
             "stingacademy-deploy@$DEPLOY_HOST" "deploy $GITHUB_SHA" < release.tgz
       - name: Check the live site
         run: |
+          # The primary domain, or the sslip.io name while its DNS isn't set up.
           for i in $(seq 1 10); do
-            if curl -fsS https://stingacademy.51-161-178-11.sslip.io/healthz; then exit 0; fi
+            for url in https://stingacademy.stingdev.pro https://stingacademy.51-161-178-11.sslip.io; do
+              if curl -fsS --max-time 10 "$url/healthz"; then echo " ($url)"; exit 0; fi
+            done
             sleep 5
           done
           exit 1
