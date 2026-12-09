@@ -13,13 +13,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import leads, subscriptions
-from .models import ContactMessage, GradeLevel, School, SchoolPage
+from .models import ContactMessage, School, SchoolPage, Stage
 from .permissions import ADMIN, RolePermission
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
 IMAGE_FORMATS = {'JPEG', 'PNG', 'WEBP'}
-STAGE_LABELS = dict(GradeLevel.STAGES)
-STAGE_ORDER = [key for key, _ in GradeLevel.STAGES]
 
 
 def get_page(school):
@@ -62,8 +60,9 @@ def public_payload(page):
         'students': None,
     }
     if page.show_stages:
-        stages = set(GradeLevel._base_manager.filter(school=school, is_active=True).values_list('stage', flat=True))
-        data['stages'] = [{'value': s, 'label': STAGE_LABELS[s]} for s in STAGE_ORDER if s in stages]
+        stages = Stage._base_manager.filter(school=school, is_active=True,
+                                            grades__is_active=True).distinct().order_by('order', 'id')
+        data['stages'] = [{'value': s.kind or str(s.pk), 'label': s.name} for s in stages]
     if page.show_student_count:
         data['students'] = subscriptions.usage(school)['students']
     return data

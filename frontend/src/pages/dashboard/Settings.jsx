@@ -6,7 +6,7 @@ import { FEE_KINDS, ROLE_LABELS, errorText, formatDate, formatMoney, smallInputC
 
 const TABS = [
     { key: 'years', label: 'الأعوام الدراسية', icon: CalendarDays },
-    { key: 'grades', label: 'الصفوف', icon: Layers },
+    { key: 'grades', label: 'المراحل والصفوف', icon: Layers },
     { key: 'fees', label: 'خطط الرسوم', icon: Receipt },
     { key: 'users', label: 'المستخدمون', icon: UserCog },
     { key: 'portal', label: 'بوابة أولياء الأمور', icon: KeyRound },
@@ -177,85 +177,176 @@ function YearsTab({ notify }) {
 
 // ----------------------------------------------------------------- grades
 
+/**
+ * The school's stages, as its owner names them (one stage, or رياض / أساس /
+ * متوسط / ثانوي…), each with its grades. A grade's order decides promotion
+ * across the whole school, so the next grade can be in the next stage.
+ */
 function GradesTab({ notify }) {
+    const [stages, setStages] = useState([]);
     const [grades, setGrades] = useState([]);
-    const [form, setForm] = useState({ stage: 'primary', name: '', order: '', has_specialization: false });
+    const [newStage, setNewStage] = useState({ name: '', order: '' });
 
-    const load = () => api.getGradeLevels().then(setGrades).catch(() => notify('error', 'تعذر تحميل الصفوف'));
+    const load = () => Promise.all([api.getStages(), api.getGradeLevels()])
+        .then(([s, g]) => { setStages(s); setGrades(g); })
+        .catch(() => notify('error', 'تعذر تحميل المراحل'));
     useEffect(() => { load(); }, []);
 
-    const update = async (grade, data) => {
+    const run = async (fn, success) => {
         try {
-            await api.updateGradeLevel(grade.id, data);
-            load();
+            await fn();
+            if (success) notify('success', success);
+            await load();
+            return true;
         } catch (err) {
             notify('error', errorText(err, 'تعذر الحفظ'));
+            return false;
         }
     };
 
-    const create = async (e) => {
+    const addStage = async (e) => {
         e.preventDefault();
-        try {
-            await api.createGradeLevel({ ...form, order: Number(form.order), is_active: true });
-            setForm({ stage: 'primary', name: '', order: '', has_specialization: false });
-            notify('success', 'تمت إضافة الصف');
-            load();
-        } catch (err) {
-            notify('error', errorText(err, 'تعذر إضافة الصف'));
-        }
+        const order = newStage.order ? Number(newStage.order) : (Math.max(0, ...stages.map((s) => s.order)) + 10);
+        if (await run(() => api.createStage({ name: newStage.name, order }), 'أُضيفت المرحلة')) setNewStage({ name: '', order: '' });
     };
 
-    const stages = [...new Map(grades.map((g) => [g.stage, g.stage_display])).entries()];
+    const active = stages.filter((s) => s.is_active);
+    const inactive = stages.filter((s) => !s.is_active);
 
     return (
-        <Card title="سلّم الصفوف">
-            <p className="text-sm text-gray-600 mb-4">
-                فعّل الصفوف التي تدرّسها المدرسة. ترتيب الصف يحدد الصف التالي عند النقل
-                (مثلاً السادس الابتدائي ← الأول المتوسط).
-            </p>
-            {stages.map(([stage, label]) => (
-                <div key={stage} className="mb-4">
-                    <h3 className="text-sm font-bold text-gray-500 mb-2">{label}</h3>
-                    <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
-                        {grades.filter((g) => g.stage === stage).map((g) => (
-                            <div key={g.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                    <span className="text-xs text-gray-400 font-mono w-8">{g.order}</span>
-                                    <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-400'}`}>{g.name}</span>
-                                </div>
-                                <div className="flex items-center gap-4 text-sm">
-                                    <label className="flex items-center gap-1 text-gray-600">
-                                        <input type="checkbox" checked={g.has_specialization} onChange={(e) => update(g, { has_specialization: e.target.checked })} />
-                                        تخصصات
-                                    </label>
-                                    <label className="flex items-center gap-1 text-gray-600">
-                                        <input type="checkbox" checked={g.is_active} onChange={(e) => update(g, { is_active: e.target.checked })} />
-                                        مفعّل
-                                    </label>
+        <div className="space-y-6">
+            <Card title="مراحل المدرسة">
+                <p className="text-sm text-gray-600 mb-4">
+                    أنشئ مراحل مدرستك كما تسميها (مرحلة واحدة، أو رياض وأساس ومتوسط وثانوي…) وأضف صفوف كل مرحلة.
+                    ترتيب الصف يحدد الصف التالي عند النقل، حتى لو كان في المرحلة التالية.
+                </p>
+                {active.length === 0 && <p className="text-sm text-gray-500 mb-4">لا توجد مراحل مفعّلة بعد.</p>}
+                <div className="space-y-4">
+                    {active.map((stage) => (
+                        <StageCard key={stage.id} stage={stage} grades={grades.filter((g) => g.school_stage === stage.id)}
+                            allGrades={grades} run={run} />
+                    ))}
+                </div>
+                <form onSubmit={addStage} className="mt-6 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                    <label className="text-sm text-gray-600 sm:col-span-2">اسم المرحلة الجديدة
+                        <input required value={newStage.name} onChange={(e) => setNewStage({ ...newStage, name: e.target.value })}
+                            placeholder="مثلاً: مرحلة الأساس" className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">الترتيب (اختياري)
+                        <input type="number" min="0" value={newStage.order} onChange={(e) => setNewStage({ ...newStage, order: e.target.value })}
+                            className={smallInputClass} />
+                    </label>
+                    <Button type="submit"><Plus className="w-4 h-4" /> إضافة مرحلة</Button>
+                </form>
+            </Card>
+
+            {inactive.length > 0 && (
+                <Card title="مراحل غير مفعّلة">
+                    <p className="text-sm text-gray-600 mb-3">لا تظهر في المدرسة ولا في صفحتها العامة. فعّلها إن بدأت المدرسة تدرّسها.</p>
+                    <div className="divide-y divide-gray-100">
+                        {inactive.map((stage) => (
+                            <div key={stage.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-gray-700">{stage.name} <span className="text-xs text-gray-400">· {stage.grade_count} صف</span></span>
+                                <div className="flex gap-2">
+                                    <Button variant="light" onClick={() => run(() => api.updateStage(stage.id, { is_active: true }), 'فُعّلت المرحلة')}>
+                                        تفعيل
+                                    </Button>
+                                    {stage.grade_count === 0 && (
+                                        <Button variant="danger" onClick={() => run(() => api.deleteStage(stage.id), 'حُذفت المرحلة')}>
+                                            <Trash2 className="w-4 h-4" /> حذف
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         ))}
                     </div>
-                </div>
-            ))}
-            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
-                <label className="text-sm text-gray-600">المرحلة
-                    <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className={smallInputClass}>
-                        <option value="kg">رياض الأطفال</option>
-                        <option value="primary">الابتدائي</option>
-                        <option value="intermediate">المتوسط</option>
-                        <option value="secondary">الثانوي</option>
-                    </select>
+                </Card>
+            )}
+        </div>
+    );
+}
+
+function StageCard({ stage, grades, allGrades, run }) {
+    const [name, setName] = useState(stage.name);
+    const [order, setOrder] = useState(stage.order);
+    const nextOrder = () => {
+        const mine = grades.map((g) => g.order);
+        let n = mine.length ? Math.max(...mine) + 1 : (stage.order || 1) * 10 + 1;
+        const used = new Set(allGrades.map((g) => g.order));
+        while (used.has(n)) n += 1;
+        return n;
+    };
+    const [grade, setGrade] = useState({ name: '', order: '' });
+    useEffect(() => { setName(stage.name); setOrder(stage.order); }, [stage.name, stage.order]);
+
+    const saveStage = () => {
+        const data = {};
+        if (name.trim() && name.trim() !== stage.name) data.name = name.trim();
+        if (Number(order) !== stage.order) data.order = Number(order);
+        if (Object.keys(data).length) run(() => api.updateStage(stage.id, data), 'حُفظت المرحلة');
+    };
+
+    const addGrade = async (e) => {
+        e.preventDefault();
+        const ok = await run(() => api.createGradeLevel({
+            school_stage: stage.id, name: grade.name, order: Number(grade.order || nextOrder()), is_active: true,
+        }), 'أُضيف الصف');
+        if (ok) setGrade({ name: '', order: '' });
+    };
+
+    const turnOff = () => {
+        if (window.confirm(`إيقاف مرحلة «${stage.name}»؟ تُوقف صفوفها معها، ولا تُحذف بياناتها.`)) {
+            run(() => api.updateStage(stage.id, { is_active: false }), 'أُوقفت المرحلة');
+        }
+    };
+
+    return (
+        <div className="border border-gray-200 rounded-2xl overflow-hidden">
+            <div className="p-3 bg-gray-50 flex flex-wrap items-center gap-3">
+                <Layers className="w-5 h-5 text-primary-600" />
+                <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
+                    aria-label="اسم المرحلة" className="flex-1 min-w-40 bg-transparent font-bold text-gray-800 px-2 py-1 rounded-lg border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white outline-none" />
+                <label className="text-xs text-gray-500 flex items-center gap-1">الترتيب
+                    <input type="number" min="0" value={order} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
+                        className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-sm bg-white" />
                 </label>
-                <label className="text-sm text-gray-600 sm:col-span-2">اسم الصف
-                    <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
+                <button type="button" onClick={turnOff} className="text-xs text-gray-500 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
+            </div>
+            <div className="divide-y divide-gray-100">
+                {grades.length === 0 && <p className="p-3 text-sm text-gray-500">لا توجد صفوف في هذه المرحلة بعد.</p>}
+                {grades.map((g) => (
+                    <div key={g.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs text-gray-400 font-mono w-8">{g.order}</span>
+                            <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-400'}`}>{g.name}</span>
+                        </div>
+                        <div className="flex items-center gap-4 text-sm">
+                            <label className="flex items-center gap-1 text-gray-600">
+                                <input type="checkbox" checked={g.has_specialization}
+                                    onChange={(e) => run(() => api.updateGradeLevel(g.id, { has_specialization: e.target.checked }))} />
+                                تخصصات
+                            </label>
+                            <label className="flex items-center gap-1 text-gray-600">
+                                <input type="checkbox" checked={g.is_active}
+                                    onChange={(e) => run(() => api.updateGradeLevel(g.id, { is_active: e.target.checked }))} />
+                                مفعّل
+                            </label>
+                        </div>
+                    </div>
+                ))}
+            </div>
+            <form onSubmit={addGrade} className="p-3 border-t border-gray-100 flex flex-wrap items-end gap-2">
+                <label className="text-xs text-gray-500 flex-1 min-w-40">صف جديد في {stage.name}
+                    <input required value={grade.name} onChange={(e) => setGrade({ ...grade, name: e.target.value })}
+                        placeholder="اسم الصف" className={smallInputClass} />
                 </label>
-                <label className="text-sm text-gray-600">الترتيب
-                    <input type="number" required min="1" value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} className={smallInputClass} />
+                <label className="text-xs text-gray-500 w-24">الترتيب
+                    <input type="number" min="1" value={grade.order} placeholder={String(nextOrder())}
+                        onChange={(e) => setGrade({ ...grade, order: e.target.value })} className={smallInputClass} />
                 </label>
-                <Button type="submit"><Plus className="w-4 h-4" /> إضافة صف</Button>
+                <Button type="submit" variant="light"><Plus className="w-4 h-4" /> إضافة صف</Button>
             </form>
-        </Card>
+        </div>
     );
 }
 
@@ -477,7 +568,7 @@ function UsersTab({ notify }) {
     return (
         <Card title="حسابات الموظفين">
             <p className="text-sm text-gray-600 mb-4">
-                التسجيل: الطلاب والقيد · المالية: التحصيل والإيصالات · الشؤون الأكاديمية: الدرجات · الإدارة: كل شيء.
+                التسجيل: الطلاب والقيد · المالية: التحصيل والإيصالات · الشؤون الأكاديمية: الدرجات · المالك (المدير العام): كل شيء.
             </p>
             <div className="divide-y divide-gray-100">
                 {users.map((u) => (

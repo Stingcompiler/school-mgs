@@ -308,6 +308,22 @@ class ApiService {
         });
     }
 
+    getStages() {
+        return this.request('/stages/');
+    }
+
+    createStage(data) {
+        return this.request('/stages/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateStage(id, data) {
+        return this.request(`/stages/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    deleteStage(id) {
+        return this.request(`/stages/${id}/`, { method: 'DELETE' });
+    }
+
     getGradeLevels(activeOnly = false) {
         return this.request(`/grade-levels/${activeOnly ? '?active=true' : ''}`);
     }

@@ -2091,3 +2091,52 @@ class EmailLayoutTests(TestCase):
         self.assertIn('&lt;i&gt;v&lt;/i&gt;', html)
         self.assertNotIn('>A<', html)
         self.assertFalse(emails.send([''], 'Hi', title='t'))
+
+
+class StageTests(Fixture):
+    """Each school names its own stages; grades sit inside them."""
+
+    def test_owner_manages_stages_and_grades_follow(self):
+        from school.models import Stage
+        stages = self.client.get('/api/stages/').data
+        names = {s['name'] for s in stages}
+        self.assertTrue({'الابتدائي', 'المتوسط', 'الثانوي'} <= names)  # made from the existing grades
+
+        # A school with one stage of its own naming.
+        res = self.client.post('/api/stages/', {'name': 'الأساس', 'order': 5}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        basic = res.data['id']
+        self.assertEqual(self.client.post('/api/stages/', {'name': 'الأساس'}, format='json').status_code, 400)
+        res = self.client.post('/api/grade-levels/', {'school_stage': basic, 'name': 'الصف الأول أساس', 'order': 101},
+                               format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['stage_display'], 'الأساس')
+        self.assertEqual(self.client.post('/api/grade-levels/', {'name': 'بلا مرحلة', 'order': 102},
+                                          format='json').status_code, 400)
+
+        # Renaming; turning a stage off turns its grades off; a stage with grades isn't deleted.
+        self.assertEqual(self.client.patch(f'/api/stages/{basic}/', {'name': 'مرحلة الأساس'}, format='json').status_code, 200)
+        self.client.patch(f'/api/stages/{basic}/', {'is_active': False}, format='json')
+        self.assertFalse(GradeLevel.objects.get(name='الصف الأول أساس').is_active)
+        self.assertEqual(self.client.delete(f'/api/stages/{basic}/').status_code, 400)
+        empty = self.client.post('/api/stages/', {'name': 'مؤقتة'}, format='json').data['id']
+        self.assertEqual(self.client.delete(f'/api/stages/{empty}/').status_code, 204)
+
+        # Staff read stages; only the owner changes them. Another school's stage is out of reach.
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.get('/api/stages/').status_code, 200)
+        self.assertEqual(finance.post('/api/stages/', {'name': 'x'}, format='json').status_code, 403)
+        other = School.objects.create(name='أخرى', slug='other-stage')
+        foreign = Stage._base_manager.create(school=other, name='غريبة')
+        self.assertEqual(self.client.post('/api/grade-levels/', {'school_stage': foreign.pk, 'name': 'x', 'order': 103},
+                                          format='json').status_code, 400)
+
+    def test_new_school_gets_its_stages(self):
+        from school.models import Stage
+        res = self.platform.post('/api/schools/', {'name': 'مدرسة متوسطة', 'slug': 'mid', 'stages': ['intermediate']},
+                                 format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        school = School.objects.get(slug='mid')
+        active = list(Stage._base_manager.filter(school=school, is_active=True).values_list('name', flat=True))
+        self.assertEqual(active, ['المتوسط'])
+        self.assertFalse(GradeLevel._base_manager.filter(school=school, school_stage__isnull=True).exists())

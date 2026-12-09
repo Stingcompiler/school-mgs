@@ -9,7 +9,7 @@ export const ROLES = {
 };
 
 export const ROLE_LABELS = {
-    admin: 'الإدارة',
+    admin: 'المالك (المدير العام)',
     registrar: 'التسجيل',
     finance: 'المالية',
     academic: 'الشؤون الأكاديمية',
