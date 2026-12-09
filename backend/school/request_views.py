@@ -133,7 +133,16 @@ class UpdateSerializer(serializers.ModelSerializer):
         fields = ['id', 'status', 'status_display', 'note', 'user_name', 'created_at']
 
 
+def _owner_of(lead):
+    """The owner account a request comes from: the one who sent it from their dashboard."""
+    owner = lead.owner
+    if owner is not None and owner.is_active and getattr(getattr(owner, 'staff_profile', None), 'role', '') == 'admin':
+        return owner
+    return None
+
+
 class PlatformRequestSerializer(serializers.ModelSerializer):
+    owner_account = serializers.SerializerMethodField()
     kind_display = serializers.CharField(source='get_kind_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     plan_name = serializers.CharField(source='plan.name', read_only=True, default='')
@@ -144,9 +153,15 @@ class PlatformRequestSerializer(serializers.ModelSerializer):
         model = PlatformRequest
         fields = ['id', 'code', 'kind', 'kind_display', 'status', 'status_display', 'contact_name', 'phone',
                   'email', 'school_name', 'role', 'city', 'students_estimate', 'plan', 'plan_name',
-                  'preferred_time', 'message', 'internal_notes', 'school', 'school_display', 'created_at',
-                  'updated_at', 'updates']
+                  'preferred_time', 'message', 'internal_notes', 'school', 'school_display', 'owner_account',
+                  'created_at', 'updated_at', 'updates']
         read_only_fields = fields
+
+    def get_owner_account(self, obj):
+        owner = _owner_of(obj)
+        if owner is None:
+            return None
+        return {'id': owner.pk, 'username': owner.username, 'school': owner.staff_profile.school.name}
 
 
 class PlatformRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -200,17 +215,21 @@ class PlatformRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, v
         data = {
             'name': lead.school_name, 'phone': lead.phone, 'address': lead.city,
             'admin_email': lead.email, **({'plan': lead.plan_id} if lead.plan_id else {}),
-            **{k: v for k, v in request.data.items() if k != 'is_active'},
+            **{k: v for k, v in request.data.items() if k not in ('is_active', 'owner')},
         }
+        owner = _owner_of(lead)
+        if owner is not None:  # an owner's request: the school joins their account, no new admin
+            data.update(owner=owner.pk, admin_username='', admin_password='')
         serializer = SchoolSerializer(data=data, context={'request': request})
         serializer.is_valid(raise_exception=True)
+        default_note = ('جهّزنا المدرسة وأضفناها إلى حسابك، وبدأت فترة تجربتها المجانية. اخترها من أعلى لوحتك.'
+                        if owner is not None else
+                        'جهّزنا نسخة مدرستك وبدأت فترة التجربة المجانية. سيصلك اسم الدخول وكلمة المرور من فريقنا.')
         with transaction.atomic():
             school = serializer.save()
             lead.school = school
             lead.save(update_fields=['school', 'updated_at'])
-            leads.update(lead, request.user, PlatformRequest.TRIAL,
-                         str(request.data.get('note') or 'جهّزنا نسخة مدرستك وبدأت فترة التجربة المجانية. '
-                             'سيصلك اسم الدخول وكلمة المرور من فريقنا.'),
+            leads.update(lead, request.user, PlatformRequest.TRIAL, str(request.data.get('note') or default_note),
                          request=request)
         return Response(self.get_serializer(self.get_queryset().get(pk=lead.pk)).data,
                         status=status.HTTP_201_CREATED)

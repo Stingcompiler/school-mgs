@@ -863,9 +863,38 @@ class ContactMessageViewSet(viewsets.ModelViewSet):
 
 class MySchoolsView(views.APIView):
     """
-    For an owner who runs several schools: each school's headline figures
-    this year, side by side. Each school is read in its own scope.
+    GET: the owner's schools, each school's headline figures this year side
+    by side (each read in its own scope). POST: ask the platform for another
+    school; when the platform creates it, it joins this account.
     """
+
+    def post(self, request):
+        from . import leads
+        from .models import PlatformRequest
+        user = request.user
+        if not user.is_authenticated or get_role(user) != ADMIN:
+            return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
+        name = str(request.data.get('school_name', '')).strip()[:150]
+        phone = str(request.data.get('phone', '')).strip()[:20]
+        if not name:
+            raise ValidationError({'school_name': 'أدخل اسم المدرسة.'})
+        if not 9 <= len(leads.phone_digits(phone)) <= 15:
+            raise ValidationError({'phone': 'أدخل رقم هاتف صحيحاً، مثل 0912345678.'})
+        if PlatformRequest.objects.filter(owner=user, school__isnull=True).exclude(
+                status=PlatformRequest.CLOSED).exists():
+            raise ValidationError({'error': 'لديك طلب مدرسة قيد المعالجة؛ سنتواصل معك قريباً.'})
+        try:
+            estimate = int(request.data.get('students_estimate') or 0) or None
+        except (TypeError, ValueError):
+            estimate = None
+        lead = leads.create(
+            request, kind=PlatformRequest.KIND_TRIAL, contact_name=(user.get_full_name() or user.username)[:100],
+            phone=phone, email=user.email, school_name=name, city=str(request.data.get('city', '')).strip()[:50],
+            role='مالك حالي', students_estimate=estimate, message=str(request.data.get('message', ''))[:3000],
+        )
+        lead.owner = user
+        lead.save(update_fields=['owner'])
+        return Response({'code': lead.code}, status=status.HTTP_201_CREATED)
 
     def get(self, request):
         from .permissions import schools_of

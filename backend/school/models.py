@@ -132,7 +132,8 @@ class StaffProfile(models.Model):
 class SchoolOwnership(models.Model):
     """
     Another school an owner (المالك) runs from the same account. Their
-    first school stays StaffProfile.school; the platform links the others.
+    first school stays StaffProfile.school. A school joins an owner only
+    when it is created: from their own request, or chosen at creation.
     """
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='school_ownerships')
@@ -1127,6 +1128,9 @@ class PlatformRequest(models.Model):
     message = models.TextField(blank=True)
     internal_notes = models.TextField(blank=True)
     school = models.ForeignKey(School, on_delete=models.SET_NULL, null=True, blank=True, related_name='requests')
+    # An owner asking for another school from their dashboard: it joins their account when created.
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='school_requests')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

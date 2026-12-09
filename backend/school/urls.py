@@ -22,7 +22,7 @@ from .finance_views import (
 )
 
 from .school_views import (
-    OwnerAccountsView, OwnerSchoolsView, PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet,
+    OwnerAccountsView, PlanViewSet, PlatformAnalyticsView, PlatformOverviewView, SchoolViewSet,
     TrackVisitView,
 )
 
@@ -115,7 +115,6 @@ urlpatterns = [
     path('reports/stages/', StageReportView.as_view(), name='report-stages'),
     path('my-schools/', MySchoolsView.as_view(), name='my-schools'),
     path('platform/owners/', OwnerAccountsView.as_view(), name='platform-owners'),
-    path('platform/owners/<int:user_id>/schools/', OwnerSchoolsView.as_view(), name='platform-owner-schools'),
     path('students/<int:student_id>/report-card/', ReportCardView.as_view(), name='report-card'),
 
     # Dashboard stats

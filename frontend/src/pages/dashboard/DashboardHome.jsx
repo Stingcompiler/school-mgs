@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api, { OWNER_SCHOOL_KEY, STAGE_KEY } from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { formatMoney } from '../../lib/format';
+import { errorText, formatMoney, smallInputClass } from '../../lib/format';
 import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen, Building2 } from 'lucide-react';
 
 /** A teacher's classes this year: the subjects they teach in each and its students. */
@@ -46,9 +46,62 @@ function MyClasses() {
     );
 }
 
-/** An owner of several schools: each school's figures this year, side by side. */
+/** Ask the platform for another school; when it is created it joins this account. */
+function RequestSchool({ onDone }) {
+    const [form, setForm] = useState({ school_name: '', city: '', phone: '', students_estimate: '', message: '' });
+    const [state, setState] = useState(null);
+    const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+    const send = async (e) => {
+        e.preventDefault();
+        setState('sending');
+        try {
+            const res = await api.requestSchool(form);
+            setState({ code: res.code });
+        } catch (err) {
+            setState({ error: errorText(err, 'تعذر إرسال الطلب') });
+        }
+    };
+    if (state?.code) {
+        return (
+            <div className="mt-4 p-4 rounded-xl bg-green-50 text-green-800 text-sm">
+                وصل طلبك (رقم <b dir="ltr">{state.code}</b>). سنتواصل معك، وحين نجهّز المدرسة تُضاف إلى حسابك هذا
+                وتختارها من أعلى لوحتك. <button onClick={onDone} className="underline">إغلاق</button>
+            </div>
+        );
+    }
+    return (
+        <form onSubmit={send} className="mt-4 p-4 rounded-xl bg-gray-50 grid sm:grid-cols-2 gap-3">
+            <p className="sm:col-span-2 text-sm text-gray-600">مدرسة أخرى تديرها من هذا الحساب نفسه، باشتراكها الخاص وفترة تجربة مجانية.</p>
+            <label className="text-sm text-gray-600">اسم المدرسة
+                <input required value={form.school_name} onChange={set('school_name')} className={smallInputClass} />
+            </label>
+            <label className="text-sm text-gray-600">المدينة
+                <input value={form.city} onChange={set('city')} className={smallInputClass} />
+            </label>
+            <label className="text-sm text-gray-600">هاتف للتواصل
+                <input required value={form.phone} onChange={set('phone')} className={smallInputClass} dir="ltr" placeholder="0912345678" />
+            </label>
+            <label className="text-sm text-gray-600">عدد الطلاب التقريبي
+                <input type="number" min="0" value={form.students_estimate} onChange={set('students_estimate')} className={smallInputClass} />
+            </label>
+            <label className="sm:col-span-2 text-sm text-gray-600">ملاحظات (المراحل، الفروع...)
+                <textarea rows={2} value={form.message} onChange={set('message')} className={smallInputClass} />
+            </label>
+            {state?.error && <p className="sm:col-span-2 text-sm text-red-600">{state.error}</p>}
+            <div className="sm:col-span-2 flex gap-2">
+                <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium disabled:opacity-50">
+                    {state === 'sending' ? 'جاري الإرسال...' : 'إرسال الطلب'}
+                </button>
+                <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl bg-white text-gray-600 text-sm">إلغاء</button>
+            </div>
+        </form>
+    );
+}
+
+/** The owner's schools: each school's figures this year, side by side; and asking for another. */
 function MySchools({ currentId }) {
     const [rows, setRows] = useState(null);
+    const [asking, setAsking] = useState(false);
     useEffect(() => { api.getMySchools().then(setRows).catch(() => setRows([])); }, []);
     if (!rows?.length) return null;
     const open = (id) => {
@@ -60,8 +113,17 @@ function MySchools({ currentId }) {
     const total = (k) => rows.reduce((sum, r) => sum + Number(r[k] || 0), 0);
     return (
         <div className="bg-white rounded-2xl p-6 shadow-lg">
-            <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
-            <p className="text-sm text-gray-500 mb-4">أرقام العام الدراسي الحالي لكل مدرسة تديرها. اختر مدرسة لتعمل فيها.</p>
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+                <div>
+                    <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
+                    <p className="text-sm text-gray-500">أرقام العام الدراسي الحالي لكل مدرسة تديرها{rows.length > 1 ? '. اختر مدرسة لتعمل فيها.' : '.'}</p>
+                </div>
+                {!asking && (
+                    <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl bg-primary-50 text-primary-700 text-sm font-medium hover:bg-primary-100">
+                        + طلب مدرسة أخرى
+                    </button>
+                )}
+            </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead>
@@ -91,7 +153,7 @@ function MySchools({ currentId }) {
                             </tr>
                         ))}
                     </tbody>
-                    <tfoot>
+                    {rows.length > 1 && <tfoot>
                         <tr className="border-t-2 border-gray-200 font-bold text-gray-800">
                             <td className="py-2">الإجمالي</td>
                             <td className="py-2">{total('students')}</td>
@@ -100,9 +162,10 @@ function MySchools({ currentId }) {
                             <td className="py-2 hidden md:table-cell">{money(total('month_expenses'))}</td>
                             <td className="hidden md:table-cell" /><td />
                         </tr>
-                    </tfoot>
+                    </tfoot>}
                 </table>
             </div>
+            {asking && <RequestSchool onDone={() => setAsking(false)} />}
         </div>
     );
 }
@@ -234,7 +297,7 @@ function DashboardHome() {
                 })}
             </div>
 
-            {isOwner && user?.schools?.length > 1 && <MySchools currentId={user.school?.id} />}
+            {isOwner && <MySchools currentId={user?.school?.id} />}
             {isTeacher && <MyClasses />}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

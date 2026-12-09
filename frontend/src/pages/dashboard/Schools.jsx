@@ -14,7 +14,7 @@ const STAGES = [
 ];
 
 const emptyForm = () => ({
-    name: '', slug: '', phone: '', address: '', stages: ['primary'], admin_username: '', admin_password: '', admin_email: '',
+    name: '', slug: '', phone: '', address: '', stages: ['primary'], owner: '', admin_username: '', admin_password: '', admin_email: '',
     plan: '', trial_days: 30,
 });
 
@@ -23,6 +23,7 @@ function Schools() {
     const { isPlatformAdmin } = useAuth();
     const [schools, setSchools] = useState([]);
     const [plans, setPlans] = useState([]);
+    const [owners, setOwners] = useState([]);
     const [form, setForm] = useState(emptyForm());
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
@@ -37,6 +38,7 @@ function Schools() {
         if (!isPlatformAdmin) return;
         load();
         api.getPlans().then((list) => setPlans(list.filter((p) => p.is_active))).catch(() => {});
+        api.getOwners().then((list) => setOwners(list.filter((o) => o.is_active))).catch(() => {});
     }, [isPlatformAdmin]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
@@ -56,6 +58,12 @@ function Schools() {
         try {
             const payload = { ...form, trial_days: Number(form.trial_days) };
             if (!payload.plan) delete payload.plan;
+            if (payload.owner) {  // an existing owner runs it too: no new admin account
+                payload.owner = Number(payload.owner);
+                payload.admin_username = '';
+                payload.admin_password = '';
+                payload.admin_email = '';
+            } else delete payload.owner;
             const school = await api.saveSchool(payload);
             notify('success', `أُنشئت «${school.name}» بصفوفها وموادها وفترة تجريبية ${payload.trial_days} يوماً`);
             setForm(emptyForm());
@@ -175,7 +183,19 @@ function Schools() {
                     </label>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-gray-50">
-                    <p className="sm:col-span-2 text-sm text-gray-600">حساب مدير المدرسة الأول (يضيف بقية الموظفين بنفسه):</p>
+                    <label className="sm:col-span-2 text-sm text-gray-600">مالك المدرسة
+                        <select value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} className={smallInputClass}>
+                            <option value="">مالك جديد: أنشئ حسابه أدناه</option>
+                            {owners.map((o) => (
+                                <option key={o.id} value={o.id}>مالك حالي: {o.name || o.username} (@{o.username}) — {o.schools.map((s) => s.name).join('، ')}</option>
+                            ))}
+                        </select>
+                        <span className="block text-xs text-gray-400 mt-1">
+                            تُربط المدرسة بالمالك عند إنشائها فقط: مالك حالي يديرها من حسابه نفسه ويتنقّل بين مدارسه من أعلى لوحته.
+                        </span>
+                    </label>
+                    {!form.owner && <p className="sm:col-span-2 text-sm text-gray-600">حساب مدير المدرسة الأول (يضيف بقية الموظفين بنفسه):</p>}
+                    {!form.owner && <>
                     <label className="text-sm text-gray-600">اسم الدخول
                         <input value={form.admin_username} onChange={(e) => setForm({ ...form, admin_username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                     </label>
@@ -185,6 +205,7 @@ function Schools() {
                     <label className="text-sm text-gray-600">كلمة المرور
                         <input type="password" minLength={8} required={!!form.admin_username} value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} className={smallInputClass} autoComplete="new-password" />
                     </label>
+                    </>}
                 </div>
                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium disabled:opacity-50">
                     <Plus className="w-4 h-4" /> {saving ? 'جاري الإنشاء...' : 'إنشاء المدرسة'}

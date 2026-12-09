@@ -88,6 +88,7 @@ function ProgressForm({ lead, statuses, onSaved, notify }) {
 }
 
 function ConvertForm({ lead, plans, onSaved, notify }) {
+    const owner = lead.owner_account;
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState({
         slug: '', admin_username: '', admin_password: '', stages: ['primary'], trial_days: 30, plan: lead.plan || '',
@@ -123,7 +124,9 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                 ...form, trial_days: Number(form.trial_days), plan: form.plan ? Number(form.plan) : undefined,
             });
             onSaved(updated);
-            notify('success', `أُنشئت «${updated.school_display}» وبدأت تجربتها. أرسل للعميل اسم الدخول وكلمة المرور.`);
+            notify('success', owner
+                ? `أُنشئت «${updated.school_display}» وأُضيفت إلى حساب ${owner.username}.`
+                : `أُنشئت «${updated.school_display}» وبدأت تجربتها. أرسل للعميل اسم الدخول وكلمة المرور.`);
         } catch (err) {
             notify('error', errorText(err, 'تعذر إنشاء المدرسة'));
         } finally {
@@ -144,12 +147,19 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                         {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                 </label>
+                {owner ? (
+                    <p className="sm:col-span-2 text-sm rounded-lg bg-white ring-1 ring-primary-100 p-3 text-primary-800">
+                        طلب من مالك حالي: <b dir="ltr">@{owner.username}</b> (مدرسة {owner.school}). ستُضاف المدرسة إلى حسابه نفسه
+                        ويتنقّل إليها من أعلى لوحته؛ لا حاجة لحساب مدير جديد.
+                    </p>
+                ) : <>
                 <label className="text-xs text-gray-600">اسم دخول مدير المدرسة
                     <input className={`${smallInputClass} mt-1`} dir="ltr" value={form.admin_username} onChange={set('admin_username')} required autoComplete="off" />
                 </label>
                 <label className="text-xs text-gray-600">كلمة المرور
                     <input className={`${smallInputClass} mt-1`} dir="ltr" value={form.admin_password} onChange={set('admin_password')} required autoComplete="new-password" />
                 </label>
+                </>}
                 <label className="text-xs text-gray-600">أيام التجربة
                     <input className={`${smallInputClass} mt-1`} type="number" min="0" max="365" value={form.trial_days} onChange={set('trial_days')} />
                 </label>
@@ -163,7 +173,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                     </div>
                 </div>
             </div>
-            {lead.email && <p className="text-xs text-gray-500">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
+            {lead.email && !owner && <p className="text-xs text-gray-500">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
             <div className="flex gap-2">
                 <button disabled={saving} className="px-4 py-2 rounded-lg gradient-primary text-white text-sm font-bold disabled:opacity-60">
                     {saving ? 'جارٍ الإنشاء…' : 'إنشاء المدرسة'}
