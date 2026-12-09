@@ -15,6 +15,7 @@ const FIELDS = [
 ];
 
 function PayrollRun() {
+    const { schoolName } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
     const { hasRole } = useAuth();
@@ -112,7 +113,7 @@ function PayrollRun() {
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
             <div className="hidden print:block text-center">
-                <h1 className="text-xl font-bold">أكاديمية ستينج الخاصة بنين - بنات</h1>
+                <h1 className="text-xl font-bold">{schoolName}</h1>
                 <p>{title}</p>
             </div>
 

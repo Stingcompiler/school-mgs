@@ -4,6 +4,9 @@
 
 const API_BASE = '/api';
 
+// A platform admin works in one school at a time; staff always get their own.
+export const SCHOOL_KEY = 'schoolId';
+
 class ApiService {
     async request(endpoint, options = {}) {
         const url = `${API_BASE}${endpoint}`;
@@ -11,6 +14,7 @@ class ApiService {
             credentials: 'include', // Important for cookies
             headers: {
                 'Content-Type': 'application/json',
+                ...(localStorage.getItem(SCHOOL_KEY) ? { 'X-School': localStorage.getItem(SCHOOL_KEY) } : {}),
             },
         };
 
@@ -427,6 +431,17 @@ class ApiService {
     getCashSummary(params = {}) {
         const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
         return this.request(`/reports/cash-summary/${query ? `?${query}` : ''}`);
+    }
+
+    // Schools (platform admin)
+    getSchools() {
+        return this.request('/schools/');
+    }
+
+    saveSchool(school) {
+        return school.id
+            ? this.request(`/schools/${school.id}/`, { method: 'PATCH', body: JSON.stringify(school) })
+            : this.request('/schools/', { method: 'POST', body: JSON.stringify(school) });
     }
 
     // Contact Messages (public)

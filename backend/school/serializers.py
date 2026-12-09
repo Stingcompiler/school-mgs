@@ -12,13 +12,24 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, PaymentAllocation, Receipt, Result, StaffProfile, Student,
+    GradeLevel, Payment, PaymentAllocation, Receipt, Result, School, StaffProfile, Student,
     SubjectResult, UniformStatus, FEE_KINDS,
 )
-from .permissions import get_role
+from .tenancy import current_school
+from .permissions import get_role, is_platform_admin, school_for
 from . import services
 
 User = get_user_model()
+
+
+def unique_in_school(serializer, model, field, value, message):
+    """Uniqueness within the current school (the scoped manager filters by it)."""
+    queryset = model.objects.filter(**{field: value})
+    if serializer.instance is not None:
+        queryset = queryset.exclude(pk=serializer.instance.pk)
+    if queryset.exists():
+        raise serializers.ValidationError(message)
+    return value
 
 
 def money(value):
@@ -33,11 +44,30 @@ class UserSerializer(serializers.ModelSerializer):
 
     role = serializers.SerializerMethodField()
     role_display = serializers.SerializerMethodField()
+    is_platform_admin = serializers.SerializerMethodField()
+    school = serializers.SerializerMethodField()
+    schools = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display']
+        fields = ['id', 'username', 'email', 'first_name', 'is_superuser', 'role', 'role_display',
+                  'is_platform_admin', 'school', 'schools']
         read_only_fields = fields
+
+    def get_is_platform_admin(self, obj):
+        return is_platform_admin(obj)
+
+    def get_school(self, obj):
+        request = self.context.get('request')
+        school = getattr(request, 'school', None) if request else None
+        school = school or school_for(obj)
+        return {'id': school.pk, 'name': school.name} if school else None
+
+    def get_schools(self, obj):
+        """Schools a platform admin can switch between."""
+        if not is_platform_admin(obj):
+            return []
+        return [{'id': s.pk, 'name': s.name} for s in School.objects.filter(is_active=True)]
 
     def get_role(self, obj):
         return get_role(obj)
@@ -86,7 +116,7 @@ class StaffUserSerializer(serializers.ModelSerializer):
         user = User(**validated_data)
         user.set_password(password)
         user.save()
-        StaffProfile.objects.create(user=user, role=role)
+        StaffProfile.objects.create(user=user, role=role, school=current_school())
         return user
 
     @transaction.atomic
@@ -99,7 +129,7 @@ class StaffUserSerializer(serializers.ModelSerializer):
             instance.set_password(password)
         instance.save()
         if role:
-            StaffProfile.objects.update_or_create(user=instance, defaults={'role': role})
+            StaffProfile.objects.filter(user=instance).update(role=role)
         return instance
 
 
@@ -110,6 +140,9 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         model = AcademicYear
         fields = ['id', 'name', 'start_date', 'end_date', 'is_current']
         read_only_fields = ['id', 'is_current']
+
+    def validate_name(self, value):
+        return unique_in_school(self, AcademicYear, 'name', value, 'يوجد عام دراسي بهذا الاسم.')
 
     def validate(self, attrs):
         start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
@@ -125,6 +158,12 @@ class GradeLevelSerializer(serializers.ModelSerializer):
     class Meta:
         model = GradeLevel
         fields = ['id', 'stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active']
+
+    def validate_name(self, value):
+        return unique_in_school(self, GradeLevel, 'name', value, 'يوجد صف بهذا الاسم.')
+
+    def validate_order(self, value):
+        return unique_in_school(self, GradeLevel, 'order', value, 'يوجد صف بنفس الترتيب.')
 
 
 # ---------------------------------------------------------------- fees
@@ -265,17 +304,17 @@ class CloseEnrollmentSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=[
         c for c in Enrollment.STATUSES if c[0] != Enrollment.STATUS_ACTIVE
     ])
-    next_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects.all(), required=False, allow_null=True)
-    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects.all(), required=False, allow_null=True)
+    next_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects, required=False, allow_null=True)
+    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects, required=False, allow_null=True)
     specialization = serializers.ChoiceField(choices=Student.SPECIALIZATIONS, required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
 
 
 class NewEnrollmentSerializer(serializers.Serializer):
     """Enroll an existing student in a year (e.g. a returning student)."""
-    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.all())
-    academic_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects.all())
-    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects.all())
+    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects)
+    academic_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects)
+    grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects)
     specialization = serializers.ChoiceField(choices=Student.SPECIALIZATIONS, required=False, default='Gen')
 
 
@@ -331,13 +370,13 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class PaymentCreateSerializer(serializers.Serializer):
-    enrollment_id = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects.all(), source='enrollment')
+    enrollment_id = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects, source='enrollment')
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
     method = serializers.ChoiceField(choices=Payment.METHODS, default='cash')
     reference = serializers.CharField(required=False, allow_blank=True, max_length=100, default='')
     notes = serializers.CharField(required=False, allow_blank=True, max_length=300, default='')
     charge_id = serializers.PrimaryKeyRelatedField(
-        queryset=Charge.objects.all(), source='charge', required=False, allow_null=True
+        queryset=Charge.objects, source='charge', required=False, allow_null=True
     )
 
 
@@ -493,13 +532,13 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     """
 
     grade_level = serializers.PrimaryKeyRelatedField(
-        queryset=GradeLevel.objects.all(), write_only=True, required=False
+        queryset=GradeLevel.objects, write_only=True, required=False
     )
     specialization = serializers.ChoiceField(
         choices=Student.SPECIALIZATIONS, write_only=True, required=False
     )
     academic_year = serializers.PrimaryKeyRelatedField(
-        queryset=AcademicYear.objects.all(), write_only=True, required=False
+        queryset=AcademicYear.objects, write_only=True, required=False
     )
 
     class Meta:
@@ -508,6 +547,9 @@ class StudentWriteSerializer(serializers.ModelSerializer):
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
             'grade_level', 'specialization', 'academic_year',
         ]
+
+    def validate_student_code(self, value):
+        return unique_in_school(self, Student, 'student_code', value, 'يوجد طالب بهذا الكود.')
 
     def validate(self, attrs):
         if self.instance is None:

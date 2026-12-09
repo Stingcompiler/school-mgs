@@ -10,8 +10,27 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from .tenancy import SchoolOwned, SchoolScopedManager
 
-class Student(models.Model):
+
+class School(models.Model):
+    """One school (institution). All other data belongs to a school."""
+
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=50, unique=True)
+    address = models.CharField(max_length=300, blank=True)
+    phone = models.CharField(max_length=50, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class Student(SchoolOwned):
     """
     The permanent student file. Grade, specialization and fees live on the
     yearly Enrollment so that past years stay intact.
@@ -23,7 +42,7 @@ class Student(models.Model):
         ('Lit', 'أدبي'),
     ]
     
-    student_code = models.CharField(max_length=20, unique=True)
+    student_code = models.CharField(max_length=20)
     name = models.CharField(max_length=200)
     phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
@@ -34,7 +53,10 @@ class Student(models.Model):
     
     class Meta:
         ordering = ['-created_at']
-    
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'student_code'], name='student_code_unique_per_school'),
+        ]
+
     def __str__(self):
         return f"{self.student_code} - {self.name}"
     
@@ -55,7 +77,7 @@ class Student(models.Model):
 
 
 class StaffProfile(models.Model):
-    """Role of a staff user. Superusers without a profile act as admins."""
+    """Role and school of a staff user. Superusers without a profile are platform admins."""
 
     ROLE_ADMIN = 'admin'
     ROLE_REGISTRAR = 'registrar'
@@ -74,15 +96,16 @@ class StaffProfile(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='staff_profile'
     )
     role = models.CharField(max_length=20, choices=ROLES)
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name='staff')
 
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
 
 
-class AcademicYear(models.Model):
+class AcademicYear(SchoolOwned):
     """A school year, e.g. 2025-2026. Exactly one may be marked current."""
 
-    name = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=20)
     start_date = models.DateField()
     end_date = models.DateField()
     is_current = models.BooleanField(default=False)
@@ -92,9 +115,10 @@ class AcademicYear(models.Model):
         ordering = ['-start_date']
         constraints = [
             models.UniqueConstraint(
-                fields=['is_current'], condition=models.Q(is_current=True),
+                fields=['school'], condition=models.Q(is_current=True),
                 name='single_current_academic_year',
             ),
+            models.UniqueConstraint(fields=['school', 'name'], name='academic_year_name_unique_per_school'),
             models.CheckConstraint(
                 check=models.Q(end_date__gt=models.F('start_date')),
                 name='academic_year_end_after_start',
@@ -109,7 +133,7 @@ class AcademicYear(models.Model):
         return cls.objects.filter(is_current=True).first()
 
 
-class GradeLevel(models.Model):
+class GradeLevel(SchoolOwned):
     """
     A grade in the school's ladder (KG, primary, intermediate, secondary).
     `order` defines promotion: the next active grade by order.
@@ -123,23 +147,32 @@ class GradeLevel(models.Model):
     ]
 
     stage = models.CharField(max_length=20, choices=STAGES)
-    name = models.CharField(max_length=100, unique=True)
-    order = models.PositiveIntegerField(unique=True)
+    name = models.CharField(max_length=100)
+    order = models.PositiveIntegerField()
     has_specialization = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['order']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='grade_name_unique_per_school'),
+            models.UniqueConstraint(fields=['school', 'order'], name='grade_order_unique_per_school'),
+        ]
 
     def __str__(self):
         return self.name
 
     def next_level(self):
-        return GradeLevel.objects.filter(is_active=True, order__gt=self.order).order_by('order').first()
+        return GradeLevel.objects.filter(
+            school=self.school_id, is_active=True, order__gt=self.order,
+        ).order_by('order').first()
 
 
 class Enrollment(models.Model):
     """A student's registration for one academic year in one grade."""
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
 
     STATUS_ACTIVE = 'active'
     STATUS_PROMOTED = 'promoted'
@@ -202,6 +235,9 @@ FEE_KINDS = [
 class FeePlan(models.Model):
     """The fees for one grade in one academic year."""
 
+    SCHOOL_PATH = 'academic_year__school'
+    objects = SchoolScopedManager()
+
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name='fee_plans')
     grade_level = models.ForeignKey(GradeLevel, on_delete=models.PROTECT, related_name='fee_plans')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -216,6 +252,9 @@ class FeePlan(models.Model):
 
 
 class FeePlanItem(models.Model):
+
+    SCHOOL_PATH = 'plan__academic_year__school'
+    objects = SchoolScopedManager()
     plan = models.ForeignKey(FeePlan, on_delete=models.CASCADE, related_name='items')
     kind = models.CharField(max_length=20, choices=FEE_KINDS, default='tuition')
     description = models.CharField(max_length=200)
@@ -231,6 +270,9 @@ class FeePlanItem(models.Model):
 
 class Charge(models.Model):
     """An amount a student owes for an enrollment (an installment, books, ...)."""
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
 
     enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name='charges')
     kind = models.CharField(max_length=20, choices=FEE_KINDS, default='tuition')
@@ -269,6 +311,9 @@ class Charge(models.Model):
 class Payment(models.Model):
     """Money received for an enrollment, split across its charges."""
 
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
+
     METHODS = [
         ('cash', 'نقداً'),
         ('bankak', 'بنكك'),
@@ -297,6 +342,9 @@ class Payment(models.Model):
 
 
 class PaymentAllocation(models.Model):
+
+    SCHOOL_PATH = 'payment__enrollment__student__school'
+    objects = SchoolScopedManager()
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name='allocations')
     charge = models.ForeignKey(Charge, on_delete=models.PROTECT, related_name='allocations')
     amount = models.DecimalField(
@@ -313,6 +361,9 @@ class Receipt(models.Model):
     `total_paid` and `remaining_amount` are the enrollment's figures at the
     moment the receipt was issued.
     """
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
     
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='receipts')
     payment = models.OneToOneField(Payment, on_delete=models.PROTECT, related_name='receipt')
@@ -333,6 +384,9 @@ class Receipt(models.Model):
 
 class UniformStatus(models.Model):
     """Uniform delivery status - set when the first tuition installment is fully paid."""
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
     
     student = models.OneToOneField(Student, on_delete=models.CASCADE, related_name='uniform_status')
     is_delivered = models.BooleanField(default=False)
@@ -350,6 +404,9 @@ class UniformStatus(models.Model):
 
 class BookStatus(models.Model):
     """Book delivery status - set when the first tuition installment is fully paid."""
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
     
     student = models.OneToOneField(Student, on_delete=models.CASCADE, related_name='book_status')
     is_delivered = models.BooleanField(default=False)
@@ -370,6 +427,9 @@ class Result(models.Model):
     Legacy single-total result from before exams existed. Kept read-only
     as history; new results come from Exam scores.
     """
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
     
     student = models.OneToOneField(Student, on_delete=models.PROTECT, related_name='result')
     total_score = models.DecimalField(max_digits=5, decimal_places=2, default=0)
@@ -388,6 +448,9 @@ class Result(models.Model):
 
 class SubjectResult(models.Model):
     """Individual subject result."""
+
+    SCHOOL_PATH = 'result__student__school'
+    objects = SchoolScopedManager()
     
     result = models.ForeignKey(Result, on_delete=models.CASCADE, related_name='subjects')
     subject_name = models.CharField(max_length=100)
@@ -412,7 +475,7 @@ class SubjectResult(models.Model):
         return f"{self.subject_name}: {self.score}"
 
 
-class ContactMessage(models.Model):
+class ContactMessage(SchoolOwned):
     """Contact message from public visitors."""
     
     name = models.CharField(max_length=200)
@@ -434,15 +497,18 @@ class ContactMessage(models.Model):
 
 # ------------------------------------------------------------------ exams
 
-class Subject(models.Model):
+class Subject(SchoolOwned):
     """A subject in the school's catalog (Arabic, Mathematics, ...)."""
 
-    name = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=100)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['order', 'name']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='subject_name_unique_per_school'),
+        ]
 
     def __str__(self):
         return self.name
@@ -456,6 +522,9 @@ class GradeSubject(models.Model):
     A subject taught in a grade, with its default marks. `specialization`
     limits it to one track ('' means every student of the grade).
     """
+
+    SCHOOL_PATH = 'grade_level__school'
+    objects = SchoolScopedManager()
 
     grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='subjects')
     subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name='grade_subjects')
@@ -484,6 +553,9 @@ class GradeSubject(models.Model):
 class TeacherAssignment(models.Model):
     """A teacher may enter scores for this subject in this grade."""
 
+    SCHOOL_PATH = 'grade_level__school'
+    objects = SchoolScopedManager()
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='teaching')
     grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='teachers')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='teachers')
@@ -505,6 +577,9 @@ class Exam(models.Model):
     approved -> published. Scores can only change in draft; reopening an
     approved or published exam needs an admin and a recorded reason.
     """
+
+    SCHOOL_PATH = 'academic_year__school'
+    objects = SchoolScopedManager()
 
     KINDS = [
         ('monthly', 'اختبار شهري'),
@@ -544,6 +619,9 @@ class Exam(models.Model):
 
 
 class ExamSubject(models.Model):
+
+    SCHOOL_PATH = 'exam__academic_year__school'
+    objects = SchoolScopedManager()
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='subjects')
     subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name='+')
     specialization = models.CharField(max_length=3, choices=SUBJECT_TRACKS, blank=True, default='')
@@ -567,6 +645,9 @@ class Score(models.Model):
     apart from a zero: absent counts as not passed, exempt is left out of
     the totals.
     """
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
 
     PRESENT = 'present'
     ABSENT = 'absent'
@@ -595,6 +676,9 @@ class Score(models.Model):
 class ScoreChange(models.Model):
     """Every change to an already entered score, with who and why."""
 
+    SCHOOL_PATH = 'score__enrollment__student__school'
+    objects = SchoolScopedManager()
+
     score = models.ForeignKey(Score, on_delete=models.CASCADE, related_name='changes')
     old_status = models.CharField(max_length=10)
     old_score = models.DecimalField(max_digits=6, decimal_places=2, null=True)
@@ -612,6 +696,9 @@ class ScoreChange(models.Model):
 
 class ExamEvent(models.Model):
     """Workflow history of an exam (submitted, approved, reopened...)."""
+
+    SCHOOL_PATH = 'exam__academic_year__school'
+    objects = SchoolScopedManager()
 
     ACTIONS = [
         ('created', 'إنشاء'),
@@ -634,19 +721,22 @@ class ExamEvent(models.Model):
 
 # ------------------------------------------------------ expenses & payroll
 
-class ExpenseCategory(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+class ExpenseCategory(SchoolOwned):
+    name = models.CharField(max_length=100)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['order', 'name']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'name'], name='expense_category_unique_per_school'),
+        ]
 
     def __str__(self):
         return self.name
 
 
-class Expense(models.Model):
+class Expense(SchoolOwned):
     """
     Money spent (rent, electricity, maintenance...). Never deleted: a
     mistake is voided by an admin with a reason and stays visible.
@@ -675,7 +765,7 @@ class Expense(models.Model):
         return f"{self.category} - {self.amount}"
 
 
-class Employee(models.Model):
+class Employee(SchoolOwned):
     """Anyone the school pays a salary to (teachers, staff, workers)."""
 
     name = models.CharField(max_length=150)
@@ -700,6 +790,9 @@ class SalaryAdvance(models.Model):
     following payrolls, `monthly_deduction` at a time.
     """
 
+    SCHOOL_PATH = 'employee__school'
+    objects = SchoolScopedManager()
+
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='advances')
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     monthly_deduction = models.DecimalField(
@@ -721,7 +814,7 @@ class SalaryAdvance(models.Model):
         ]
 
 
-class PayrollRun(models.Model):
+class PayrollRun(SchoolOwned):
     """
     Salaries of one month. Draft lines can be edited; an admin approves;
     then it is marked paid. Only approved and paid runs count toward
@@ -751,7 +844,7 @@ class PayrollRun(models.Model):
 
     class Meta:
         ordering = ['-year', '-month']
-        unique_together = ['year', 'month']
+        unique_together = ['school', 'year', 'month']
         constraints = [
             models.CheckConstraint(check=models.Q(month__gte=1, month__lte=12), name='payroll_month_valid'),
         ]
@@ -761,6 +854,9 @@ class PayrollRun(models.Model):
 
 
 class PayrollLine(models.Model):
+
+    SCHOOL_PATH = 'run__school'
+    objects = SchoolScopedManager()
     run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name='lines')
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='payroll_lines')
     base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])

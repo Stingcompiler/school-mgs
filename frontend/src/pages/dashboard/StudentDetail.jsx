@@ -44,6 +44,7 @@ function DeliveryCard({ icon: Icon, title, status }) {
 }
 
 function StudentDetail() {
+    const { schoolName } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
     const { hasRole } = useAuth();
@@ -139,7 +140,7 @@ function StudentDetail() {
 
             {/* Print Header */}
             <div className="hidden print:block text-center mb-6 border-b-2 border-gray-800 pb-4">
-                <h1 className="text-2xl font-bold mb-2">أكاديمية ستينج الخاصة بنين - بنات</h1>
+                <h1 className="text-2xl font-bold mb-2">{schoolName}</h1>
                 <h2 className="text-xl font-bold mb-2">تقرير بيانات الطالب</h2>
                 <div className="flex justify-between mt-2 text-sm text-gray-600 px-4">
                     <p>التاريخ: {new Date().toLocaleDateString('ar-SD')}</p>

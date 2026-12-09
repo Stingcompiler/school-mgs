@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../lib/format';
 import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet } from 'lucide-react';
 
 function DashboardHome() {
+    const { schoolName } = useAuth();
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -95,7 +97,7 @@ function DashboardHome() {
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">لوحة التحكم</h1>
                 <p className="text-gray-500">
-                    مرحباً بك في نظام إدارة أكاديمية ستينج الخاصة بنين - بنات
+                    مرحباً بك في نظام إدارة {schoolName}
                     {stats?.academic_year ? ` — العام الدراسي ${stats.academic_year.name}` : ''}
                 </p>
                 {stats && !stats.academic_year && (
