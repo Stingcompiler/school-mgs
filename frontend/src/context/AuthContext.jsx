@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import api, { SCHOOL_KEY, STAGE_KEY } from '../api';
+import api, { OWNER_SCHOOL_KEY, SCHOOL_KEY, STAGE_KEY } from '../api';
 
 const AuthContext = createContext(null);
 
@@ -41,14 +41,16 @@ export function AuthProvider({ children }) {
     // With two-step sign-in the first call answers { otp_required, ticket }
     // and the user is signed in only after loginOtp.
     const login = async (username, password) => {
-        localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages
+        localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages, in its first school
+        localStorage.removeItem(OWNER_SCHOOL_KEY);
         const response = await api.login(username, password);
         if (response.user) setUser(response.user);
         return response;
     };
 
     const loginOtp = async (ticket, code) => {
-        localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages
+        localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages, in its first school
+        localStorage.removeItem(OWNER_SCHOOL_KEY);
         const response = await api.loginOtp(ticket, code);
         setUser(response.user);
         return response;
@@ -61,6 +63,7 @@ export function AuthProvider({ children }) {
         await api.logout();
         localStorage.removeItem(SCHOOL_KEY);
         localStorage.removeItem(STAGE_KEY);
+        localStorage.removeItem(OWNER_SCHOOL_KEY);
         setUser(null);
     };
 

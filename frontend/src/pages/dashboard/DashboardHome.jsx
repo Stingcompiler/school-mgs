@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../api';
+import api, { OWNER_SCHOOL_KEY, STAGE_KEY } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../lib/format';
-import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen } from 'lucide-react';
+import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen, Building2 } from 'lucide-react';
 
 /** A teacher's classes this year: the subjects they teach in each and its students. */
 function MyClasses() {
@@ -46,8 +46,69 @@ function MyClasses() {
     );
 }
 
+/** An owner of several schools: each school's figures this year, side by side. */
+function MySchools({ currentId }) {
+    const [rows, setRows] = useState(null);
+    useEffect(() => { api.getMySchools().then(setRows).catch(() => setRows([])); }, []);
+    if (!rows?.length) return null;
+    const open = (id) => {
+        localStorage.setItem(OWNER_SCHOOL_KEY, id);
+        localStorage.removeItem(STAGE_KEY);
+        window.location.assign('/dashboard');
+    };
+    const money = (v) => (v === undefined ? '—' : <span dir="ltr">{formatMoney(v)}</span>);
+    const total = (k) => rows.reduce((sum, r) => sum + Number(r[k] || 0), 0);
+    return (
+        <div className="bg-white rounded-2xl p-6 shadow-lg">
+            <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
+            <p className="text-sm text-gray-500 mb-4">أرقام العام الدراسي الحالي لكل مدرسة تديرها. اختر مدرسة لتعمل فيها.</p>
+            <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                    <thead>
+                        <tr className="text-gray-500 border-b border-gray-100">
+                            <th className="text-right font-medium py-2">المدرسة</th>
+                            <th className="text-right font-medium py-2">الطلاب</th>
+                            <th className="text-right font-medium py-2">المحصّل</th>
+                            <th className="text-right font-medium py-2">المتبقي</th>
+                            <th className="text-right font-medium py-2 hidden md:table-cell">مصروفات الشهر</th>
+                            <th className="text-right font-medium py-2 hidden md:table-cell">الاشتراك</th>
+                            <th />
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                        {rows.map((r) => (
+                            <tr key={r.id} className={r.id === currentId ? 'bg-primary-50/40' : ''}>
+                                <td className="py-2 font-medium">{r.name}{r.year && <span className="block text-xs text-gray-400">{r.year}</span>}</td>
+                                <td className="py-2">{r.students ?? '—'}</td>
+                                <td className="py-2 text-green-700">{money(r.collected)}</td>
+                                <td className="py-2">{money(r.outstanding)}</td>
+                                <td className="py-2 hidden md:table-cell">{money(r.month_expenses)}</td>
+                                <td className="py-2 hidden md:table-cell text-xs text-gray-500">{r.is_active ? (r.subscription?.status_display || '—') : 'موقوفة'}</td>
+                                <td className="py-2 text-left">
+                                    {r.id === currentId ? <span className="text-xs text-primary-700">الحالية</span>
+                                        : r.is_active && <button onClick={() => open(r.id)} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 text-xs">فتح</button>}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                    <tfoot>
+                        <tr className="border-t-2 border-gray-200 font-bold text-gray-800">
+                            <td className="py-2">الإجمالي</td>
+                            <td className="py-2">{total('students')}</td>
+                            <td className="py-2">{money(total('collected'))}</td>
+                            <td className="py-2">{money(total('outstanding'))}</td>
+                            <td className="py-2 hidden md:table-cell">{money(total('month_expenses'))}</td>
+                            <td className="hidden md:table-cell" /><td />
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 function DashboardHome() {
-    const { schoolName, hasRole } = useAuth();
+    const { schoolName, hasRole, isOwner, user } = useAuth();
     const isTeacher = hasRole('teacher');
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -173,6 +234,7 @@ function DashboardHome() {
                 })}
             </div>
 
+            {isOwner && user?.schools?.length > 1 && <MySchools currentId={user.school?.id} />}
             {isTeacher && <MyClasses />}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

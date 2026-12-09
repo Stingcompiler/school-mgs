@@ -2356,3 +2356,58 @@ class TeacherClassesTests(StageScopeTests.__mro__[1]):
         self.assertEqual(len(mgr.get('/api/teacher-assignments/').data), 1)  # their stage's only
         self.assertEqual(mgr.delete(f"/api/teacher-assignments/{other.data['id']}/").status_code, 404)
         self.assertEqual(len(self.t.get('/api/teacher-assignments/mine/').data['classes']), 2)
+
+
+class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
+    """One owner account runs several schools; the platform links them."""
+
+    def setUp(self):
+        super().setUp()
+        from school import subscriptions
+        self.other = School.objects.create(name='مدرسة الفرع', slug='branch')
+        subscriptions.start_trial(self.other)
+        Student.objects.create(school=self.other, student_code='B1', name='طالب الفرع', parent_name='p',
+                               parent_phone='0911111111')
+        self.student('A1')
+
+    def codes(self, client, **headers):
+        data = client.get('/api/students/', **headers).data
+        data = data.get('results', data) if isinstance(data, dict) else data
+        return {row['student_code'] for row in data}
+
+    def test_operator_links_owner_and_owner_switches(self):
+        # Not linked yet: asking for the other school changes nothing.
+        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})
+        self.assertEqual(self.client.get('/api/auth/me/').data['schools'], [])
+
+        owners = self.platform.get('/api/platform/owners/').data
+        row = next(r for r in owners if r['username'] == 'admin')
+        self.assertEqual(row['email'], 'a***@example.com')  # masked for the operator
+        self.assertEqual([s['name'] for s in row['schools']], [self.school.name])
+        url = f'/api/platform/owners/{self.admin.pk}/schools/'
+        self.assertEqual(self.client.post(url, {'school': self.other.pk}, format='json').status_code, 403)
+        self.assertEqual(self.platform.post(url, {'school': self.other.pk}, format='json').status_code, 201)
+        self.assertEqual(self.platform.post(url, {'school': self.other.pk}, format='json').status_code, 400)
+
+        me = self.client.get('/api/auth/me/').data
+        self.assertEqual({s['id'] for s in me['schools']}, {self.school.pk, self.other.pk})
+        self.assertEqual(me['school']['id'], self.school.pk)
+        self.assertEqual(self.codes(self.client), {'A1'})
+        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'B1'})
+        me = self.client.get('/api/auth/me/', HTTP_X_SCHOOL=str(self.other.pk)).data
+        self.assertEqual(me['school']['id'], self.other.pk)
+        overview = {r['name']: r for r in self.client.get('/api/my-schools/').data}
+        self.assertEqual(set(overview), {self.school.name, self.other.name})
+        self.assertEqual(overview[self.school.name]['students'], 1)
+
+        # Staff never switch, even when the header names a school.
+        _, clerk = self.make_user(StaffProfile.ROLE_REGISTRAR, 'clerk')
+        self.assertEqual(self.codes(clerk, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})
+        self.assertEqual(clerk.get('/api/my-schools/').status_code, 403)
+        # The linked owner counts as the other school's admin for the platform.
+        admins = self.platform.get(f'/api/schools/{self.other.pk}/admins/').data
+        self.assertEqual([a['username'] for a in admins], ['admin'])
+
+        self.assertEqual(self.platform.delete(f'{url}?school={self.school.pk}').status_code, 400)  # their own
+        self.assertEqual(self.platform.delete(f'{url}?school={self.other.pk}').status_code, 204)
+        self.assertEqual(self.codes(self.client, HTTP_X_SCHOOL=str(self.other.pk)), {'A1'})

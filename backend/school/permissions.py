@@ -42,7 +42,7 @@ def get_role(user):
         return None
     profile = _profile(user)
     if profile is not None:
-        return profile.role if profile.school.is_active else None
+        return profile.role if profile.school.is_active or _owns_active_school(user, profile) else None
     if user.is_superuser:
         return ADMIN
     return None
@@ -58,15 +58,40 @@ def has_role(user, *roles):
     return get_role(user) in roles
 
 
+def _owns_active_school(user, profile):
+    return profile.role == ADMIN and School.objects.filter(extra_owners__user=user, is_active=True).exists()
+
+
+def schools_of(user):
+    """The schools `user` works in: their own, and for an owner the others linked to them."""
+    profile = _profile(user)
+    if profile is None:
+        return []
+    if profile.role != ADMIN:
+        return [profile.school]
+    extra = School.objects.filter(extra_owners__user=user).exclude(pk=profile.school_id).order_by('name')
+    return [profile.school, *extra]
+
+
 def school_for(user, requested=None):
     """
     The school a request by `user` works in. Staff: their own school,
-    whatever is requested. Platform admins: the requested school id, or
-    the first active school.
+    whatever is requested. An owner of several schools: the requested
+    one of theirs (X-School), else their first. Platform admins: the
+    requested school id, or the first active school.
     """
     profile = _profile(user)
     if profile is not None:
-        return profile.school if profile.school.is_active else None
+        schools = [s for s in schools_of(user) if s.is_active]
+        if requested and len(schools) > 1:
+            try:
+                wanted = int(requested)
+            except (TypeError, ValueError):
+                wanted = None
+            for school in schools:
+                if school.pk == wanted:
+                    return school
+        return schools[0] if schools else None
     if not is_platform_admin(user):
         return None
     schools = School.objects.filter(is_active=True)

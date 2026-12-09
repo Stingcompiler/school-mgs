@@ -857,3 +857,49 @@ class ContactMessageViewSet(viewsets.ModelViewSet):
         if is_read is not None:
             queryset = queryset.filter(is_read=is_read.lower() == 'true')
         return queryset
+
+
+# ------------------------------------------------------------- owner's schools
+
+class MySchoolsView(views.APIView):
+    """
+    For an owner who runs several schools: each school's headline figures
+    this year, side by side. Each school is read in its own scope.
+    """
+
+    def get(self, request):
+        from .permissions import schools_of
+        from .subscriptions import summary
+        from .tenancy import activate, deactivate, viewing_stages
+        user = request.user
+        if not user.is_authenticated or get_role(user) != ADMIN:
+            return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
+        rows = []
+        for school in schools_of(user):
+            token = activate(school)
+            try:
+                with viewing_stages(None):
+                    year = AcademicYear.get_current()
+                    row = {'id': school.pk, 'name': school.name, 'is_active': school.is_active,
+                           'year': year.name if year else None, 'subscription': summary(school)}
+                    if year and school.is_active:
+                        enrollments = Enrollment.objects.filter(academic_year=year)
+                        charges = Charge.objects.filter(enrollment__academic_year=year).aggregate(
+                            s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY)))['s'] or 0
+                        allocated = PaymentAllocation.objects.filter(
+                            charge__enrollment__academic_year=year).aggregate(s=Sum('amount'))['s'] or 0
+                        row.update({
+                            'students': enrollments.exclude(status__in=[
+                                Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]).count(),
+                            'collected': Payment.objects.filter(
+                                enrollment__academic_year=year, voided_at__isnull=True,
+                            ).aggregate(s=Sum('amount'))['s'] or 0,
+                            'outstanding': charges - allocated,
+                            'month_expenses': Expense.objects.filter(
+                                voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
+                            ).aggregate(s=Sum('amount'))['s'] or 0,
+                        })
+                    rows.append(row)
+            finally:
+                deactivate(token)
+        return Response(rows)

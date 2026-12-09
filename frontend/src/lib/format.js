@@ -101,6 +101,8 @@ export const PLATFORM_EVENT_LABELS = {
     complimentary_on: 'جعلها مجانية',
     admin_reset_link: 'رابط كلمة مرور لمدير',
     admin_created: 'إنشاء حساب المدير',
+    owner_linked: 'ربط مالك بالمدرسة',
+    owner_unlinked: 'إلغاء ربط مالك',
     complimentary_off: 'إلغاء المجانية',
     request_received: 'طلب جديد من الموقع',
     request_status: 'متابعة طلب',

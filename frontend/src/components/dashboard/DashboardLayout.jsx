@@ -2,11 +2,12 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog } from 'lucide-react';
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
 import StageSwitch from './StageSwitch';
+import SchoolSwitch from './SchoolSwitch';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
@@ -78,6 +79,7 @@ function DashboardLayout() {
         { path: '/dashboard/platform', icon: Gauge, label: 'لوحة التشغيل' },
         { path: '/dashboard/requests', icon: Inbox, label: 'طلبات العملاء' },
         { path: '/dashboard/schools', icon: Building2, label: 'المدارس والاشتراكات' },
+        { path: '/dashboard/owners', icon: UserCog, label: 'حسابات الملاك' },
         { path: '/dashboard/analytics', icon: BarChart3, label: 'إحصائيات المنصة' },
         { path: '/dashboard/security', icon: ShieldCheck, label: 'أمان الحساب' },
     ] : [];
@@ -220,6 +222,7 @@ function DashboardLayout() {
                             <Menu className="w-6 h-6" />
                         </button>
                         <div className="flex items-center gap-4">
+                            {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
                             <ColorModeSwitch />
                             <span className="hidden sm:inline text-sm text-gray-500">

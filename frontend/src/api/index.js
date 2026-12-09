@@ -8,6 +8,8 @@ const API_BASE = '/api';
 export const SCHOOL_KEY = 'schoolId';
 // The stage the dashboard is looking at (empty: all the account's stages).
 export const STAGE_KEY = 'viewStage';
+// For an owner who runs several schools: the one the dashboard works in.
+export const OWNER_SCHOOL_KEY = 'ownerSchool';
 
 class ApiService {
     async request(endpoint, options = {}) {
@@ -17,6 +19,7 @@ class ApiService {
             headers: {
                 'Content-Type': 'application/json',
                 'X-Stage': localStorage.getItem(STAGE_KEY) || undefined,
+                'X-School': localStorage.getItem(OWNER_SCHOOL_KEY) || undefined,
             },
         };
 
@@ -559,6 +562,22 @@ class ApiService {
     // Schools (platform admin)
     getSchools() {
         return this.request('/schools/');
+    }
+
+    getOwners() {
+        return this.request('/platform/owners/');
+    }
+
+    linkOwnerSchool(userId, school) {
+        return this.request(`/platform/owners/${userId}/schools/`, { method: 'POST', body: JSON.stringify({ school }) });
+    }
+
+    unlinkOwnerSchool(userId, school) {
+        return this.request(`/platform/owners/${userId}/schools/?school=${school}`, { method: 'DELETE' });
+    }
+
+    getMySchools() {
+        return this.request('/my-schools/');
     }
 
     saveSchool(school) {
