@@ -35,7 +35,7 @@ class PlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = ['id', 'name', 'monthly_price', 'max_students', 'max_staff', 'description', 'includes_page', 'includes_portal',
-                  'is_active', 'order', 'schools_count']
+                  'includes_multi_school', 'is_active', 'order', 'schools_count']
 
     def validate_monthly_price(self, value):
         if value < 0:
@@ -101,6 +101,9 @@ class SchoolSerializer(serializers.ModelSerializer):
         username = (attrs.get('admin_username') or '').strip()
         if self.instance is None and username and attrs.get('owner'):
             raise ValidationError({'owner': 'اختر مالكاً حالياً أو حساب مدير جديداً، لا الاثنين.'})
+        if self.instance is None and attrs.get('owner') and not subscriptions.multi_school_allowed(attrs['owner']):
+            raise ValidationError({'owner': 'إدارة أكثر من مدرسة في باقة المؤسسات (Enterprise) فقط. '
+                                            'رقِّ باقة مدرسته الأولى أولاً.'})
         if self.instance is None and username:
             if User.objects.filter(username=username).exists():
                 raise ValidationError({'admin_username': 'اسم الدخول مستخدم.'})
@@ -353,6 +356,7 @@ class OwnerAccountsView(views.APIView):
                 'id': u.pk, 'username': u.username, 'name': u.get_full_name(), 'email': _masked(u.email),
                 'is_active': u.is_active, 'activated': u.has_usable_password(), 'last_login': u.last_login,
                 'two_factor': two_factor_enabled(u), 'schools': schools,
+                'multi_school': subscriptions.multi_school_allowed(u),
             })
         return Response(rows)
 

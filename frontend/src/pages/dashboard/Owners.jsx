@@ -89,6 +89,7 @@ function Owners() {
                                             {!o.activated ? <span className="text-amber-600">لم يعيّن كلمة مروره بعد</span>
                                                 : `آخر دخول: ${o.last_login ? formatDate(o.last_login) : '—'}`}
                                             {o.two_factor && ' · التحقق بخطوتين مفعّل'}
+                                            {o.multi_school && <span className="text-violet-700"> · Enterprise</span>}
                                         </p>
                                         <div className="flex flex-wrap gap-2 mt-2">
                                             {o.schools.map((s) => (

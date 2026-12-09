@@ -111,6 +111,19 @@ def portal_access(subscription):
             'included': subscription.plan.includes_portal}
 
 
+def multi_school_allowed(user):
+    """An owner may run several schools when their first school's plan includes it (Enterprise)."""
+    profile = getattr(user, 'staff_profile', None)
+    if profile is None or profile.role != StaffProfile.ROLE_ADMIN:
+        return False
+    subscription = get_subscription(profile.school)
+    return bool(subscription and (subscription.complimentary or subscription.plan.includes_multi_school))
+
+
+def enterprise_plan():
+    return Plan.objects.filter(is_active=True, includes_multi_school=True).order_by('order', 'id').first()
+
+
 def portal_enabled(school):
     return school.is_active and portal_access(get_subscription(school))['enabled']
 
@@ -152,7 +165,7 @@ def summary(school, subscription=None):
     plan = subscription.plan
     return {
         'plan': {'id': plan.pk, 'name': plan.name, 'max_students': plan.max_students, 'max_staff': plan.max_staff,
-                 'monthly_price': f'{plan.monthly_price:.2f}'},
+                 'monthly_price': f'{plan.monthly_price:.2f}', 'includes_multi_school': plan.includes_multi_school},
         'status': state,
         'status_display': STATUS_LABELS[state],
         'is_trial': subscription.is_trial,

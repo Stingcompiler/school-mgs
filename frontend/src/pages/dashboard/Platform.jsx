@@ -224,7 +224,7 @@ function Overview({ data }) {
     );
 }
 
-const emptyPlan = { name: '', monthly_price: '', max_students: '', max_staff: '', description: '', includes_page: false, includes_portal: false };
+const emptyPlan = { name: '', monthly_price: '', max_students: '', max_staff: '', description: '', includes_page: false, includes_portal: false, includes_multi_school: false };
 
 function Plans({ plans, reload, notify }) {
     const [editing, setEditing] = useState(null);
@@ -287,6 +287,7 @@ function Plans({ plans, reload, notify }) {
                                     <p className="text-xs text-gray-500">{plan.description}</p>
                                     {plan.includes_page && <p className="text-xs text-primary-700">+ صفحة تعريفية للمدرسة</p>}
                                     {plan.includes_portal && <p className="text-xs text-primary-700">+ بوابة أولياء الأمور</p>}
+                                    {plan.includes_multi_school && <p className="text-xs text-primary-700">+ إدارة أكثر من مدرسة (Enterprise)</p>}
                                 </td>
                                 <td className="p-3">{Number(plan.monthly_price) ? formatMoney(plan.monthly_price) : <span className="text-amber-600">غير محدد</span>}</td>
                                 <td className="p-3">{plan.max_students ?? 'بلا حد'}</td>
@@ -331,6 +332,10 @@ function Plans({ plans, reload, notify }) {
                     <label className="flex items-center gap-2 text-sm text-gray-700 lg:col-span-5">
                         <input type="checkbox" checked={!!form.includes_portal} onChange={(e) => setForm({ ...form, includes_portal: e.target.checked })} />
                         تشمل بوابة أولياء الأمور والطلاب (بدونها تُفعَّل كإضافة لكل مدرسة)
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 lg:col-span-5">
+                        <input type="checkbox" checked={!!form.includes_multi_school} onChange={(e) => setForm({ ...form, includes_multi_school: e.target.checked })} />
+                        Enterprise: يدير المالك أكثر من مدرسة من حساب واحد (لكل مدرسة اشتراكها)
                     </label>
                     <div className="flex gap-2 lg:col-span-5">
                         <button type="submit" className="px-5 py-2 rounded-xl gradient-primary text-white">حفظ</button>

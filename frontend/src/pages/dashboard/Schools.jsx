@@ -187,11 +187,13 @@ function Schools() {
                         <select value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} className={smallInputClass}>
                             <option value="">مالك جديد: أنشئ حسابه أدناه</option>
                             {owners.map((o) => (
-                                <option key={o.id} value={o.id}>مالك حالي: {o.name || o.username} (@{o.username}) — {o.schools.map((s) => s.name).join('، ')}</option>
+                                <option key={o.id} value={o.id} disabled={!o.multi_school}>
+                                    مالك حالي: {o.name || o.username} (@{o.username}) — {o.schools.map((s) => s.name).join('، ')}{!o.multi_school && ' · ليست Enterprise'}
+                                </option>
                             ))}
                         </select>
                         <span className="block text-xs text-gray-400 mt-1">
-                            تُربط المدرسة بالمالك عند إنشائها فقط: مالك حالي يديرها من حسابه نفسه ويتنقّل بين مدارسه من أعلى لوحته.
+                            تُربط المدرسة بالمالك عند إنشائها فقط، ولمالك على باقة المؤسسات (Enterprise): يديرها من حسابه نفسه ويتنقّل بين مدارسه من أعلى لوحته.
                         </span>
                     </label>
                     {!form.owner && <p className="sm:col-span-2 text-sm text-gray-600">حساب مدير المدرسة الأول (يضيف بقية الموظفين بنفسه):</p>}

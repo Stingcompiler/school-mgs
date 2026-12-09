@@ -572,6 +572,10 @@ class ApiService {
         return this.request('/my-schools/');
     }
 
+    requestUpgrade(data) {
+        return this.request('/my-schools/upgrade/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
     requestSchool(data) {
         return this.request('/my-schools/', { method: 'POST', body: JSON.stringify(data) });
     }
