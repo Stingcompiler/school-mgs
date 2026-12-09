@@ -1,5 +1,5 @@
 /**
- * Light, dark or warm colours for the whole site. The choice is kept in
+ * Light, dark, warm or glass colours for the whole site. The choice is kept in
  * localStorage; with none, the device's dark setting decides. index.html
  * applies it before the first paint.
  */
@@ -9,6 +9,7 @@ export const MODES = [
     { key: 'light', label: 'فاتح' },
     { key: 'dark', label: 'داكن' },
     { key: 'warm', label: 'دافئ' },
+    { key: 'glass', label: 'زجاجي' },
 ];
 const KEY = 'colorMode';
 const EVENT = 'colormodechange';
