@@ -363,46 +363,54 @@ class ReportCardView(views.APIView):
             return Response({'error': 'الطالب غير موجود.'}, status=status.HTTP_404_NOT_FOUND)
         year_id = request.query_params.get('year')
         year = AcademicYear.objects.filter(pk=year_id).first() if year_id else AcademicYear.get_current()
-        enrollment = student.enrollments.filter(academic_year=year).select_related(
-            'academic_year', 'grade_level').first() if year else None
-        if enrollment is None:
-            return Response({
-                'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
-                'year': year.name if year else None, 'grade': None, 'exams': [],
-            })
+        return Response(report_card(student, year))
 
-        exam_list = Exam.objects.filter(
-            academic_year=enrollment.academic_year, grade_level=enrollment.grade_level,
-            status=Exam.STATUS_PUBLISHED,
-        ).order_by('exam_date', 'created_at')
-        result = []
-        for exam in exam_list:
-            subjects, rows = svc.compute_results(exam)
-            row = next((r for r in rows if r['enrollment'] == enrollment.pk), None)
-            if row is None:
-                continue
-            by_id = {s.pk: s for s in subjects}
-            result.append({
-                'id': exam.pk, 'name': exam.name, 'kind_display': exam.get_kind_display(),
-                'exam_date': exam.exam_date,
-                'subjects': [{
-                    'name': by_id[c['exam_subject']].subject.name,
-                    'max_score': num(by_id[c['exam_subject']].max_score),
-                    'pass_score': num(by_id[c['exam_subject']].pass_score),
-                    'status': c['status'], 'score': num_str(c['score']), 'passed': c['passed'],
-                } for c in row['cells'] if c['applies']],
-                'total': num_str(row['total']), 'max_total': num_str(row['max_total']),
-                'percentage': row['percentage'], 'outcome': row['outcome'],
-                'failed_subjects': row['failed_subjects'],
-                'rank': row['rank'], 'class_size': len(rows),
-            })
-        return Response({
+
+def report_card(student, year):
+    """
+    A student's published results for a year. Only published exams are
+    included: used by the dashboard and by the parent portal.
+    """
+    enrollment = student.enrollments.filter(academic_year=year).select_related(
+        'academic_year', 'grade_level').first() if year else None
+    if enrollment is None:
+        return {
             'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
-            'year': enrollment.academic_year.name,
-            'grade': enrollment.grade_level.name,
-            'specialization': enrollment.get_specialization_display() if enrollment.grade_level.has_specialization else None,
-            'exams': result,
+            'year': year.name if year else None, 'grade': None, 'exams': [],
+        }
+
+    exam_list = Exam.objects.filter(
+        academic_year=enrollment.academic_year, grade_level=enrollment.grade_level,
+        status=Exam.STATUS_PUBLISHED,
+    ).order_by('exam_date', 'created_at')
+    result = []
+    for exam in exam_list:
+        subjects, rows = svc.compute_results(exam)
+        row = next((r for r in rows if r['enrollment'] == enrollment.pk), None)
+        if row is None:
+            continue
+        by_id = {s.pk: s for s in subjects}
+        result.append({
+            'id': exam.pk, 'name': exam.name, 'kind_display': exam.get_kind_display(),
+            'exam_date': exam.exam_date,
+            'subjects': [{
+                'name': by_id[c['exam_subject']].subject.name,
+                'max_score': num(by_id[c['exam_subject']].max_score),
+                'pass_score': num(by_id[c['exam_subject']].pass_score),
+                'status': c['status'], 'score': num_str(c['score']), 'passed': c['passed'],
+            } for c in row['cells'] if c['applies']],
+            'total': num_str(row['total']), 'max_total': num_str(row['max_total']),
+            'percentage': row['percentage'], 'outcome': row['outcome'],
+            'failed_subjects': row['failed_subjects'],
+            'rank': row['rank'], 'class_size': len(rows),
         })
+    return {
+        'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
+        'year': enrollment.academic_year.name,
+        'grade': enrollment.grade_level.name,
+        'specialization': enrollment.get_specialization_display() if enrollment.grade_level.has_specialization else None,
+        'exams': result,
+    }
 
 
 def num_str(value):

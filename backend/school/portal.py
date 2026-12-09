@@ -27,7 +27,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework import status, views
-from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -38,6 +38,7 @@ from . import subscriptions
 from .models import (
     AcademicYear, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
 )
+from .exam_views import report_card
 from .permissions import ADMIN, REGISTRAR, RolePermission
 from .tenancy import activate, deactivate
 
@@ -168,6 +169,15 @@ def _student_of(account, student_id):
     return student
 
 
+def _can_see_fees(account):
+    return account.kind == PortalAccount.KIND_GUARDIAN or account.school.portal_student_fees
+
+
+def _require_fees(account):
+    if not _can_see_fees(account):
+        raise PermissionDenied('الرسوم يتابعها ولي الأمر من حسابه.')
+
+
 def _money(value):
     return f'{value:.2f}'
 
@@ -193,11 +203,14 @@ def _current_enrollment(student):
         enrollments.order_by('-academic_year__start_date').first()
 
 
-def _student_summary(student, today):
+def _student_summary(student, today, fees=True):
     e = _current_enrollment(student)
     data = {'id': student.pk, 'name': student.name, 'student_code': student.student_code,
             'enrollment': None}
-    if e is not None:
+    if e is not None and not fees:
+        data['enrollment'] = {'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+                              'status_display': e.get_status_display()}
+    elif e is not None:
         totals = e.totals()
         overdue = sum((float(r['remaining']) for r in _charges(e, today) if r['overdue']), 0.0)
         data['enrollment'] = {
@@ -233,7 +246,8 @@ def me_payload(account):
         'kind': account.kind, 'kind_display': account.get_kind_display(), 'name': name,
         'school': _school_info(account.school),
         'read_only': subscriptions.is_read_only(account.school),
-        'students': [_student_summary(s, today) for s in account_students(account)],
+        'can_see_fees': _can_see_fees(account),
+        'students': [_student_summary(s, today, _can_see_fees(account)) for s in account_students(account)],
     }
 
 
@@ -422,6 +436,7 @@ class PortalFeesView(PortalView):
     """A student's charges and receipts for one year (the current one by default)."""
 
     def get(self, request, student_id):
+        _require_fees(request.portal_account)
         student = _student_of(request.portal_account, student_id)
         enrollments = list(student.enrollments.select_related('academic_year', 'grade_level')
                            .order_by('-academic_year__start_date'))
@@ -455,6 +470,7 @@ class PortalFeesView(PortalView):
 
 class PortalReceiptView(PortalView):
     def get(self, request, receipt_id):
+        _require_fees(request.portal_account)
         receipt = get_object_or_404(
             Receipt.objects.select_related('student', 'payment__enrollment__academic_year',
                                            'payment__enrollment__grade_level'),
@@ -476,6 +492,58 @@ class PortalReceiptView(PortalView):
             'total_paid': _money(receipt.total_paid), 'remaining_amount': _money(receipt.remaining_amount),
             'voided': payment.voided_at is not None, 'voided_at': payment.voided_at,
         })
+
+
+class PortalResultsView(PortalView):
+    """Published results for a year (the current one by default), as on the report card."""
+
+    def get(self, request, student_id):
+        account = request.portal_account
+        student = _student_of(account, student_id)
+        enrollments = list(student.enrollments.select_related('academic_year')
+                           .order_by('-academic_year__start_date'))
+        wanted = request.query_params.get('year')
+        year = next((e.academic_year for e in enrollments if str(e.academic_year_id) == wanted), None)
+        if year is None:
+            current = _current_enrollment(student)
+            year = current.academic_year if current else None
+        data = report_card(student, year)
+        if not account.school.portal_show_rank:
+            for exam in data['exams']:
+                exam.pop('rank', None)
+                exam.pop('class_size', None)
+        data['years'] = [{'id': e.academic_year_id, 'name': e.academic_year.name,
+                          'is_current': e.academic_year.is_current} for e in enrollments]
+        data['year_id'] = year.pk if year else None
+        data['school'] = _school_info(account.school)
+        return Response(data)
+
+
+class PortalSettingsView(views.APIView):
+    """The school's portal choices; GET for admin and registrar, PATCH for admin."""
+    permission_classes = [RolePermission]
+    role_map = {'get': (ADMIN, REGISTRAR), 'patch': (ADMIN,)}
+    FIELDS = ('portal_student_fees', 'portal_show_rank')
+
+    def _payload(self, school):
+        return {
+            **{f: getattr(school, f) for f in self.FIELDS},
+            'enabled': subscriptions.portal_enabled(school),
+            'slug': school.slug,
+            'accounts': PortalAccount.objects.filter(activated_at__isnull=False).count(),
+        }
+
+    def get(self, request):
+        return Response(self._payload(request.school))
+
+    def patch(self, request):
+        school = request.school
+        changed = [f for f in self.FIELDS if f in request.data]
+        for f in changed:
+            setattr(school, f, bool(request.data[f]))
+        if changed:
+            school.save(update_fields=changed)
+        return Response(self._payload(school))
 
 
 # ------------------------------------------------------------- school side

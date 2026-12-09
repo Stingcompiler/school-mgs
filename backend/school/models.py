@@ -22,6 +22,9 @@ class School(models.Model):
     phone = models.CharField(max_length=50, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Parent portal choices, set by the school's admin.
+    portal_student_fees = models.BooleanField(default=True)  # students see fees, not only parents
+    portal_show_rank = models.BooleanField(default=False)  # class rank shown with results
 
     class Meta:
         ordering = ['name']

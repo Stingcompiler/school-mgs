@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Layers, Receipt, UserCog, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, Layers, Receipt, UserCog, Plus, Trash2, CheckCircle2, KeyRound } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { FEE_KINDS, ROLE_LABELS, errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
@@ -9,6 +9,7 @@ const TABS = [
     { key: 'grades', label: 'الصفوف', icon: Layers },
     { key: 'fees', label: 'خطط الرسوم', icon: Receipt },
     { key: 'users', label: 'المستخدمون', icon: UserCog },
+    { key: 'portal', label: 'بوابة أولياء الأمور', icon: KeyRound },
 ];
 
 function Card({ title, children, actions }) {
@@ -543,6 +544,54 @@ function UsersTab({ notify }) {
 
 // ------------------------------------------------------------------- page
 
+// ------------------------------------------------------------------ portal
+
+function PortalTab({ notify }) {
+    const [data, setData] = useState(null);
+    useEffect(() => { api.getPortalSettings().then(setData).catch(() => setData(false)); }, []);
+
+    const toggle = async (field) => {
+        try {
+            setData(await api.updatePortalSettings({ [field]: !data[field] }));
+            notify('success', 'تم الحفظ');
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر الحفظ'));
+        }
+    };
+
+    if (data === null) return null;
+    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-500">تعذر التحميل.</p></Card>;
+    const link = `${window.location.origin}/portal/${data.slug}`;
+    const Option = ({ field, title, hint }) => (
+        <label className="flex items-start gap-3 p-4 rounded-xl bg-gray-50 cursor-pointer">
+            <input type="checkbox" data-write checked={data[field]} onChange={() => toggle(field)} className="mt-1 w-5 h-5 accent-primary-600" />
+            <span>
+                <span className="block font-medium text-gray-800">{title}</span>
+                <span className="block text-sm text-gray-500">{hint}</span>
+            </span>
+        </label>
+    );
+    return (
+        <Card title="بوابة أولياء الأمور">
+            {!data.enabled && (
+                <p className="mb-4 text-sm text-amber-700 bg-amber-50 rounded-xl px-4 py-3">
+                    البوابة غير مفعّلة في باقتكم. هذه الاختيارات تُحفظ وتعمل عند تفعيلها.
+                </p>
+            )}
+            <p className="text-sm text-gray-600 mb-1">
+                رابط البوابة لمدرستكم: <a href={link} target="_blank" rel="noreferrer" dir="ltr" className="font-medium text-primary-700 underline break-all">{link}</a>
+            </p>
+            <p className="text-sm text-gray-500 mb-4">الحسابات المفعّلة: {data.accounts}. تُصدر رموز الدخول من ملف كل طالب.</p>
+            <div className="space-y-3">
+                <Option field="portal_student_fees" title="يرى الطالب الرسوم والإيصالات"
+                    hint="عند إلغائها يرى الطالب نتائجه فقط، وتبقى الرسوم لولي الأمر." />
+                <Option field="portal_show_rank" title="إظهار ترتيب الطالب في الصف مع النتائج"
+                    hint="مثال: الأول من 32. يُخفى افتراضياً." />
+            </div>
+        </Card>
+    );
+}
+
 function Settings() {
     const [tab, setTab] = useState('years');
     const [toast, setToast] = useState(null);
@@ -576,6 +625,7 @@ function Settings() {
             {tab === 'grades' && <GradesTab notify={notify} />}
             {tab === 'fees' && <FeesTab notify={notify} />}
             {tab === 'users' && <UsersTab notify={notify} />}
+            {tab === 'portal' && <PortalTab notify={notify} />}
         </div>
     );
 }

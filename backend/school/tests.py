@@ -1683,3 +1683,65 @@ class PortalTests(Fixture):
         self.sub.save()
         self.assertEqual(client.get('/api/portal/me/').status_code, 403)
         self.assertFalse(APIClient().get(f'/api/portal/schools/{self.school.slug}/').data['enabled'])
+
+
+class PortalResultsTests(ExamFixture):
+    """Portal phase 2: published results, the rank choice and hiding fees from students."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+        sub = subscriptions.get_subscription(self.school) or subscriptions.start_trial(self.school)
+        sub.plan = Plan.objects.get(name='المتقدمة')
+        sub.complimentary = False
+        sub.period_end = datetime.date.today() + datetime.timedelta(days=30)
+        sub.save()
+        Student.objects.filter(pk=self.sci.pk).update(parent_phone='0912345678')
+        Student.objects.filter(pk=self.lit.pk).update(parent_phone='0999999999')
+
+    def sign_in(self, kind='guardian', identifier='0912345678', student=None):
+        res = self.client.post(f'/api/students/{(student or self.sci).pk}/portal/',
+                               {'kind': kind, 'action': 'code'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        client = APIClient()
+        res = client.post('/api/portal/activate/', {
+            'school': self.school.slug, 'kind': kind, 'identifier': identifier,
+            'code': res.data['code'], 'password': 'Nile-river-2026'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return client
+
+    def test_results_show_published_exams_only_and_rank_is_optional(self):
+        exam, ar, ma, ph = self.exam()
+        self.fill(exam, ar, ma, ph)
+        parent = self.sign_in()
+        url = f'/api/portal/students/{self.sci.pk}/results/?year={self.y1.pk}'
+        res = parent.get(url)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['exams'], [])  # entered but not published
+        for action in ('submit', 'approve', 'publish'):
+            self.client.post(f'/api/exams/{exam.pk}/transition/', {'action': action}, format='json')
+        result = parent.get(url).data['exams'][0]
+        self.assertEqual(result['percentage'], '80.00')
+        self.assertNotIn('rank', result)  # hidden unless the school chooses to show it
+        self.assertEqual(self.client.patch('/api/portal-settings/', {'portal_show_rank': True},
+                                           format='json').status_code, 200)
+        self.assertEqual(parent.get(url).data['exams'][0]['rank'], 1)
+        # Another family's child is refused.
+        self.assertEqual(parent.get(f'/api/portal/students/{self.lit.pk}/results/').status_code, 400)
+
+    def test_school_can_hide_fees_from_student_accounts(self):
+        student = self.sign_in('student', 'SCI')
+        parent = self.sign_in()
+        self.assertTrue(student.get('/api/portal/me/').data['can_see_fees'])
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        self.assertEqual(registrar.patch('/api/portal-settings/', {'portal_student_fees': False},
+                                         format='json').status_code, 403)  # admin only
+        self.assertEqual(registrar.get('/api/portal-settings/').status_code, 200)
+        self.client.patch('/api/portal-settings/', {'portal_student_fees': False}, format='json')
+        me = student.get('/api/portal/me/').data
+        self.assertFalse(me['can_see_fees'])
+        self.assertNotIn('remaining', me['students'][0]['enrollment'])
+        self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 403)
+        self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/results/').status_code, 200)
+        self.assertEqual(parent.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 200)
