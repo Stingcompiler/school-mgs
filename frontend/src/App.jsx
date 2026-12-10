@@ -1,6 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
-import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
@@ -22,7 +21,6 @@ import Platform from './pages/dashboard/Platform'
 import SchoolSubscription from './pages/dashboard/SchoolSubscription'
 import PlatformAnalytics from './pages/dashboard/PlatformAnalytics'
 import { PageTracker } from './lib/analytics'
-import { isSchoolSiteHost } from './lib/brand'
 import ProductHome from './site/ProductHome'
 import Pricing from './site/Pricing'
 import TrialRequest from './site/TrialRequest'
@@ -53,7 +51,7 @@ function App() {
                 <Routes>
                     {/* Public Routes */}
                     {/* The platform's website; a school's own domain shows that school's site instead. */}
-                    <Route path="/" element={isSchoolSiteHost() ? <LandingPage /> : <ProductHome />} />
+                    <Route path="/" element={<ProductHome />} />
                     <Route path="/pricing" element={<Pricing />} />
                     <Route path="/trial" element={<TrialRequest />} />
                     <Route path="/contact" element={<ContactPage />} />

@@ -1,0 +1,109 @@
+/** Income against expenses for a period. */
+import { useEffect, useState } from 'react';
+import api from '../../../api';
+import { errorText, formatMoney, monthLabel } from '../../../lib/format';
+import { btn, Card } from './ui';
+
+// ---------------------------------------------------------------- summary
+
+export function SummaryTab({ notify }) {
+    const [years, setYears] = useState([]);
+    const [yearId, setYearId] = useState('');
+    const [data, setData] = useState(null);
+
+    useEffect(() => {
+        api.getAcademicYears().then((y) => {
+            setYears(y);
+            const current = y.find((x) => x.is_current) || y[0];
+            if (current) setYearId(String(current.id));
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        if (!yearId) return;
+        setData(null);
+        api.getCashSummary({ year: yearId }).then(setData).catch((err) => notify('error', errorText(err, 'تعذر تحميل الملخص')));
+    }, [yearId]);
+
+    const t = data?.totals;
+    const cards = t ? [
+        { label: 'المحصّل من الرسوم', value: t.income, className: 'text-green-700' },
+        { label: 'المصروفات', value: t.expenses, className: 'text-red-600' },
+        { label: 'الرواتب المصروفة', value: t.salaries, className: 'text-red-600' },
+        { label: 'السلف', value: t.advances, className: 'text-red-600' },
+        { label: 'الصافي', value: t.net, className: Number(t.net) < 0 ? 'text-red-700' : 'text-green-700' },
+    ] : [];
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center gap-3">
+                <select value={yearId} onChange={(e) => setYearId(e.target.value)} aria-label="العام الدراسي" className="px-3 py-2 rounded-lg border border-gray-200 text-sm">
+                    {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                </select>
+                <button onClick={() => window.print()} className={`${btn} bg-gray-100 text-gray-700 print:hidden`}>طباعة</button>
+                <p className="text-xs text-gray-500 basis-full">
+                    على أساس نقدي: ما دخل الخزينة وما خرج منها فعلاً. الرواتب تُحسب في شهر صرفها، وخصم السلف لا يُحسب مرتين.
+                </p>
+            </div>
+            {!data ? (
+                <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                        {cards.map((c) => (
+                            <div key={c.label} className="bg-white rounded-2xl shadow p-4">
+                                <p className="text-sm text-gray-500">{c.label}</p>
+                                <p className={`text-xl font-bold ${c.className}`}><span dir="ltr">{formatMoney(c.value)}</span></p>
+                            </div>
+                        ))}
+                    </div>
+                    <Card title="حسب الشهر">
+                        {data.months.length === 0 ? <p className="text-gray-500 text-sm">لا توجد حركة في هذا العام.</p> : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="text-gray-500 border-b border-gray-100">
+                                            <th className="text-right font-medium py-2">الشهر</th>
+                                            <th className="text-right font-medium py-2">الداخل</th>
+                                            <th className="text-right font-medium py-2">المصروفات</th>
+                                            <th className="text-right font-medium py-2">الرواتب</th>
+                                            <th className="text-right font-medium py-2">السلف</th>
+                                            <th className="text-right font-medium py-2">الصافي</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-50">
+                                        {data.months.map((m) => (
+                                            <tr key={m.month}>
+                                                <td className="py-2 font-medium">{monthLabel(m.month)}</td>
+                                                <td className="py-2 text-green-700">{formatMoney(m.income)}</td>
+                                                <td className="py-2">{formatMoney(m.expenses)}</td>
+                                                <td className="py-2">{formatMoney(m.salaries)}</td>
+                                                <td className="py-2">{formatMoney(m.advances)}</td>
+                                                <td className={`py-2 font-bold ${Number(m.net) < 0 ? 'text-red-600' : 'text-green-700'}`}><span dir="ltr">{formatMoney(m.net)}</span></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Card>
+                    {data.by_category.length > 0 && (
+                        <Card title="المصروفات حسب البند">
+                            <div className="space-y-2">
+                                {data.by_category.map((c) => {
+                                    const share = Number(t.expenses) ? (Number(c.total) / Number(t.expenses)) * 100 : 0;
+                                    return (
+                                        <div key={c.name} className="text-sm">
+                                            <div className="flex justify-between mb-1"><span>{c.name}</span><span className="font-medium">{formatMoney(c.total)} ج.س</span></div>
+                                            <div className="h-2 rounded-full bg-gray-100"><div className="h-2 rounded-full bg-primary-500" style={{ width: `${share}%` }} /></div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </Card>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}

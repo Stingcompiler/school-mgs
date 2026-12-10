@@ -11,8 +11,3 @@ export const PLATFORM_CONTACT = {
     phone: '0902929451',
     email: 'sabouramogran@stingdev.pro',
 };
-
-// Domains that serve a school's own public website instead of the platform's.
-export const SCHOOL_SITE_HOSTS = ['stingacademy.stingdev.pro'];
-
-export const isSchoolSiteHost = () => SCHOOL_SITE_HOSTS.includes(window.location.hostname);
