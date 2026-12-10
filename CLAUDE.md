@@ -19,7 +19,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   - `src/lib/brand.js` platform name, contact details, `TRIAL_DAYS`.
   - `src/lib/format.js` labels, money/date formatting, input classes.
   - Colours come from CSS variables per colour mode (`tailwind.config.js`,
-    `src/index.css`): warm (default), dark, or the device's setting.
+    `src/index.css`): warm (default), dark, light, glass, or the device's setting.
 - `backend/frontend_build/` — the built frontend Django serves. A local
   `vite build` rewrites it; do not commit those changes (deploy builds it).
 - `deploy/vps/` — server scripts; `.github/workflows/deploy.yml` tests and
@@ -94,8 +94,10 @@ SQLite will fail there.
 - Solid colours from the palette; no gradient buttons, gradient text,
   glow blobs or decorative grids.
 - One colour setting for the whole platform (website, dashboard, portal):
-  warm (default), dark, or the device's setting (`lib/colorMode.js`). Warm
-  is solid surfaces and thin dashed rules; no glass or blur effects.
+  warm (default), dark, light, glass, or the device's setting
+  (`lib/colorMode.js`). Warm is solid surfaces and thin dashed rules. Blur
+  and soft gradient backdrops belong to glass mode only (`index.css`), never
+  in components.
 - Screens drawn on the website copy the real screens' labels and say
   «مثال توضيحي ببيانات افتراضية».
 - Shadows: `shadow-sm` for cards, `shadow-md`/`shadow-lg` only for things

@@ -1,11 +1,11 @@
-import { Coffee, Monitor, Moon } from 'lucide-react';
+import { Coffee, Droplets, Monitor, Moon, Sun } from 'lucide-react';
 import { MODES, useColorMode } from '../lib/colorMode';
 
-const ICONS = { warm: Coffee, dark: Moon, system: Monitor };
+const ICONS = { warm: Coffee, dark: Moon, light: Sun, glass: Droplets, system: Monitor };
 
 /**
- * Three buttons: warm, dark, the device's setting, each with its icon and
- * name. `labelClass` hides the names where space is short (e.g. 'hidden
+ * One button per colour mode (warm, dark, light, glass, device), each with
+ * its icon and name. `labelClass` hides the names where space is short (e.g. 'hidden
  * xl:inline'); `tone="onDark"` for coloured backgrounds.
  */
 export default function ColorModeSwitch({ tone = 'default', className = '', labelClass = '' }) {
