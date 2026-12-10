@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { GraduationCap, Lock, User, AlertCircle } from 'lucide-react';
+import { Lock, User, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';

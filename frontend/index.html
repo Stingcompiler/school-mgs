@@ -7,19 +7,18 @@
   <script>
     // Colour mode before the first paint (src/lib/colorMode.js keeps it in step).
     try {
-      // Once per device: everyone moves to glass (the new default); a later choice is kept.
-      if (localStorage.getItem('colorModeReset') !== 'glass') {
-        localStorage.removeItem('colorMode');
-        localStorage.setItem('colorModeReset', 'glass');
+      // Three choices everywhere: warm (default), dark, system. Once per device, the
+      // retired light/glass choices give way to warm; a dark choice is kept.
+      if (localStorage.getItem('colorModeReset') !== 'three') {
+        var old = localStorage.getItem('siteMode') || localStorage.getItem('colorMode');
+        if (old === 'dark' || old === 'system') localStorage.setItem('colorMode', old);
+        else localStorage.removeItem('colorMode');
+        localStorage.removeItem('siteMode');
+        localStorage.setItem('colorModeReset', 'three');
       }
       var m = localStorage.getItem('colorMode');
-      if (m !== 'light' && m !== 'dark' && m !== 'warm' && m !== 'glass') m = 'glass';
-      // The website has its own choice: warm, dark or the device's (src/site/siteMode.jsx).
-      if (!/^\/(s|portal|login|forgot-password|reset-password|unauthorized|dashboard)(\/|$)/.test(location.pathname)) {
-        var s = localStorage.getItem('siteMode');
-        m = s === 'dark' ? 'dark'
-          : s === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'warm';
-      }
+      if (m === 'system') m = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'warm';
+      if (m !== 'dark') m = 'warm';
       document.documentElement.dataset.theme = m;
     } catch (e) {}
   </script>

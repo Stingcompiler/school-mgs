@@ -1,10 +1,10 @@
-import { Coffee, Droplets, Moon, Sun } from 'lucide-react';
+import { Coffee, Monitor, Moon } from 'lucide-react';
 import { MODES, useColorMode } from '../lib/colorMode';
 
-const ICONS = { light: Sun, dark: Moon, warm: Coffee, glass: Droplets };
+const ICONS = { warm: Coffee, dark: Moon, system: Monitor };
 
 /**
- * Four small buttons: light, dark, warm, glass. `tone="onDark"` for coloured headers.
+ * Three small buttons: warm, dark, the device's setting. `tone="onDark"` for coloured headers.
  */
 export default function ColorModeSwitch({ tone = 'default', className = '' }) {
     const [mode, setMode] = useColorMode();
@@ -16,13 +16,13 @@ export default function ColorModeSwitch({ tone = 'default', className = '' }) {
                 const Icon = ICONS[key];
                 const active = mode === key;
                 return (
-                    <button key={key} type="button" role="radio" aria-checked={active} title={`الوضع ال${label}`}
-                        aria-label={`الوضع ال${label}`} onClick={() => setMode(key)}
+                    <button key={key} type="button" role="radio" aria-checked={active} title={label}
+                        aria-label={label} onClick={() => setMode(key)}
                         className={`w-8 h-8 inline-flex items-center justify-center rounded-lg transition-colors ${
                             active
-                                ? (onDark ? 'bg-white/25 text-white' : 'bg-white text-primary-700 shadow-sm')
-                                : (onDark ? 'text-white/70 hover:text-white' : 'text-gray-500 hover:text-gray-800')}`}>
-                        <Icon className="w-4 h-4" />
+                                ? (onDark ? 'bg-white/25 text-white' : 'bg-white text-primary-800 ring-1 ring-gray-300')
+                                : (onDark ? 'text-white/80 hover:text-white' : 'text-gray-600 hover:text-gray-900')}`}>
+                        <Icon className="w-4 h-4" aria-hidden />
                     </button>
                 );
             })}

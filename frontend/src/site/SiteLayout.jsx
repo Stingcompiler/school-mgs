@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
-import { SiteModeSwitch, useSiteLook } from './siteMode';
+import ColorModeSwitch from '../components/ColorModeSwitch';
 
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
@@ -50,7 +50,7 @@ function Header() {
                 </nav>
 
                 <div className="hidden lg:flex items-center gap-2 whitespace-nowrap">
-                    <SiteModeSwitch />
+                    <ColorModeSwitch />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
@@ -69,7 +69,7 @@ function Header() {
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
                     <div className="flex items-center justify-between pt-4 text-sm text-gray-700">
-                        ألوان الموقع <SiteModeSwitch />
+                        ألوان الواجهة <ColorModeSwitch />
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
@@ -137,7 +137,6 @@ function Footer() {
 
 export default function SiteLayout({ children }) {
     const { pathname, hash } = useLocation();
-    useSiteLook();
 
     // Scroll to the anchor (or the top) on navigation.
     useEffect(() => {
@@ -149,7 +148,7 @@ export default function SiteLayout({ children }) {
     }, [pathname, hash]);
 
     return (
-        <div className="site-page min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
+        <div className="min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
