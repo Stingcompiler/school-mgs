@@ -6,6 +6,7 @@ import api from '../api';
 import { PlanCards } from './Pricing';
 import SchoolCard from './SchoolCard';
 import LoadError from '../components/common/LoadError';
+import Reveal from '../components/common/Reveal';
 
 function SectionHead({ eyebrow, title, text, link }) {
     return (
@@ -34,7 +35,7 @@ export function PricingSection() {
                     text="كل الباقات تشمل إدارة المدرسة كاملة، وتختلف في عدد الطلاب والموظفين والإضافات."
                     link={{ to: '/pricing', label: 'تفاصيل الباقات' }}
                 />
-                <PlanCards />
+                <Reveal><PlanCards /></Reveal>
             </div>
         </section>
     );
@@ -64,9 +65,9 @@ export function SchoolsSection() {
             ) : !schools ? (
                 <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>
             ) : (
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <Reveal className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
                     {schools.slice(0, SHOWN).map((s) => <SchoolCard key={s.slug} school={s} />)}
-                </div>
+                </Reveal>
             )}
         </section>
     );

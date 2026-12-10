@@ -79,8 +79,8 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl w-full max-w-md animate-fadeIn max-h-[95vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-in">
+            <div className="bg-white rounded-2xl w-full max-w-md dialog-in max-h-[95vh] overflow-y-auto">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">

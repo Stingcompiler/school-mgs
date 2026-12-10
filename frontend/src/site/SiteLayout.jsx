@@ -76,7 +76,7 @@ function Header() {
             </div>
 
             {open && (
-                <div id="site-menu" className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4">
+                <div id="site-menu" className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4 menu-in">
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
@@ -163,7 +163,7 @@ export default function SiteLayout({ children }) {
     return (
         <div className="site-page min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
             <Header />
-            <main className="flex-1">{children}</main>
+            <main className="flex-1 page-in">{children}</main>
             <Footer />
         </div>
     );

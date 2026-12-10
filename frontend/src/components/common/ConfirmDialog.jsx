@@ -4,8 +4,8 @@ function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, isDestructi
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 animate-fadeIn">
-            <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-slideUp">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 backdrop-in">
+            <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden dialog-in">
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
