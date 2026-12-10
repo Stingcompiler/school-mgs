@@ -25,7 +25,7 @@ function Result({ data }) {
         <div >
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <p className="text-sm text-gray-500">{data.kind}{data.school_name && ` · ${data.school_name}`}</p>
+                    <p className="text-sm text-gray-600">{data.kind}{data.school_name && ` · ${data.school_name}`}</p>
                     <p className="text-2xl font-extrabold text-gray-900 mt-1" dir="ltr">{data.code}</p>
                 </div>
                 <span className={`rounded-full px-4 py-1.5 text-sm font-bold ${closed ? 'bg-gray-100 text-gray-600' : 'bg-primary-100 text-primary-800'}`}>
@@ -39,8 +39,8 @@ function Result({ data }) {
                         const done = i <= reached;
                         return (
                             <li key={step.value} className="text-center">
-                                <div className={`h-1.5 rounded-full ${done ? 'gradient-primary' : 'bg-gray-200'}`} />
-                                <p className={`mt-2 text-[11px] sm:text-xs ${done ? 'text-primary-800 font-bold' : 'text-gray-400'}`}>{step.label}</p>
+                                <div className={`h-1.5 rounded-full ${done ? 'bg-primary-700' : 'bg-gray-300'}`} />
+                                <p className={`mt-2 text-[11px] sm:text-xs ${done ? 'text-primary-800 font-bold' : 'text-gray-600'}`}>{step.label}</p>
                             </li>
                         );
                     })}
@@ -56,7 +56,7 @@ function Result({ data }) {
                         </span>
                         <p className="text-sm font-bold text-gray-800">{u.status_display}</p>
                         {u.note && <p className="text-sm text-gray-600 leading-7 mt-0.5">{u.note}</p>}
-                        <p className="text-xs text-gray-400 mt-1">{formatDateTime(u.created_at)}</p>
+                        <p className="text-xs text-gray-600 mt-1">{formatDateTime(u.created_at)}</p>
                     </li>
                 ))}
             </ol>
@@ -118,7 +118,7 @@ export default function TrackRequest() {
                 )}
 
                 {!data && (
-                    <p className="mt-8 text-center text-sm text-gray-500">
+                    <p className="mt-8 text-center text-sm text-gray-600">
                         لم ترسل طلباً بعد؟ <Link to="/trial" className="text-primary-700 font-bold">احجز تجربتك المجانية</Link>
                     </p>
                 )}

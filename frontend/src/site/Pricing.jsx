@@ -52,17 +52,17 @@ export function PlanCards() {
                 const highlight = i === featured && plans.length > 1;
                 const price = Number(plan.monthly_price);
                 return (
-                    <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-500 shadow-md' : 'ring-1 ring-gray-200'}`}>
+                    <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-700' : 'ring-1 ring-gray-200'}`}>
                         {highlight && (
-                            <span className="absolute -top-3 right-6 rounded-full gradient-primary text-white text-xs font-bold px-3 py-1">نوصي بها</span>
+                            <span className="absolute -top-3 right-6 rounded-full bg-primary-700 text-white text-xs font-bold px-3 py-1">نوصي بها</span>
                         )}
                         <h3 className="text-xl font-extrabold text-gray-900">{plan.name}</h3>
-                        {plan.description && <p className="mt-1 text-sm text-gray-500 leading-6">{plan.description}</p>}
+                        {plan.description && <p className="mt-1 text-sm text-gray-600 leading-6">{plan.description}</p>}
                         <div className="mt-5">
                             {price > 0 ? (
                                 <p>
                                     <span className="text-3xl font-extrabold text-gray-900">{formatMoney(price)}</span>
-                                    <span className="text-gray-500 text-sm"> ج.س / شهرياً</span>
+                                    <span className="text-gray-600 text-sm"> ج.س / شهرياً</span>
                                 </p>
                             ) : (
                                 <p className="text-2xl font-extrabold text-gray-900">السعر حسب الطلب</p>
@@ -72,11 +72,11 @@ export function PlanCards() {
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_students, 'طالب')}</li>
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_staff, 'حساب موظف')}</li>
                             <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> كل مزايا إدارة المدرسة</li>
-                            <li className={`flex gap-2 ${plan.includes_page ? '' : 'text-gray-400'}`}>
+                            <li className={`flex gap-2 ${plan.includes_page ? '' : 'text-gray-600'}`}>
                                 <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_page ? 'text-primary-600' : 'text-gray-300'}`} />
                                 {plan.includes_page ? 'صفحة تعريفية للمدرسة برابطها الخاص' : 'الصفحة التعريفية: إضافة اختيارية'}
                             </li>
-                            <li className={`flex gap-2 ${plan.includes_portal ? '' : 'text-gray-400'}`}>
+                            <li className={`flex gap-2 ${plan.includes_portal ? '' : 'text-gray-600'}`}>
                                 <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_portal ? 'text-primary-600' : 'text-gray-300'}`} />
                                 {plan.includes_portal ? 'بوابة أولياء الأمور: الرسوم والإيصالات' : 'بوابة أولياء الأمور: إضافة اختيارية'}
                             </li>
@@ -86,14 +86,14 @@ export function PlanCards() {
                         </ul>
                         <div className="mt-auto pt-7 space-y-2">
                             <Link to={`/trial?plan=${plan.id}`}
-                                className={`block text-center rounded-xl py-3 font-bold transition-all ${highlight ? 'gradient-primary text-white shadow-lg shadow-primary-600/25' : 'bg-primary-50 text-primary-800 hover:bg-primary-100'}`}>
+                                className={`block text-center rounded-xl py-3 font-bold transition-all ${highlight ? 'bg-primary-700 text-white hover:bg-primary-800' : 'bg-primary-50 text-primary-800 hover:bg-primary-100'}`}>
                                 ابدأ تجربة {TRIAL_DAYS} يوماً
                             </Link>
                             <Link to={`/trial?type=quote&plan=${plan.id}`}
-                                className="block text-center rounded-xl py-2.5 text-sm font-bold text-primary-700 ring-1 ring-primary-200 hover:bg-primary-50 transition-colors">
+                                className="block text-center rounded-xl py-2.5 text-sm font-bold text-primary-800 ring-1 ring-primary-300 hover:bg-primary-50 transition-colors">
                                 اطلب تسعيرة لهذه الباقة
                             </Link>
-                            <p className="text-center text-xs text-gray-400">نرسل لك السعر خلال يوم عمل</p>
+                            <p className="text-center text-xs text-gray-600">نرسل لك السعر خلال يوم عمل</p>
                         </div>
                     </div>
                 );
@@ -121,7 +121,7 @@ export default function Pricing() {
                             <li key={t} className="flex gap-2"><Check className="w-5 h-5 text-primary-600 shrink-0" /> {t}</li>
                         ))}
                     </ul>
-                    <p className="mt-6 text-sm text-gray-500 leading-7">
+                    <p className="mt-6 text-sm text-gray-600 leading-7">
                         الدفع بالتحويل البنكي أو بنكك أو نقداً، شهرياً أو لعدة أشهر مقدماً. مجمّع مدارس أو احتياج خاص؟{' '}
                         <Link to="/contact" className="text-primary-700 font-bold">تواصل معنا</Link> لعرض يناسبك.
                     </p>

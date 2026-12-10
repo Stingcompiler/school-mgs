@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, Copy, Check } from 'lucide-react';
 
 export const fieldClass =
-    'w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all';
+    'w-full px-4 py-3 rounded-xl border border-gray-300 bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all';
 
 export function Field({ label, hint, required, error, children, className = '' }) {
     return (
@@ -13,7 +13,7 @@ export function Field({ label, hint, required, error, children, className = '' }
             </span>
             {children}
             {error ? <span className="block text-xs text-red-600 mt-1">{error}</span>
-                : hint && <span className="block text-xs text-gray-400 mt-1">{hint}</span>}
+                : hint && <span className="block text-xs text-gray-600 mt-1">{hint}</span>}
         </label>
     );
 }
@@ -52,16 +52,16 @@ export function SubmittedCard({ code, title, children }) {
             <div className="mt-4 text-gray-600 leading-8">{children}</div>
             <div className="mt-6 inline-flex items-center gap-3 rounded-2xl bg-gray-50 ring-1 ring-gray-200 px-5 py-4">
                 <div className="text-right">
-                    <p className="text-xs text-gray-500">رقم طلبك</p>
+                    <p className="text-xs text-gray-600">رقم طلبك</p>
                     <p className="text-2xl font-extrabold tracking-wider text-gray-900" dir="ltr">{code}</p>
                 </div>
-                <button type="button" onClick={copy} className="p-2 rounded-lg hover:bg-white text-gray-500 hover:text-primary-700" aria-label="نسخ رقم الطلب">
+                <button type="button" onClick={copy} className="p-2 rounded-lg hover:bg-white text-gray-600 hover:text-primary-700" aria-label="نسخ رقم الطلب">
                     {copied ? <Check className="w-5 h-5 text-primary-600" /> : <Copy className="w-5 h-5" />}
                 </button>
             </div>
-            <p className="mt-3 text-sm text-gray-500">احتفظ بهذا الرقم؛ تتابع به طلبك مع رقم هاتفك.</p>
+            <p className="mt-3 text-sm text-gray-600">احتفظ بهذا الرقم؛ تتابع به طلبك مع رقم هاتفك.</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <Link to={`/track?code=${code}`} className="px-5 py-2.5 rounded-xl gradient-primary text-white font-bold">تتبع الطلب</Link>
+                <Link to={`/track?code=${code}`} className="px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold hover:bg-primary-800">تتبع الطلب</Link>
                 <Link to="/" className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-bold hover:bg-gray-200">الصفحة الرئيسية</Link>
             </div>
         </div>

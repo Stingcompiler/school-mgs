@@ -157,13 +157,13 @@ export default function TrialRequest() {
                             <div className="flex rounded-xl bg-gray-100 p-1 mb-7 text-sm font-bold">
                                 {TABS.map(([value, label]) => (
                                     <button key={value} type="button" onClick={() => switchKind(value)}
-                                        className={`flex-1 py-2.5 rounded-lg transition-all ${kind === value ? 'bg-white shadow text-primary-700' : 'text-gray-500'}`}>
+                                        className={`flex-1 py-2.5 rounded-lg transition-all ${kind === value ? 'bg-white ring-1 ring-gray-300 text-primary-800' : 'text-gray-700'}`}>
                                         {label}
                                     </button>
                                 ))}
                             </div>
 
-                            <p className="text-sm text-gray-500 mb-4">ثلاثة حقول فقط تكفي <span className="text-red-500">*</span>، والباقي اختياري.</p>
+                            <p className="text-sm text-gray-600 mb-4">ثلاثة حقول فقط تكفي <span className="text-red-500">*</span>، والباقي اختياري.</p>
                             <div className="grid sm:grid-cols-2 gap-4">
                                 <Field label="اسم المدرسة" required error={errors.school_name} className="sm:col-span-2">
                                     <input name="school_name" className={fieldClass} value={form.school_name} onChange={set('school_name')} placeholder="مثال: مدارس النيلين الخاصة" maxLength={150} />
@@ -245,14 +245,14 @@ export default function TrialRequest() {
                             <button type="submit" disabled={sending} className={`${btnPrimary} w-full mt-6`}>
                                 {sending && <Loader2 className="w-5 h-5 animate-spin" />} {copy.submit}
                             </button>
-                            <p className="mt-3 text-xs text-gray-400 text-center">نستخدم بياناتك للتواصل بشأن طلبك فقط.</p>
+                            <p className="mt-3 text-xs text-gray-600 text-center">نستخدم بياناتك للتواصل بشأن طلبك فقط.</p>
                         </form>
                     )}
                 </div>
 
                 <aside className="space-y-4 lg:sticky lg:top-24">
                     {perks.map(({ icon: Icon, title, text }) => (
-                        <div key={title} className="flex gap-4 rounded-2xl bg-primary-50/70 p-5">
+                        <div key={title} className="flex gap-4 rounded-2xl border border-dashed border-gray-300 bg-white p-5">
                             <Icon className="w-7 h-7 text-primary-600 shrink-0" />
                             <div>
                                 <h3 className="font-bold text-gray-900">{title}</h3>
