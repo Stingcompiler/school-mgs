@@ -7,6 +7,11 @@
   <script>
     // Colour mode before the first paint (src/lib/colorMode.js keeps it in step).
     try {
+      // Once per device: everyone moves to glass (the new default); a later choice is kept.
+      if (localStorage.getItem('colorModeReset') !== 'glass') {
+        localStorage.removeItem('colorMode');
+        localStorage.setItem('colorModeReset', 'glass');
+      }
       var m = localStorage.getItem('colorMode');
       if (m !== 'light' && m !== 'dark' && m !== 'warm' && m !== 'glass') m = 'glass';
       document.documentElement.dataset.theme = m;
