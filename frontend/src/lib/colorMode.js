@@ -36,7 +36,11 @@ function apply() {
 
 export function setMode(mode) {
     try { localStorage.setItem(KEY, mode); } catch { /* private mode */ }
-    apply();
+    // A soft cross-fade of the whole page, so no element is caught half-way
+    // between the old colours and the new ones.
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (document.startViewTransition && !still) document.startViewTransition(apply);
+    else apply();
     window.dispatchEvent(new Event(EVENT));
 }
 

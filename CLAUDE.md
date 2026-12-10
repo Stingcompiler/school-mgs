@@ -106,8 +106,12 @@ SQLite will fail there.
 - Radius: inputs use `inputClass` / `smallInputClass` from `lib/format.js`;
   `rounded-xl` for buttons, `rounded-2xl` for cards.
   The parent portal uses `rounded-3xl` on purpose (phone-app look).
-- Animation only where it explains something (dialogs, spinners); pages
-  appear without fade-in.
+- Motion is short (0.2–0.35 s, up to 0.9 s for the hero receipt) and calm,
+  using the classes in `index.css`: `page-in` for pages, `menu-in`,
+  `backdrop-in` + `dialog-in` for menus and dialogs, `Reveal` for homepage
+  sections, a view-transition cross-fade for the colour mode. No bouncing,
+  no hover lift, no endless loops. Everything stops under
+  `prefers-reduced-motion`, and printing shows everything at once.
 - Use colour tokens (`text-gray-600`, `bg-primary-600`…) rather than hex, so
   every colour mode works. Body text and placeholders need at least
   `text-gray-600` for contrast; every search field has an `aria-label`.

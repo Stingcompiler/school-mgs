@@ -113,7 +113,7 @@ function DashboardLayout() {
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
                 <div
-                    className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+                    className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-in"
                     onClick={() => setSidebarOpen(false)}
                 />
             )}
@@ -255,7 +255,10 @@ function DashboardLayout() {
                     onClickCapture={blockWrites}
                     onSubmitCapture={blockWrites}
                 >
-                    {operatorTarget ? <Navigate to={operatorTarget} replace /> : <Outlet />}
+                    {operatorTarget ? <Navigate to={operatorTarget} replace /> : (
+                        // Keyed by section (not tab), so a page eases in once when opened.
+                        <div key={location.pathname.split('/').slice(0, 3).join('/')} className="page-in"><Outlet /></div>
+                    )}
                 </main>
             </div>
         </div>

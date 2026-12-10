@@ -165,7 +165,7 @@ export function PortalSignIn() {
 
     if (checking) return <Spinner />;
     return (
-        <main className="flex-1 w-full max-w-md mx-auto px-4 pt-10">
+        <main className="page-in flex-1 w-full max-w-md mx-auto px-4 pt-10">
             <SchoolHeading school={school} theme={theme} subtitle="بوابة أولياء الأمور والطلاب" />
             <form onSubmit={submit} className="mt-8 bg-white rounded-3xl shadow-sm p-6 space-y-4">
                 <KindTabs kind={kind} setKind={setKind} theme={theme} />
@@ -221,7 +221,7 @@ export function PortalActivate() {
     };
 
     return (
-        <main className="flex-1 w-full max-w-md mx-auto px-4 pt-10">
+        <main className="page-in flex-1 w-full max-w-md mx-auto px-4 pt-10">
             <SchoolHeading school={school} theme={theme} subtitle="تفعيل الحساب برمز من المدرسة" />
             <form onSubmit={submit} className="mt-8 bg-white rounded-3xl shadow-sm p-6 space-y-4">
                 <KindTabs kind={kind} setKind={setKind} theme={theme} />
@@ -302,7 +302,7 @@ export function PortalSession() {
                     </button>
                 </div>
             </header>
-            <main className="flex-1 w-full max-w-3xl mx-auto px-4 py-6">
+            <main className="page-in flex-1 w-full max-w-3xl mx-auto px-4 py-6">
                 <Outlet context={{ school, theme, me, reload: load, signOut }} />
             </main>
         </>

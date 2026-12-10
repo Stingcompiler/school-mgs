@@ -4,6 +4,7 @@ import {
     ArrowLeft, Banknote, CheckCircle2, ChevronDown, ClipboardList, Cloud, Globe, Languages, Lock,
     MessageSquare, Printer, Search, ShieldCheck, Smartphone, UserCog, Wallet,
 } from 'lucide-react';
+import Reveal from '../components/common/Reveal';
 import SiteLayout, { btnPrimary, usePageTitle } from './SiteLayout';
 import { PricingSection, SchoolsSection } from './HomeSections';
 import { PLATFORM_NAME, TRIAL_DAYS } from '../lib/brand';
@@ -215,7 +216,7 @@ const JOBS = [
 
 function Job({ job, flip }) {
     return (
-        <div className="grid lg:grid-cols-2 gap-8 lg:gap-14 items-center py-12 border-t border-dashed border-gray-300 first:border-t-0">
+        <Reveal className="grid lg:grid-cols-2 gap-8 lg:gap-14 items-center py-12 border-t border-dashed border-gray-300 first:border-t-0">
             <div className={flip ? 'lg:order-2' : ''}>
                 <p className="text-sm font-bold text-primary-800">{job.n} / 3</p>
                 <h3 className="mt-1 text-2xl font-extrabold text-gray-900">{job.title}</h3>
@@ -232,7 +233,7 @@ function Job({ job, flip }) {
                 </p>
             </div>
             <div className={flip ? 'lg:order-1' : ''}>{job.screen}</div>
-        </div>
+        </Reveal>
     );
 }
 
@@ -260,7 +261,12 @@ function FaqItem({ q, a }) {
                 <span className="font-bold text-gray-900">{q}</span>
                 <ChevronDown className={`w-5 h-5 shrink-0 text-gray-600 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
             </button>
-            {open && <p className="pb-5 -mt-1 text-gray-700 leading-8">{a}</p>}
+            {/* Opens smoothly to the answer's own height. */}
+            <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`} aria-hidden={!open}>
+                <div className="overflow-hidden">
+                    <p className="pb-5 -mt-1 text-gray-700 leading-8">{a}</p>
+                </div>
+            </div>
         </div>
     );
 }
@@ -289,7 +295,7 @@ export default function ProductHome() {
                     <div className="lg:pl-16">
                         <PaymentScreen />
                     </div>
-                    <ReceiptPaper className="mt-4 sm:w-[22rem] sm:mr-auto lg:-mt-3" />
+                    <ReceiptPaper className="receipt-print mt-4 sm:w-[22rem] sm:mr-auto lg:-mt-3" />
                     <figcaption className="mt-4 text-sm font-bold text-gray-800">
                         سجّل دفعة بنكك واطبع إيصالاً مرقّماً.
                     </figcaption>
