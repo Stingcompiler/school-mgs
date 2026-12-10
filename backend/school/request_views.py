@@ -77,6 +77,8 @@ class RequestCreateSerializer(serializers.ModelSerializer):
         return value[:3000]
 
     def validate(self, attrs):
+        if attrs['kind'] == PlatformRequest.KIND_UPGRADE:  # owners ask for upgrades from their dashboard
+            raise ValidationError({'kind': 'نوع طلب غير صالح.'})
         if attrs['kind'] in (PlatformRequest.KIND_TRIAL, PlatformRequest.KIND_DEMO) \
                 and not attrs.get('school_name', '').strip():
             raise ValidationError({'school_name': 'أدخل اسم المدرسة.'})

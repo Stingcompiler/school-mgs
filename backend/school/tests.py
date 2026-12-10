@@ -1382,6 +1382,13 @@ class PlatformRequestTests(TestCase):
                                                          'phone': '0912345678'}, format='json')
         self.assertIn('message', res.data)
 
+    def test_quote_is_an_enquiry_and_upgrades_are_not_public(self):
+        from school.models import PlatformRequest
+        res = self.book(kind='question', message='طلب تسعيرة لباقة: المتقدمة')
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(PlatformRequest.objects.get().kind, 'question')
+        self.assertEqual(self.book(kind='upgrade').status_code, 400)
+
     def test_honeypot_stores_nothing(self):
         from school.models import PlatformRequest
         res = self.book(website='http://spam.example')

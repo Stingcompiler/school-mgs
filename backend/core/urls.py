@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
 from django.urls import path, include, re_path
-from django.views.generic import TemplateView
+from django.views.generic import RedirectView, TemplateView
 
 
 def healthz(request):
@@ -31,6 +31,8 @@ def portal_service_worker(request):
 urlpatterns = [
     path('healthz', healthz),
     path('portal-sw.js', portal_service_worker),
+    # Browsers ask for the icon at the root; the built one lives under /static/.
+    re_path(r'^favicon\.(svg|ico)$', RedirectView.as_view(url='/static/favicon.svg', permanent=True)),
     path('admin/', admin.site.urls),
     path('api/', include('school.urls')),
 ]
