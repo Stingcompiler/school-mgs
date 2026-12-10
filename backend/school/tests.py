@@ -2001,9 +2001,13 @@ class OperatorTrustTests(Fixture):
         first = fresh.post('/api/auth/login/', {'username': 'platform-op', 'password': 'pw-for-tests'}, format='json').data
         self.assertTrue(first['otp_required'])
         self.assertNotIn('access_token', fresh.cookies)
-        bad = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': self.code_at(two_factor)}, format='json')
+        # The step used to enable, not "now": the clock may have moved to the next 30 s step meanwhile.
+        two_factor.refresh_from_db()
+        used = self.guard._code(two_factor.secret, two_factor.last_step)
+        bad = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': used}, format='json')
         self.assertEqual(bad.status_code, 401)  # already used
-        res = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': self.code_at(two_factor, 1)}, format='json')
+        following = self.guard._code(two_factor.secret, two_factor.last_step + 1)
+        res = fresh.post('/api/auth/login/otp/', {'ticket': first['ticket'], 'code': following}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertTrue(res.data['user']['security']['mfa'])
         self.assertEqual(fresh.post('/api/auth/login/otp/', {'ticket': 'forged', 'code': '123456'}, format='json').status_code, 401)
