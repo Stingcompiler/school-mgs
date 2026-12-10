@@ -1,6 +1,6 @@
 """
-Django settings for Al-Najah School Management System.
-Works for both development (SQLite) and production (PostgreSQL on Render).
+Django settings for سبورة المقرن (Sabourat Al-Mogran), the school management platform.
+Development uses SQLite; production reads DATABASE_URL and SITE_HOSTS from the environment.
 """
 
 import os
@@ -40,15 +40,10 @@ SECRET_KEY = _load_secret_key()
 DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
 
 # Allowed hosts
-ALLOWED_HOSTS = ['localhost', '127.0.0.1','localhost:8000','127.0.0.1:8000', 'school-ms-m6ns.onrender.com','stingacdemy.pythonanywhere.com']
-
-# Add Render's external hostname if provided
-RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
-if RENDER_EXTERNAL_HOSTNAME:
-    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
 # Extra domains served over HTTPS, comma separated (e.g. on a VPS:
-# SITE_HOSTS=stingacademy.stingdev.pro). Added to hosts, CORS and CSRF below.
+# SITE_HOSTS=sabouramogran.stingdev.pro). Added to hosts, CORS and CSRF below.
 SITE_HOSTS = [h.strip() for h in os.environ.get('SITE_HOSTS', '').split(',') if h.strip()]
 ALLOWED_HOSTS += SITE_HOSTS
 
@@ -100,7 +95,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
-# Database - PostgreSQL via DATABASE_URL (Render) or SQLite (local)
+# Database - PostgreSQL via DATABASE_URL (production) or SQLite (local)
 DATABASES = {
     'default': dj_database_url.config(
         default=f'sqlite:///{BASE_DIR / "db.sqlite3"}',
@@ -156,21 +151,12 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:5173',
     'http://localhost:8000',
     'http://127.0.0.1:8000',
-    'https://school-ms-m6ns.onrender.com',
-    'https://stingacdemy.pythonanywhere.com',
 ]
-if RENDER_EXTERNAL_HOSTNAME:
-    CORS_ALLOWED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
 CORS_ALLOWED_ORIGINS += [f'https://{h}' for h in SITE_HOSTS]
 CORS_ALLOW_CREDENTIALS = True
 
 # CSRF trusted origins for production
-CSRF_TRUSTED_ORIGINS = [
-    'https://school-ms-m6ns.onrender.com',
-]
-if RENDER_EXTERNAL_HOSTNAME:
-    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
-CSRF_TRUSTED_ORIGINS += [f'https://{h}' for h in SITE_HOSTS]
+CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in SITE_HOSTS]
 
 # REST Framework settings
 REST_FRAMEWORK = {
@@ -243,7 +229,7 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or os.environ.get('EMA
 # Reset links are valid for one hour.
 PASSWORD_RESET_TIMEOUT = 60 * 60
 
-# Address of the site used in emailed links, e.g. https://stingacdemy.pythonanywhere.com
+# Address of the site used in emailed links, e.g. https://sabouramogran.stingdev.pro
 SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')
 
 # The platform's name, used in emails.

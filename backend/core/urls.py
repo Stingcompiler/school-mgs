@@ -1,5 +1,5 @@
 """
-URL configuration for Al-Najah School Management System.
+URL configuration for سبورة المقرن (Sabourat Al-Mogran).
 """
 
 from django.contrib import admin

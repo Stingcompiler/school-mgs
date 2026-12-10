@@ -1,0 +1,177 @@
+/** Staff accounts: the owner's view and a stage manager's view. */
+import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
+import api from '../../../api';
+import { useAuth } from '../../../context/AuthContext';
+import { ROLE_LABELS, errorText, formatDate, smallInputClass } from '../../../lib/format';
+import { Card, Button } from './ui';
+
+// ------------------------------------------------------------------ users
+
+// Roles that work in chosen stages (the owner and teachers work across all).
+const STAGE_ROLES = ['stage_manager', 'registrar', 'finance', 'academic'];
+
+/** Tick the stages an account works in; none (for departments) means the whole school. */
+function StagePicker({ stages, value, onChange, required }) {
+    const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+    return (
+        <div className="flex flex-wrap gap-2">
+            {stages.map((s) => (
+                <label key={s.id} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${value.includes(s.id) ? 'border-primary-400 bg-primary-50 text-primary-800' : 'border-gray-200 text-gray-600'}`}>
+                    <input type="checkbox" className="sr-only" checked={value.includes(s.id)} onChange={() => toggle(s.id)} />
+                    {s.name}
+                </label>
+            ))}
+            {!value.length && (
+                <span className={`text-xs self-center ${required ? 'text-red-600' : 'text-gray-500'}`}>
+                    {required ? 'اختر مرحلة واحدة على الأقل' : 'كل المراحل'}
+                </span>
+            )}
+        </div>
+    );
+}
+
+export function UsersTab({ notify }) {
+    const { user: me, isOwner } = useAuth();
+    const [users, setUsers] = useState([]);
+    const [stages, setStages] = useState([]);
+    const [editing, setEditing] = useState(null);
+    const blank = { username: '', first_name: '', email: '', password: '', role: isOwner ? 'registrar' : 'teacher', stages: [] };
+    const [form, setForm] = useState(blank);
+
+    const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل المستخدمين'));
+    useEffect(() => {
+        load();
+        api.getStages().then((s) => setStages(s.filter((x) => x.is_active))).catch(() => {});
+    }, []);
+
+    const create = async (e) => {
+        e.preventDefault();
+        try {
+            await api.createUser(STAGE_ROLES.includes(form.role) ? form : { ...form, stages: [] });
+            setForm(blank);
+            notify('success', 'تم إنشاء الحساب');
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر إنشاء الحساب'));
+        }
+    };
+
+    const update = async (u, data, message) => {
+        try {
+            await api.updateUser(u.id, data);
+            notify('success', message);
+            load();
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر الحفظ'));
+        }
+    };
+
+    const changeEmail = (u) => {
+        const email = window.prompt(`البريد الإلكتروني لـ ${u.username} (يُستخدم لاستعادة كلمة المرور):`, u.email || '');
+        if (email !== null && email.trim() !== (u.email || '')) update(u, { email: email.trim() }, 'تم حفظ البريد');
+    };
+
+    const resetPassword = (u) => {
+        const password = window.prompt(`كلمة مرور جديدة لـ ${u.username} (8 أحرف على الأقل):`);
+        if (password) update(u, { password }, 'تم تغيير كلمة المرور');
+    };
+
+    // A stage manager manages the teacher accounts they created.
+    const canEdit = (u) => isOwner || u.created_by === me?.username;
+
+    return (
+        <Card title={isOwner ? 'حسابات الموظفين' : 'حسابات المعلمين'}>
+            <p className="text-sm text-gray-600 mb-4">
+                {isOwner
+                    ? 'المالك (المدير العام): كل شيء · مدير المرحلة: كل ما يخص مراحله، وينشئ حسابات المعلمين · التسجيل والمالية والشؤون الأكاديمية: مراحلهم، أو المدرسة كلها إن لم تُحدد مرحلة · المعلم: لكل المراحل.'
+                    : 'المعلم حساب واحد لكل المراحل. أنشئ حسابات معلمي مرحلتك من هنا، ثم أسند إليهم صفوفهم وموادهم من الامتحانات.'}
+            </p>
+            <div className="divide-y divide-gray-100">
+                {users.map((u) => (
+                    <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
+                                {u.first_name || u.username} <span className="text-xs text-gray-400 font-mono">@{u.username}</span>
+                            </p>
+                            {u.stages?.length > 0 && (
+                                <p className="text-xs text-primary-700 mt-0.5">المراحل: {u.stages.map((s) => s.name).join('، ')}</p>
+                            )}
+                            {editing === u.id && (
+                                <div className="mt-2">
+                                    <StagePicker stages={stages} value={u.stages.map((s) => s.id)} required={u.role === 'stage_manager'}
+                                        onChange={(ids) => (ids.length || u.role !== 'stage_manager')
+                                            && update(u, { stages: ids }, 'حُفظت المراحل')} />
+                                </div>
+                            )}
+                            <p className="text-xs text-gray-500">
+                                آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}
+                                {' · '}
+                                {u.email
+                                    ? <span dir="ltr">{u.email}</span>
+                                    : <span className="text-amber-600">بلا بريد (لا يمكنه استعادة كلمة المرور)</span>}
+                            </p>
+                        </div>
+                        {canEdit(u) && <div className="flex flex-wrap items-center gap-2">
+                            {isOwner && STAGE_ROLES.includes(u.role) && (
+                                <Button variant="light" onClick={() => setEditing(editing === u.id ? null : u.id)}>
+                                    {editing === u.id ? 'تم' : 'المراحل'}
+                                </Button>
+                            )}
+                            {isOwner && <select
+                                value={u.role || ''}
+                                disabled={u.id === me?.id}
+                                onChange={(e) => update(u, { role: e.target.value }, 'تم تغيير الصلاحية')}
+                                aria-label="الصلاحية"
+                                className="px-3 py-2 rounded-lg border border-gray-200 text-sm"
+                            >
+                                {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </select>}
+                            <Button variant="light" onClick={() => changeEmail(u)}>البريد</Button>
+                            <Button variant="light" onClick={() => resetPassword(u)}>كلمة المرور</Button>
+                            {u.id !== me?.id && (
+                                <Button
+                                    variant={u.is_active ? 'danger' : 'light'}
+                                    onClick={() => update(u, { is_active: !u.is_active }, u.is_active ? 'تم تعطيل الحساب' : 'تم تفعيل الحساب')}
+                                >
+                                    {u.is_active ? 'تعطيل' : 'تفعيل'}
+                                </Button>
+                            )}
+                        </div>}
+                    </div>
+                ))}
+            </div>
+            <form onSubmit={create} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+                <label className="text-sm text-gray-600">اسم الدخول
+                    <input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
+                </label>
+                <label className="text-sm text-gray-600">الاسم
+                    <input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} className={smallInputClass} />
+                </label>
+                <label className="text-sm text-gray-600">البريد (لاستعادة كلمة المرور)
+                    <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
+                </label>
+                <label className="text-sm text-gray-600">كلمة المرور
+                    <input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={smallInputClass} autoComplete="new-password" />
+                </label>
+                {isOwner ? (
+                    <label className="text-sm text-gray-600">الصلاحية
+                        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={smallInputClass}>
+                            {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                    </label>
+                ) : <p className="text-sm text-gray-600 self-center">الصلاحية: معلم</p>}
+                <Button type="submit" disabled={form.role === 'stage_manager' && !form.stages.length}>
+                    <Plus className="w-4 h-4" /> إضافة حساب
+                </Button>
+                {isOwner && STAGE_ROLES.includes(form.role) && (
+                    <div className="sm:col-span-3 lg:col-span-6">
+                        <p className="text-sm text-gray-600 mb-1">المراحل</p>
+                        <StagePicker stages={stages} value={form.stages} required={form.role === 'stage_manager'}
+                            onChange={(ids) => setForm({ ...form, stages: ids })} />
+                    </div>
+                )}
+            </form>
+        </Card>
+    );
+}

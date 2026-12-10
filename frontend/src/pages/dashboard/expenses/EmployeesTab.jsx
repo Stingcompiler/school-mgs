@@ -1,0 +1,172 @@
+/** Employees and their salaries. */
+import { useEffect, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import api from '../../../api';
+import { useAuth } from '../../../context/AuthContext';
+import { errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
+import { today, btn, Card, useStageOptions, StageSelect } from './ui';
+
+// -------------------------------------------------------------- employees
+
+const emptyEmployee = () => ({ name: '', job_title: '', phone: '', base_salary: '', hired_on: '', stage: '' });
+
+export function EmployeesTab({ notify }) {
+    const { hasRole } = useAuth();
+    const stages = useStageOptions();
+    const [employees, setEmployees] = useState([]);
+    const [advances, setAdvances] = useState([]);
+    const [form, setForm] = useState(emptyEmployee());
+    const [advance, setAdvance] = useState({ employee: '', amount: '', monthly_deduction: '', given_on: today(), method: 'cash', notes: '' });
+
+    const load = () => {
+        api.getEmployees().then(setEmployees).catch(() => notify('error', 'تعذر تحميل الموظفين'));
+        api.getAdvances().then(setAdvances).catch(() => {});
+    };
+    useEffect(load, []);
+
+    const run = async (fn, message) => {
+        try {
+            await fn();
+            notify('success', message);
+            load();
+            return true;
+        } catch (err) {
+            notify('error', errorText(err, 'تعذر الحفظ'));
+            return false;
+        }
+    };
+
+    const addEmployee = async (e) => {
+        e.preventDefault();
+        const ok = await run(() => api.saveEmployee({
+            ...form, base_salary: Number(form.base_salary), hired_on: form.hired_on || null,
+            stage: form.stage ? Number(form.stage) : null,
+        }), 'تمت إضافة الموظف');
+        if (ok) setForm(emptyEmployee());
+    };
+
+    const editSalary = (emp) => {
+        const value = window.prompt(`الراتب الأساسي الجديد لـ ${emp.name} (يُطبّق على الكشوف القادمة):`, Number(emp.base_salary));
+        if (value === null || value === '') return;
+        run(() => api.saveEmployee({ id: emp.id, base_salary: Number(value) }), 'تم تعديل الراتب');
+    };
+
+    const addAdvance = async (e) => {
+        e.preventDefault();
+        const ok = await run(() => api.createAdvance({
+            ...advance, employee: Number(advance.employee), amount: Number(advance.amount),
+            monthly_deduction: Number(advance.monthly_deduction || advance.amount),
+        }), 'تم تسجيل السلفة');
+        if (ok) setAdvance({ ...advance, employee: '', amount: '', monthly_deduction: '', notes: '' });
+    };
+
+    const activeEmployees = employees.filter((e) => e.is_active);
+
+    return (
+        <div className="space-y-6">
+            <Card title="الموظفون">
+                <p className="text-sm text-gray-500 mb-4">كل من يتقاضى راتباً من المدرسة. الموظف المغادر يُوقف ولا يُحذف حفاظاً على سجل رواتبه.</p>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-gray-500 border-b border-gray-100">
+                                <th className="text-right font-medium py-2">الاسم</th>
+                                <th className="text-right font-medium py-2 hidden sm:table-cell">الوظيفة</th>
+                                <th className="text-right font-medium py-2">الراتب الأساسي</th>
+                                <th className="text-right font-medium py-2">رصيد السلف</th>
+                                <th className="w-32" />
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-50">
+                            {employees.map((emp) => (
+                                <tr key={emp.id} className={emp.is_active ? '' : 'text-gray-400'}>
+                                    <td className="py-2 font-medium">{emp.name}{!emp.is_active && ' (موقوف)'}</td>
+                                                    <td className="py-2 hidden sm:table-cell">{emp.job_title || '-'}
+                                        <div>
+                                            <StageSelect value={emp.stage ? String(emp.stage) : ''} stages={stages} aria-label={`مرحلة ${emp.name}`}
+                                                className="text-xs text-gray-500 bg-transparent"
+                                                onChange={(v) => run(() => api.saveEmployee({ id: emp.id, stage: v ? Number(v) : null }), 'حُفظت المرحلة')} />
+                                        </div>
+                                    </td>
+                                    <td className="py-2">
+                                        <button onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
+                                    </td>
+                                    <td className={`py-2 ${Number(emp.advance_balance) > 0 ? 'text-amber-700 font-medium' : ''}`}>{formatMoney(emp.advance_balance)}</td>
+                                    <td className="py-2 text-left">
+                                        <button
+                                            onClick={() => run(() => api.saveEmployee({ id: emp.id, is_active: !emp.is_active }), emp.is_active ? 'أُوقف الموظف' : 'أُعيد تفعيل الموظف')}
+                                            className="text-xs px-3 py-1 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                        >
+                                            {emp.is_active ? 'إيقاف' : 'تفعيل'}
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <form onSubmit={addEmployee} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                    <label className="text-sm text-gray-600 col-span-2">الاسم
+                        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">الوظيفة
+                        <input value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} placeholder="معلم رياضيات" className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">الهاتف
+                        <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
+                    </label>
+                    <label className="text-sm text-gray-600">المرحلة
+                        <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
+                    </label>
+                    <label className="text-sm text-gray-600">الراتب الأساسي
+                        <input type="number" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <button type="submit" className={`${btn} gradient-primary text-white`}><Plus className="w-4 h-4" /> موظف</button>
+                </form>
+            </Card>
+
+            <Card title="السلف">
+                <p className="text-sm text-gray-500 mb-4">
+                    تُخصم السلفة من الرواتب القادمة بالقسط الشهري المحدد، ويمكن تعديل الخصم في كشف الشهر قبل اعتماده.
+                </p>
+                <form onSubmit={addAdvance} className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end mb-4">
+                    <label className="text-sm text-gray-600 col-span-2">الموظف
+                        <select required value={advance.employee} onChange={(e) => setAdvance({ ...advance, employee: e.target.value })} className={smallInputClass}>
+                            <option value="">اختر</option>
+                            {activeEmployees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                        </select>
+                    </label>
+                    <label className="text-sm text-gray-600">المبلغ
+                        <input type="number" min="1" required value={advance.amount} onChange={(e) => setAdvance({ ...advance, amount: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">القسط الشهري
+                        <input type="number" min="1" value={advance.monthly_deduction} onChange={(e) => setAdvance({ ...advance, monthly_deduction: e.target.value })} placeholder="كامل المبلغ" className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">التاريخ
+                        <input type="date" required value={advance.given_on} onChange={(e) => setAdvance({ ...advance, given_on: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <button type="submit" className={`${btn} gradient-primary text-white`}><Plus className="w-4 h-4" /> سلفة</button>
+                </form>
+                <div className="divide-y divide-gray-100 text-sm">
+                    {advances.length === 0 && <p className="text-gray-500">لا توجد سلف.</p>}
+                    {advances.map((a) => (
+                        <div key={a.id} className="py-2 flex items-center justify-between gap-3">
+                            <span>
+                                <b>{a.employee_name}</b> — {formatMoney(a.amount)} ج.س، قسط {formatMoney(a.monthly_deduction)}
+                                <span className="text-gray-500"> · {formatDate(a.given_on)} · {a.method_display} · {a.created_by_name}</span>
+                            </span>
+                            {hasRole('admin') && (
+                                <button
+                                    onClick={() => window.confirm('حذف السلفة؟ يُسمح فقط إن لم يبدأ خصمها.') && run(() => api.deleteAdvance(a.id), 'حُذفت السلفة')}
+                                    title="حذف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </Card>
+        </div>
+    );
+}
