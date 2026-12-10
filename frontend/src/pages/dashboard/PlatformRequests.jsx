@@ -319,8 +319,8 @@ export default function PlatformRequests() {
                 <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
                     <div className="p-3 border-b border-gray-100 flex gap-2">
                         <div className="relative flex-1">
-                            <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                            <input className={`${smallInputClass} pr-9`} placeholder="بحث بالاسم أو الهاتف أو الرقم" value={filter.q}
+                            <Search className="w-4 h-4 text-gray-500 absolute right-3 top-1/2 -translate-y-1/2" />
+                            <input className={`${smallInputClass} pr-9 placeholder:text-gray-600`} aria-label="بحث في الطلبات" placeholder="بحث بالاسم أو الهاتف أو الرقم" value={filter.q}
                                 onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} />
                         </div>
                         <select className={`${smallInputClass} w-auto`} value={filter.kind} onChange={(e) => setFilter((f) => ({ ...f, kind: e.target.value }))}>

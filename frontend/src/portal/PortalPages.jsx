@@ -55,9 +55,9 @@ export function PortalSchools() {
                     <p className="mt-2 text-gray-500">اختر مدرستك لتسجيل الدخول ومتابعة الرسوم والإيصالات.</p>
                 </div>
                 <label className="relative block mt-8">
-                    <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث باسم المدرسة"
-                        aria-label="ابحث باسم المدرسة" className={`${field} pr-12`} />
+                        aria-label="ابحث باسم المدرسة" className={`${field} pr-12 placeholder:text-gray-600`} />
                 </label>
                 {schools === null ? <Spinner /> : shown.length === 0 ? (
                     <p className="text-center text-gray-500 py-16">لا توجد مدرسة بهذا الاسم مفعّلة فيها البوابة.</p>
