@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
@@ -28,8 +28,19 @@ export function usePageTitle(title) {
 function Header() {
     const [open, setOpen] = useState(false);
     const { pathname, hash } = useLocation();
+    const menuButton = useRef(null);
 
     useEffect(() => setOpen(false), [pathname, hash]);
+
+    // Escape closes the menu and gives focus back to its button.
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => {
+            if (e.key === 'Escape') { setOpen(false); menuButton.current?.focus(); }
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [open]);
 
     // "المزايا" is a section of the home page, never the "current" page.
     const linkClass = (to) => ({ isActive }) =>
@@ -58,13 +69,14 @@ function Header() {
                     </Link>
                 </div>
 
-                <button className="xl:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)} aria-label="القائمة">
+                <button ref={menuButton} className="xl:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)}
+                    aria-label="القائمة" aria-expanded={open} aria-controls="site-menu">
                     {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                 </button>
             </div>
 
             {open && (
-                <div className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4">
+                <div id="site-menu" className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4">
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
