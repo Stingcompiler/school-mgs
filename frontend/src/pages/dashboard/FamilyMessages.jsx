@@ -7,6 +7,7 @@ import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/f
 import { whatsappLink } from '../../lib/schoolThemes';
 import { ATTACH_ACCEPT, ATTACH_MAX } from '../../lib/openBlob';
 import { MessageBubble } from '../../portal/PortalPages';
+import LoadError from '../../components/common/LoadError';
 
 const TABS = [
     { key: 'open', label: 'بانتظار الرد' },
@@ -25,11 +26,14 @@ export function FamilyMessages() {
     const [search, setSearch] = useState('');
     const [data, setData] = useState(null);
     const [summary, setSummary] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         setData(null);
-        api.familyMessages({ status: tab, topic, q: search }).then(setData).catch(() => setData({ conversations: [], topics: [] }));
-    }, [tab, topic, search]);
+        setFailed(false);
+        api.familyMessages({ status: tab, topic, q: search }).then(setData).catch(() => setFailed(true));
+    }, [tab, topic, search, attempt]);
     useEffect(() => { api.familyMessagesSummary().then(setSummary).catch(() => {}); }, []);
 
     return (
@@ -65,8 +69,10 @@ export function FamilyMessages() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-                {data === null ? (
-                    <p className="p-8 text-center text-gray-400">جاري التحميل...</p>
+                {failed ? (
+                    <LoadError message="تعذر تحميل الرسائل" onRetry={() => setAttempt((n) => n + 1)} />
+                ) : data === null ? (
+                    <p className="p-8 text-center text-gray-600">جاري التحميل...</p>
                 ) : data.conversations.length === 0 ? (
                     <div className="p-10 text-center text-gray-500">
                         <MessagesSquare className="w-10 h-10 mx-auto text-gray-300" />

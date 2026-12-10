@@ -5,13 +5,16 @@ import api from '../api';
 import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
 import { themeOf } from '../lib/schoolThemes';
 import { fieldClass } from './forms';
+import LoadError from '../components/common/LoadError';
 
 export default function SchoolsDirectory() {
     usePageTitle('المدارس');
     const [schools, setSchools] = useState(null);
     const [q, setQ] = useState('');
 
-    useEffect(() => { api.getPublicSchools().then(setSchools).catch(() => setSchools([])); }, []);
+    const [failed, setFailed] = useState(false);
+    const load = () => { setFailed(false); api.getPublicSchools().then(setSchools).catch(() => setFailed(true)); };
+    useEffect(load, []);
 
     const shown = (schools || []).filter((s) => !q.trim() || `${s.name} ${s.address} ${s.tagline}`.includes(q.trim()));
 
@@ -25,7 +28,9 @@ export default function SchoolsDirectory() {
                     <Search className="w-5 h-5 text-gray-500 absolute right-4 top-1/2 -translate-y-1/2" />
                     <input className={`${fieldClass} pr-11 placeholder:text-gray-600`} aria-label="ابحث في المدارس" placeholder="ابحث باسم المدرسة أو المدينة" value={q} onChange={(e) => setQ(e.target.value)} />
                 </div>
-                {!schools ? (
+                {failed ? (
+                    <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
+                ) : !schools ? (
                     <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>
                 ) : shown.length === 0 ? (
                     <p className="text-center text-gray-500 py-10">{schools.length ? 'لا توجد نتائج.' : 'لا توجد صفحات مدارس منشورة بعد.'}</p>
