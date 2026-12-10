@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Globe, ImagePlus, Loader2, Lock, Plus, X } from 'lucide-react';
 import api from '../../api';
 import { errorText, inputClass } from '../../lib/format';
+import LoadError from '../../components/common/LoadError';
 import { PLATFORM_CONTACT } from '../../lib/brand';
 import { SCHOOL_THEMES, whatsappLink } from '../../lib/schoolThemes';
 
@@ -67,6 +68,7 @@ export default function SchoolPageEditor() {
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState('');
     const [toast, setToast] = useState(null);
+    const [loadError, setLoadError] = useState('');
 
     const notify = (type, message) => {
         setToast({ type, message });
@@ -88,8 +90,13 @@ export default function SchoolPageEditor() {
         });
     };
 
-    useEffect(() => { api.getSchoolPage().then(take).catch((err) => notify('error', errorText(err, 'تعذر تحميل الصفحة'))); }, []);
+    const load = () => {
+        setLoadError('');
+        api.getSchoolPage().then(take).catch((err) => setLoadError(errorText(err, 'تعذر تحميل صفحة المدرسة')));
+    };
+    useEffect(load, []);
 
+    if (loadError) return <LoadError message={loadError} onRetry={load} />;
     if (!form) {
         return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary-600" /></div>;
     }

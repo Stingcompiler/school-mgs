@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
-import ColorModeSwitch from '../components/ColorModeSwitch';
+import { currentMode } from '../lib/colorMode';
 
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
@@ -14,9 +14,22 @@ const LINKS = [
 ];
 
 export const btnPrimary =
-    'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl gradient-primary text-white font-bold shadow-lg shadow-primary-600/25 hover:shadow-primary-600/40 hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:hover:translate-y-0';
+    'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-700 text-white font-bold shadow-sm hover:bg-primary-800 transition-colors disabled:opacity-60';
 export const btnGhost =
-    'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold hover:border-primary-300 hover:text-primary-700 transition-all';
+    'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-gray-300 bg-white text-gray-800 font-bold hover:border-primary-400 hover:text-primary-800 transition-colors';
+
+/**
+ * The platform's website has one look: warm paper, ink and the logo's green,
+ * solid surfaces. It does not follow the colour mode chosen in the dashboard
+ * (glass, dark...); that choice comes back when the visitor leaves the site.
+ */
+function useSiteLook() {
+    useLayoutEffect(() => {
+        const root = document.documentElement;
+        root.dataset.theme = 'warm';
+        return () => { root.dataset.theme = currentMode(); };
+    }, []);
+}
 
 /** Sets the tab title for a website page. */
 export function usePageTitle(title) {
@@ -27,23 +40,16 @@ export function usePageTitle(title) {
 
 function Header() {
     const [open, setOpen] = useState(false);
-    const [scrolled, setScrolled] = useState(false);
     const { pathname, hash } = useLocation();
 
     useEffect(() => setOpen(false), [pathname, hash]);
-    useEffect(() => {
-        const onScroll = () => setScrolled(window.scrollY > 8);
-        onScroll();
-        window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
-    }, []);
 
     // "المزايا" is a section of the home page, never the "current" page.
     const linkClass = (to) => ({ isActive }) =>
         `px-3 py-2 rounded-lg text-sm font-medium transition-colors ${isActive && !to.includes('#') ? 'text-primary-700' : 'text-gray-600 hover:text-primary-700'}`;
 
     return (
-        <header className={`sticky top-0 z-40 transition-all ${scrolled ? 'bg-white/90 backdrop-blur shadow-sm' : 'bg-white/60 backdrop-blur-sm'}`}>
+        <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
                 <Link to="/" className="flex items-center gap-2.5 shrink-0">
                     <BrandMark className="w-9 h-9" />
@@ -57,10 +63,9 @@ function Header() {
                 </nav>
 
                 <div className="hidden md:flex items-center gap-2">
-                    <ColorModeSwitch />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
-                    <Link to="/trial" className="px-4 py-2 rounded-lg gradient-primary text-white text-sm font-bold shadow-md shadow-primary-600/20 hover:shadow-primary-600/40 transition-shadow">
+                    <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
                         جرّب مجاناً
                     </Link>
                 </div>
@@ -75,9 +80,6 @@ function Header() {
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
-                    <div className="flex items-center justify-between pt-4 text-sm text-gray-600">
-                        ألوان الواجهة <ColorModeSwitch />
-                    </div>
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
                         <Link to="/portal" className={btnGhost}>دخول ولي الأمر</Link>
@@ -144,6 +146,7 @@ function Footer() {
 
 export default function SiteLayout({ children }) {
     const { pathname, hash } = useLocation();
+    useSiteLook();
 
     // Scroll to the anchor (or the top) on navigation.
     useEffect(() => {
@@ -155,7 +158,7 @@ export default function SiteLayout({ children }) {
     }, [pathname, hash]);
 
     return (
-        <div className="site-page min-h-screen flex flex-col bg-white text-gray-800" dir="rtl">
+        <div className="site-page min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
@@ -166,8 +169,8 @@ export default function SiteLayout({ children }) {
 /** The heading block shared by the website's inner pages. */
 export function PageHero({ eyebrow, title, children }) {
     return (
-        <section className="relative overflow-hidden bg-primary-50/50">
-            <div className="relative max-w-3xl mx-auto px-4 sm:px-6 pt-14 pb-10 text-center">
+        <section className="border-b border-dashed border-gray-300">
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-14 pb-10 text-center">
                 {eyebrow && <p className="text-primary-700 font-bold text-sm mb-3">{eyebrow}</p>}
                 <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 leading-tight">{title}</h1>
                 {children && <div className="mt-4 text-gray-600 text-lg leading-8">{children}</div>}

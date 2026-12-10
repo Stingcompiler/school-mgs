@@ -4,6 +4,7 @@ import { Link, Navigate, Outlet, useNavigate, useOutletContext, useParams } from
 import { AlertTriangle, ChevronLeft, GraduationCap, KeyRound, LogOut, MessageSquare, Search, UserRound } from 'lucide-react';
 import portalApi from './api';
 import BrandMark from '../components/BrandMark';
+import LoadError from '../components/common/LoadError';
 import { PLATFORM_NAME } from '../lib/brand';
 import { themeOf } from '../lib/schoolThemes';
 import { disablePush, registerWorker, setSchoolManifest } from './push';
@@ -15,7 +16,9 @@ export function PortalSchools() {
     useTitle(`بوابة أولياء الأمور · ${PLATFORM_NAME}`);
     const [schools, setSchools] = useState(null);
     const [q, setQ] = useState('');
-    useEffect(() => { portalApi.schools().then(setSchools).catch(() => setSchools([])); }, []);
+    const [failed, setFailed] = useState(false);
+    const load = () => { setFailed(false); portalApi.schools().then(setSchools).catch(() => setFailed(true)); };
+    useEffect(load, []);
     const shown = (schools || []).filter((s) => s.name.includes(q.trim()));
     return (
         <div className="min-h-screen bg-gray-50" dir="rtl">
@@ -30,7 +33,8 @@ export function PortalSchools() {
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث باسم المدرسة"
                         aria-label="ابحث باسم المدرسة" className={`${field} pr-12 placeholder:text-gray-600`} />
                 </label>
-                {schools === null ? <Spinner /> : shown.length === 0 ? (
+                {failed ? <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
+                    : schools === null ? <Spinner /> : shown.length === 0 ? (
                     <p className="text-center text-gray-500 py-16">لا توجد مدرسة بهذا الاسم مفعّلة فيها البوابة.</p>
                 ) : (
                     <ul className="mt-4 space-y-2">

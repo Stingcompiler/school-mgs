@@ -86,11 +86,18 @@ SQLite will fail there.
 - No emoji in the interface. Use the school's words: طالب، ولي أمر، قيد،
   إيصال، مرحلة، صف.
 - Errors tell the user what to do next, in Arabic, without stack traces.
+- A failed load shows `components/common/LoadError` with a retry, never an
+  empty list or zeros that look like real data.
 
 ## Visual style
 
 - Solid colours from the palette; no gradient buttons, gradient text,
   glow blobs or decorative grids.
+- The platform's website (`SiteLayout`) always uses the warm palette with
+  solid surfaces and thin dashed rules; it has no colour-mode switch. The
+  dashboard and portal follow the user's mode (glass by default).
+- Screens drawn on the website copy the real screens' labels and say
+  «مثال توضيحي ببيانات افتراضية».
 - Shadows: `shadow-sm` for cards, `shadow-md`/`shadow-lg` only for things
   that float (menus, dialogs, the sign-in card). No `shadow-2xl`, no hover
   lift.

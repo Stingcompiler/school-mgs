@@ -3,13 +3,17 @@ import { Link } from 'react-router-dom';
 import api, { OWNER_SCHOOL_KEY, STAGE_KEY } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatMoney, smallInputClass } from '../../lib/format';
+import LoadError from '../../components/common/LoadError';
 import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen, Building2 } from 'lucide-react';
 
 /** A teacher's classes this year: the subjects they teach in each and its students. */
 function MyClasses() {
     const [data, setData] = useState(null);
     const [open, setOpen] = useState(null);
-    useEffect(() => { api.getMyClasses().then(setData).catch(() => setData({ classes: [] })); }, []);
+    const [failed, setFailed] = useState(false);
+    const load = () => { setFailed(false); api.getMyClasses().then(setData).catch(() => setFailed(true)); };
+    useEffect(load, []);
+    if (failed) return <LoadError message="تعذر تحميل صفوفك" onRetry={load} />;
     if (!data) return null;
     return (
         <div className="bg-white rounded-2xl p-6 shadow-lg">
@@ -147,7 +151,10 @@ function RequestUpgrade({ onDone }) {
 function MySchools({ currentId, multiSchool }) {
     const [rows, setRows] = useState(null);
     const [asking, setAsking] = useState(false);
-    useEffect(() => { api.getMySchools().then(setRows).catch(() => setRows([])); }, []);
+    const [failed, setFailed] = useState(false);
+    const load = () => { setFailed(false); api.getMySchools().then(setRows).catch(() => setFailed(true)); };
+    useEffect(load, []);
+    if (failed) return <LoadError message="تعذر تحميل أرقام مدارسك" onRetry={load} />;
     if (!rows?.length) return null;
     const open = (id) => {
         localStorage.setItem(OWNER_SCHOOL_KEY, id);
@@ -224,13 +231,19 @@ function DashboardHome() {
     const isTeacher = hasRole('teacher');
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
 
-    useEffect(() => {
+    const load = () => {
+        setLoading(true);
+        setLoadError('');
         api.getDashboardStats()
             .then(setStats)
-            .catch(() => setStats(null))
+            .catch((err) => setLoadError(errorText(err, 'تعذر تحميل أرقام لوحة التحكم')))
             .finally(() => setLoading(false));
-    }, []);
+    };
+    useEffect(load, []);
+
+    if (loadError) return <LoadError message={loadError} onRetry={load} />;
 
     if (loading) {
         return (
