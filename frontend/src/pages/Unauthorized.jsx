@@ -29,7 +29,7 @@ function Unauthorized() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-            <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center animate-fadeIn">
+            <div className="max-w-md w-full bg-white rounded-2xl shadow-md p-8 text-center">
                 <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-6">
                     <AlertTriangle className="w-10 h-10 text-amber-600" />
                 </div>

@@ -201,7 +201,7 @@ function ExamSheet() {
     const showResults = !isTeacher;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
             <div className="hidden print:block text-center mb-4">

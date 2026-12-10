@@ -120,7 +120,7 @@ export default function SchoolPublicPage() {
                         {page.admissions_open && <span className="rounded-full bg-white/15 backdrop-blur px-3 py-1 font-bold text-white">التسجيل مفتوح</span>}
                     </div>
                     <div className="mt-14 flex flex-col sm:flex-row sm:items-end gap-6">
-                        <div className="w-28 h-28 rounded-3xl bg-white shadow-2xl flex items-center justify-center overflow-hidden shrink-0 ring-4 ring-white/30">
+                        <div className="w-28 h-28 rounded-2xl bg-white shadow-lg flex items-center justify-center overflow-hidden shrink-0 ring-4 ring-white/30">
                             {page.logo
                                 ? <img src={page.logo} alt={page.name} className="w-full h-full object-contain p-2" />
                                 : <GraduationCap className="w-14 h-14" style={{ color: theme.main }} />}
@@ -153,7 +153,7 @@ export default function SchoolPublicPage() {
                 <section className="max-w-5xl mx-auto px-4 sm:px-6 -mt-8 relative">
                     <div className={`grid gap-4 ${facts.length === 3 ? 'sm:grid-cols-3' : facts.length === 2 ? 'sm:grid-cols-2' : ''}`}>
                         {facts.map(({ icon: Icon, label, value }) => (
-                            <div key={label} className="bg-white rounded-2xl shadow-xl shadow-gray-900/5 ring-1 ring-gray-100 p-5 flex items-center gap-4">
+                            <div key={label} className="bg-white rounded-2xl shadow-md ring-1 ring-gray-200 p-5 flex items-center gap-4">
                                 <span className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: theme.tint, color: theme.main }}>
                                     <Icon className="w-6 h-6" />
                                 </span>
@@ -220,7 +220,7 @@ export default function SchoolPublicPage() {
                             </div>
                         )}
                         {page.accept_messages && (
-                            <div className={`${hasContact ? 'lg:col-span-3' : 'lg:col-span-5'} rounded-2xl ring-1 ring-gray-200 shadow-xl shadow-gray-900/5 p-6`}>
+                            <div className={`${hasContact ? 'lg:col-span-3' : 'lg:col-span-5'} rounded-2xl ring-1 ring-gray-200 shadow-sm p-6`}>
                                 <h2 className="text-xl font-extrabold text-gray-900 mb-5">راسل إدارة المدرسة</h2>
                                 <MessageForm slug={page.slug} theme={theme} />
                             </div>

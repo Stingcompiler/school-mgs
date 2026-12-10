@@ -694,7 +694,7 @@ function Expenses() {
     const Current = current.Component;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div className="print:hidden">
                 <h1 className="text-2xl font-bold text-gray-800">المصروفات والرواتب</h1>

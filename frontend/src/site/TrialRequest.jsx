@@ -145,7 +145,7 @@ export default function TrialRequest() {
             <PageHero eyebrow={copy.eyebrow} title={copy.title}>{copy.intro}</PageHero>
 
             <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20 grid lg:grid-cols-3 gap-8 items-start">
-                <div className="lg:col-span-2 rounded-2xl bg-white ring-1 ring-gray-200 shadow-xl shadow-gray-900/5 p-6 sm:p-8 relative">
+                <div className="lg:col-span-2 rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm p-6 sm:p-8 relative">
                     {code ? (
                         <SubmittedCard code={code} title={copy.done}>
                             سيتواصل معك فريقنا على الرقم <span dir="ltr" className="font-bold">{form.phone}</span> خلال يوم عمل

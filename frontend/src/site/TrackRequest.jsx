@@ -22,7 +22,7 @@ function Result({ data }) {
     const reached = PATH.findIndex((s) => s.value === data.status);
     const closed = data.status === 'closed';
     return (
-        <div className="animate-fadeIn">
+        <div >
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p className="text-sm text-gray-500">{data.kind}{data.school_name && ` · ${data.school_name}`}</p>
@@ -97,7 +97,7 @@ export default function TrackRequest() {
                 أدخل رقم الطلب الذي وصلك عند الإرسال، ورقم الهاتف الذي سجلته فيه.
             </PageHero>
             <section className="max-w-2xl mx-auto px-4 sm:px-6 pb-20">
-                <form onSubmit={submit} className="rounded-2xl bg-white ring-1 ring-gray-200 shadow-xl shadow-gray-900/5 p-6 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+                <form onSubmit={submit} className="rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm p-6 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                     <Field label="رقم الطلب">
                         <input className={`${fieldClass} uppercase`} value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" placeholder="SM-XXXXXX" maxLength={12} />
                     </Field>

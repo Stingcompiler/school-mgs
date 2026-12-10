@@ -144,7 +144,7 @@ export default function SchoolPageEditor() {
     const publicUrl = `${window.location.origin}${page.url}`;
 
     return (
-        <form onSubmit={save} className="space-y-6 animate-fadeIn pb-24">
+        <form onSubmit={save} className="space-y-6 pb-24">
             {toast && <div className={`toast toast-${toast.type}`}>{toast.message}</div>}
 
             <div className="flex flex-wrap items-start justify-between gap-4">

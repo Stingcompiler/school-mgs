@@ -53,7 +53,7 @@ function ReceiptView() {
     );
 
     return (
-        <div className="max-w-xl mx-auto space-y-4 animate-fadeIn">
+        <div className="max-w-xl mx-auto space-y-4">
             <div className="flex items-center justify-between print:hidden">
                 <Link to={`/dashboard/students/${receipt.student}`} className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-800">
                     <ArrowRight className="w-5 h-5" /> ملف الطالب
@@ -82,7 +82,7 @@ function ReceiptView() {
 
             {location.state?.unlocked && (
                 <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-green-700 font-medium print:hidden">
-                    🎉 القسط الأول مسدد بالكامل: يُسلَّم الزي والكتب للطالب.
+                    القسط الأول مسدد بالكامل: يُسلَّم الزي والكتب للطالب.
                 </div>
             )}
 

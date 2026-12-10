@@ -102,7 +102,7 @@ function SchoolSubscription() {
     const latestActive = sub.payments.find((p) => !p.voided_at);
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>

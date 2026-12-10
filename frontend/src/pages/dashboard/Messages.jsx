@@ -80,7 +80,7 @@ function Messages() {
     const unreadCount = messages.filter(m => !m.is_read).length;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {/* Toast */}
             {toast && (
                 <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>
@@ -203,7 +203,7 @@ function Messages() {
 
                                 {/* Expanded Content */}
                                 {expandedId === message.id && (
-                                    <div className="px-4 pb-4 bg-gray-50 animate-fadeIn">
+                                    <div className="px-4 pb-4 bg-gray-50">
                                         <div className="bg-white rounded-xl p-6 border border-gray-100">
                                             {/* Contact Info */}
                                             <div className="flex flex-wrap gap-6 mb-6 pb-6 border-b border-gray-100">

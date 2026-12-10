@@ -34,7 +34,7 @@ export default function SchoolsDirectory() {
                         {shown.map((s) => {
                             const theme = themeOf(s.theme);
                             return (
-                                <Link key={s.slug} to={`/s/${s.slug}`} className="group rounded-2xl ring-1 ring-gray-200 overflow-hidden hover:shadow-xl transition-all bg-white">
+                                <Link key={s.slug} to={`/s/${s.slug}`} className="group rounded-2xl ring-1 ring-gray-200 overflow-hidden hover:shadow-md transition-shadow bg-white">
                                     <div className="h-20" style={{ background: `linear-gradient(135deg, ${theme.dark}, ${theme.main})` }} />
                                     <div className="px-5 pb-5 -mt-10">
                                         <div className="w-20 h-20 rounded-2xl bg-white shadow-lg ring-1 ring-gray-100 flex items-center justify-center overflow-hidden">

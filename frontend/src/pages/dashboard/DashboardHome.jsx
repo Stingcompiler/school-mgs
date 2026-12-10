@@ -249,53 +249,53 @@ function DashboardHome() {
             title: isTeacher ? 'طلاب صفوفي' : 'الطلاب المقيدون',
             value: stats?.total_students || 0,
             icon: Users,
-            color: 'from-primary-500 to-primary-600',
+            color: 'bg-primary-600',
         },
         !isTeacher && {
             title: 'الزي المسلم',
             value: stats?.total_uniforms_delivered || 0,
             icon: Shirt,
-            color: 'from-accent-500 to-accent-600',
+            color: 'bg-accent-600',
         },
         finance && {
             title: 'المحصّل هذا العام (ج.س)',
             value: formatMoney(finance.total_collected),
             icon: CreditCard,
-            color: 'from-amber-500 to-orange-500',
+            color: 'bg-amber-600',
         },
         finance && {
             title: 'المتبقي على الطلاب (ج.س)',
             value: formatMoney(finance.total_outstanding),
             icon: AlertTriangle,
-            color: 'from-red-500 to-rose-600',
+            color: 'bg-red-600',
             link: '/dashboard/finance',
         },
         stats?.exams && {
             title: 'امتحانات قيد الرصد',
             value: stats.exams.draft,
             icon: FileText,
-            color: 'from-sky-500 to-blue-600',
+            color: 'bg-sky-600',
             link: '/dashboard/exams',
         },
         stats?.exams && {
             title: 'بانتظار الاعتماد',
             value: stats.exams.submitted,
             icon: ClipboardCheck,
-            color: 'from-violet-500 to-purple-600',
+            color: 'bg-violet-600',
             link: '/dashboard/exams?status=submitted',
         },
         finance && finance.month_expenses != null && {
             title: 'مصروفات هذا الشهر (ج.س)',
             value: formatMoney(finance.month_expenses),
             icon: Wallet,
-            color: 'from-slate-500 to-slate-700',
+            color: 'bg-slate-600',
             link: '/dashboard/expenses',
         },
         showMessages && {
             title: 'رسائل غير مقروءة',
             value: stats.unread_messages,
             icon: Mail,
-            color: 'from-rose-500 to-pink-600',
+            color: 'bg-rose-600',
             link: '/dashboard/messages',
         },
     ].filter(Boolean);
@@ -308,7 +308,7 @@ function DashboardHome() {
         });
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">لوحة التحكم</h1>
                 <p className="text-gray-500">
@@ -330,14 +330,14 @@ function DashboardHome() {
                         <CardWrapper
                             key={card.title}
                             to={card.link}
-                            className={`bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow ${card.link ? 'cursor-pointer' : ''}`}
+                            className={`bg-white rounded-2xl p-6 shadow-sm ring-1 ring-gray-100 ${card.link ? 'cursor-pointer' : ''}`}
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <p className="text-gray-500 font-medium mb-1 text-sm">{card.title}</p>
                                     <p className="text-2xl font-bold text-gray-800 break-words">{card.value}</p>
                                 </div>
-                                <div className={`w-12 h-12 shrink-0 rounded-xl bg-gradient-to-r ${card.color} flex items-center justify-center`}>
+                                <div className={`w-12 h-12 shrink-0 rounded-xl ${card.color} flex items-center justify-center`}>
                                     <card.icon className="w-6 h-6 text-white" />
                                 </div>
                             </div>

@@ -42,7 +42,7 @@ function ReportCard() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto space-y-4 animate-fadeIn">
+        <div className="max-w-3xl mx-auto space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                 <Link to={`/dashboard/students/${id}`} className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-800">
                     <ArrowRight className="w-5 h-5" /> ملف الطالب

@@ -64,7 +64,7 @@ function PlatformAnalytics() {
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">إحصائيات المنصة</h1>

@@ -13,7 +13,7 @@ export default function AuthCard({ title, subtitle, error, success, children }) 
                 <Link to="/login" className="inline-flex items-center gap-2 text-white/80 hover:text-white mb-8 transition-colors">
                     <span>← العودة لتسجيل الدخول</span>
                 </Link>
-                <div className="bg-white rounded-3xl shadow-2xl p-8 animate-fadeIn">
+                <div className="bg-white rounded-2xl shadow-lg p-8">
                     <div className="text-center mb-8">
                         <BrandMark className="w-16 h-16 mx-auto mb-2 drop-shadow-lg" />
                         <p className="text-sm font-bold text-primary-700 mb-4">{PLATFORM_NAME}</p>

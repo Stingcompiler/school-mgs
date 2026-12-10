@@ -1,4 +1,4 @@
-import { BookOpen, Award, Users } from 'lucide-react';
+import { Award } from 'lucide-react';
 import logo from '../assets/rem.png';
 import logo2 from '../assets/socity.png';
 function Hero() {
@@ -62,33 +62,6 @@ function Hero() {
             <div className="absolute -top-4 -right-4 w-64 h-64 bg-yellow-400/20 rounded-full blur-3xl -z-10"></div>
           </div>
 
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-4xl mx-auto mt-20">
-          <div className="glass rounded-2xl p-6 animate-fadeIn text-center">
-            <div className="w-14 h-14 rounded-xl gradient-accent flex items-center justify-center mx-auto mb-4">
-              <Users className="w-7 h-7 text-white" />
-            </div>
-            <div className="text-3xl font-bold text-gray-800 mb-1">+500</div>
-            <div className="text-gray-600">طالب وطالبة</div>
-          </div>
-
-          <div className="glass rounded-2xl p-6 animate-fadeIn text-center" style={{ animationDelay: '0.1s' }}>
-            <div className="w-14 h-14 rounded-xl gradient-primary flex items-center justify-center mx-auto mb-4">
-              <BookOpen className="w-7 h-7 text-white" />
-            </div>
-            <div className="text-3xl font-bold text-gray-800 mb-1">+30</div>
-            <div className="text-gray-600">معلم متميز</div>
-          </div>
-
-          <div className="glass rounded-2xl p-6 animate-fadeIn text-center" style={{ animationDelay: '0.2s' }}>
-            <div className="w-14 h-14 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 flex items-center justify-center mx-auto mb-4">
-              <Award className="w-7 h-7 text-white" />
-            </div>
-            <div className="text-3xl font-bold text-gray-800 mb-1">98%</div>
-            <div className="text-gray-600">نسبة النجاح</div>
-          </div>
         </div>
       </div>
 

@@ -33,7 +33,7 @@ export function FamilyMessages() {
     useEffect(() => { api.familyMessagesSummary().then(setSummary).catch(() => {}); }, []);
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">رسائل الطلاب وأولياء الأمور</h1>
                 <p className="text-gray-500">
@@ -147,7 +147,7 @@ export function FamilyConversation() {
     const waText = `مرحباً، ردّت ${schoolName || 'المدرسة'} على رسالتكم «${c.subject}» في بوابة أولياء الأمور: ${portalUrl}`;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <Link to="/dashboard/family-messages" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600">
                 <ArrowRight className="w-4 h-4" /> كل الرسائل
             </Link>
