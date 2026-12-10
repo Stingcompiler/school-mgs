@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
-import { currentMode } from '../lib/colorMode';
+import { SiteModeSwitch, useSiteLook } from './siteMode';
 
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
@@ -17,19 +17,6 @@ export const btnPrimary =
     'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-700 text-white font-bold shadow-sm hover:bg-primary-800 transition-colors disabled:opacity-60';
 export const btnGhost =
     'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-gray-300 bg-white text-gray-800 font-bold hover:border-primary-400 hover:text-primary-800 transition-colors';
-
-/**
- * The platform's website has one look: warm paper, ink and the logo's green,
- * solid surfaces. It does not follow the colour mode chosen in the dashboard
- * (glass, dark...); that choice comes back when the visitor leaves the site.
- */
-function useSiteLook() {
-    useLayoutEffect(() => {
-        const root = document.documentElement;
-        root.dataset.theme = 'warm';
-        return () => { root.dataset.theme = currentMode(); };
-    }, []);
-}
 
 /** Sets the tab title for a website page. */
 export function usePageTitle(title) {
@@ -56,13 +43,14 @@ function Header() {
                     <span className="font-extrabold text-lg text-gray-900">{PLATFORM_NAME}</span>
                 </Link>
 
-                <nav className="hidden md:flex items-center gap-1">
+                <nav className="hidden lg:flex items-center gap-1">
                     {LINKS.map((l) => (
                         <NavLink key={l.to} to={l.to} end className={linkClass(l.to)}>{l.label}</NavLink>
                     ))}
                 </nav>
 
-                <div className="hidden md:flex items-center gap-2">
+                <div className="hidden lg:flex items-center gap-2 whitespace-nowrap">
+                    <SiteModeSwitch />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
@@ -70,16 +58,19 @@ function Header() {
                     </Link>
                 </div>
 
-                <button className="md:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)} aria-label="القائمة">
+                <button className="lg:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)} aria-label="القائمة">
                     {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                 </button>
             </div>
 
             {open && (
-                <div className="md:hidden border-t border-gray-100 bg-white px-4 pb-4">
+                <div className="lg:hidden border-t border-gray-100 bg-white px-4 pb-4">
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
+                    <div className="flex items-center justify-between pt-4 text-sm text-gray-700">
+                        ألوان الموقع <SiteModeSwitch />
+                    </div>
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
                         <Link to="/portal" className={btnGhost}>دخول ولي الأمر</Link>
