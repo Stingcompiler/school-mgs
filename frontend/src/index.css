@@ -250,6 +250,11 @@ body {
     backdrop-filter: blur(18px) saturate(160%);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.65), 0 8px 30px rgb(15 60 40 / 0.08);
   }
+  /* Public pages keep their cards' own edges (rings, borders, highlight). */
+  [data-theme="glass"] .site-page .bg-white.rounded-2xl {
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+  }
+  [data-theme="glass"] .site-page .rounded-2xl.border-gray-100 { border-color: rgb(var(--l-gray-200)); }
   [data-theme="glass"] table,
   [data-theme="glass"] input, [data-theme="glass"] select, [data-theme="glass"] textarea {
     background-color: rgb(255 255 255 / 0.78);

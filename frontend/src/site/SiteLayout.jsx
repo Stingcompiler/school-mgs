@@ -153,7 +153,7 @@ export default function SiteLayout({ children }) {
     }, [pathname, hash]);
 
     return (
-        <div className="min-h-screen flex flex-col bg-white text-gray-800" dir="rtl">
+        <div className="site-page min-h-screen flex flex-col bg-white text-gray-800" dir="rtl">
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
