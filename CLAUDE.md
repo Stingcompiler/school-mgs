@@ -65,7 +65,8 @@ SQLite will fail there.
   respect it.
 - **The operator never sees school data.** The platform operator manages
   plans, subscriptions and counts only — no school dashboards, students,
-  payments or messages, not even read-only.
+  payments or messages, not even read-only. For the same reason there is
+  no Django admin site (the operator is a superuser); do not add it back.
 - **Owners are linked to a school only at creation** (the operator picks an
   existing owner, or the owner requests a new school). Managing several
   schools is the Enterprise plan (`includes_multi_school`).

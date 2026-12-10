@@ -207,8 +207,6 @@ if os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true':
 # The same proxy appends the visitor's address to X-Forwarded-For (used to
 # limit failed sign-ins per address, see school/login_guard.py).
 TRUST_PROXY_IP = os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true'
-# Which school the public website and its contact form belong to.
-PUBLIC_SCHOOL_SLUG = os.environ.get('PUBLIC_SCHOOL_SLUG', '')
 
 # ---------------------------------------------------------------- email
 # Password reset emails. Set EMAIL_HOST (and the rest) on the server; without

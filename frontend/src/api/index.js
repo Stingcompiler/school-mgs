@@ -705,14 +705,6 @@ class ApiService {
         return this.request(`/schools/${schoolId}/extend/`, { method: 'POST', body: JSON.stringify({ days, reason }) });
     }
 
-    // Contact Messages (public)
-    submitContactMessage(data) {
-        return this.request('/contact-messages/', {
-            method: 'POST',
-            body: JSON.stringify(data),
-        });
-    }
-
     // Contact Messages (admin)
     getContactMessages(params = {}) {
         const query = new URLSearchParams(params).toString();
