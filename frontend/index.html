@@ -14,6 +14,12 @@
       }
       var m = localStorage.getItem('colorMode');
       if (m !== 'light' && m !== 'dark' && m !== 'warm' && m !== 'glass') m = 'glass';
+      // The website has its own choice: warm, dark or the device's (src/site/siteMode.jsx).
+      if (!/^\/(s|portal|login|forgot-password|reset-password|unauthorized|dashboard)(\/|$)/.test(location.pathname)) {
+        var s = localStorage.getItem('siteMode');
+        m = s === 'dark' ? 'dark'
+          : s === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'warm';
+      }
       document.documentElement.dataset.theme = m;
     } catch (e) {}
   </script>

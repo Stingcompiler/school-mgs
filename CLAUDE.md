@@ -94,8 +94,10 @@ SQLite will fail there.
 - Solid colours from the palette; no gradient buttons, gradient text,
   glow blobs or decorative grids.
 - The platform's website (`SiteLayout`) always uses the warm palette with
-  solid surfaces and thin dashed rules; it has no colour-mode switch. The
-  dashboard and portal follow the user's mode (glass by default).
+  solid surfaces and thin dashed rules; its header switch offers only warm,
+  dark and the device's setting (`site/siteMode.jsx`, kept apart from the
+  dashboard's mode). The dashboard and portal follow the user's mode (glass
+  by default).
 - Screens drawn on the website copy the real screens' labels and say
   «مثال توضيحي ببيانات افتراضية».
 - Shadows: `shadow-sm` for cards, `shadow-md`/`shadow-lg` only for things
