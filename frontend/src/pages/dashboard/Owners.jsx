@@ -71,7 +71,8 @@ function Owners() {
 
             <div className="bg-white rounded-2xl shadow-sm p-6">
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم الحساب أو المدرسة"
-                    className="w-full sm:w-80 px-3 py-2 rounded-lg border border-gray-200 text-sm mb-4" />
+                    aria-label="بحث في حسابات الملاك"
+                    className="w-full sm:w-80 px-3 py-2 rounded-lg border border-gray-200 text-sm mb-4 placeholder:text-gray-600" />
                 {owners === null ? (
                     <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
                 ) : shown.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد حسابات.</p> : (
@@ -81,7 +82,7 @@ function Owners() {
                                 <div key={o.id} className="py-4 flex flex-wrap items-start justify-between gap-4">
                                     <div className="min-w-0">
                                         <p className={`font-medium ${o.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
-                                            {o.name || o.username} <span className="text-xs text-gray-400 font-mono">@{o.username}</span>
+                                            {o.name || o.username} <span className="text-sm text-gray-600 font-mono" dir="ltr">@{o.username}</span>
                                         </p>
                                         <p className="text-xs text-gray-500 mt-0.5">
                                             {o.email ? <span dir="ltr">{o.email}</span> : <span className="text-amber-600">بلا بريد</span>}
