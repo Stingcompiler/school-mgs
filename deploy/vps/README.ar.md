@@ -28,7 +28,43 @@
 | `/opt/stingacademy/current` | الإصدار الحي |
 | `/etc/caddy/sites.d/stingacademy.caddy` | النطاق وشهادة HTTPS |
 | `/opt/stingacademy/private_media/` | مرفقات رسائل أولياء الأمور، لا يقرؤها إلا التطبيق ولا يعرضها Caddy |
-| `/srv/backups/stingacademy/` | نسخة يومية (03:20 UTC، آخر 14 يوماً): قاعدة البيانات `db-*.dump`، والملفات المرفوعة `files-*.tgz` (media وprivate_media) |
+| `/srv/backups/stingacademy/` | نسخة يومية (03:20 UTC، آخر 14 يوماً): قاعدة البيانات `db-*.dump`، والملفات المرفوعة `files-*.tgz` (media وprivate_media)، ونسخة مشفّرة خارج الخادم متى فُعّلت (انظر أدناه) |
+
+## النسخة خارج الخادم
+
+النسخة اليومية في `/srv/backups` تضيع مع الخادم إن تعطّل قرصه أو فُقد. لذلك يرسل `backup.sh` كل ليلة نسخة مشفّرة إلى تخزين عند مزوّد آخر (Backblaze B2 أو Cloudflare R2 أو أي تخزين متوافق مع S3)، متى مُلئ ملف إعداداتها.
+
+- التشفير يتم على الخادم قبل الإرسال بأداة restic، فلا يرى مزوّد التخزين بيانات المدارس.
+- المحفوظ: قاعدة البيانات ومجلدا `media` و`private_media`. تبقى آخر 14 نسخة يومية، و8 أسبوعية، و12 شهرية.
+- كل أحد يقرأ الخادم عُشر البيانات المخزنة ليتأكد أنها سليمة.
+- وقت آخر إرسال ناجح في `/srv/backups/stingacademy/offsite-last-ok`. فشل الإرسال يظهر في `systemctl --failed`.
+
+### التفعيل (مرة واحدة، يقوم به صاحب الحساب)
+
+1. أنشئ حاوية (bucket) خاصة عند مزوّد غير مزوّد الخادم، ومفتاحاً لا يصل إلا إليها.
+2. على الخادم، من نسخة من المستودع:
+   ```bash
+   sudo ./deploy/vps/offsite.sh
+   ```
+   يثبّت restic ويكتب `/opt/stingacademy/offsite.env` بقيم فارغة (لا يقرؤه إلا root).
+3. املأ الملف بنفسك: عنوان الحاوية، والمفتاح، وعبارة تشفير تختارها:
+   ```bash
+   sudo nano /opt/stingacademy/offsite.env
+   ```
+   **احفظ عبارة التشفير خارج الخادم** (في مدير كلمات المرور). من دونها لا تُقرأ النسخة إن فُقد الخادم.
+4. شغّل السكربت مرة ثانية:
+   ```bash
+   sudo ./deploy/vps/offsite.sh
+   ```
+   يجهّز التخزين، ويرسل أول نسخة، ثم يستعيدها في قاعدة بيانات مؤقتة ويطبع عدد المدارس والملفات المستعادة. يمكن تشغيله في أي وقت لاختبار الاستعادة.
+
+### الاستعادة على خادم جديد
+
+```bash
+sudo bash -c 'set -a; . /opt/stingacademy/offsite.env; set +a; restic snapshots; restic restore latest --target /tmp/restore'
+sudo sh -c 'cat /tmp/restore/srv/backups/stingacademy/db-*.dump' | sudo -u postgres pg_restore --clean --if-exists -d stingacademy
+sudo rsync -a /tmp/restore/opt/stingacademy/media /tmp/restore/opt/stingacademy/private_media /opt/stingacademy/
+```
 
 ## أوامر مفيدة
 
