@@ -58,9 +58,9 @@ export function FamilyMessages() {
                     </select>
                 )}
                 <form onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }} className="relative flex-1 min-w-48">
-                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم الطالب أو كوده أو العنوان"
-                        aria-label="بحث" className={`${smallInputClass} pr-9`} />
+                        aria-label="بحث في الرسائل" className={`${smallInputClass} pr-9 placeholder:text-gray-600`} />
                 </form>
             </div>
 

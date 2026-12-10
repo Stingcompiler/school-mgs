@@ -149,7 +149,8 @@ function ExpensesTab({ notify }) {
                         onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                         onKeyDown={(e) => e.key === 'Enter' && load()}
                         placeholder="بحث في البيان أو المستفيد (Enter)"
-                        className="px-3 py-2 rounded-lg border border-gray-200 text-sm flex-1 min-w-[180px]"
+                        aria-label="بحث في المصروفات"
+                        className="px-3 py-2 rounded-lg border border-gray-200 text-sm flex-1 min-w-[180px] placeholder:text-gray-600"
                     />
                 </div>
                 {expenses.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد مصروفات.</p> : (

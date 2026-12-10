@@ -22,8 +22,8 @@ export default function SchoolsDirectory() {
             </PageHero>
             <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
                 <div className="relative max-w-md mx-auto mb-10">
-                    <Search className="w-5 h-5 text-gray-400 absolute right-4 top-1/2 -translate-y-1/2" />
-                    <input className={`${fieldClass} pr-11`} placeholder="ابحث باسم المدرسة أو المدينة" value={q} onChange={(e) => setQ(e.target.value)} />
+                    <Search className="w-5 h-5 text-gray-500 absolute right-4 top-1/2 -translate-y-1/2" />
+                    <input className={`${fieldClass} pr-11 placeholder:text-gray-600`} aria-label="ابحث في المدارس" placeholder="ابحث باسم المدرسة أو المدينة" value={q} onChange={(e) => setQ(e.target.value)} />
                 </div>
                 {!schools ? (
                     <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>
