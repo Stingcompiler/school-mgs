@@ -182,6 +182,11 @@ function DashboardLayout() {
 
                     {/* User Info & Logout */}
                     <div className="p-4 border-t border-gray-100">
+                        {/* On phones the header has no room for the colour switch. */}
+                        <div className="sm:hidden px-4 mb-4">
+                            <p className="text-sm text-gray-600">ألوان الواجهة</p>
+                            <ColorModeSwitch className="mt-2 flex-wrap" />
+                        </div>
                         <div className="flex items-center gap-3 mb-4 px-4">
                             <div className="w-10 h-10 rounded-xl gradient-accent flex items-center justify-center">
                                 <span className="text-white font-bold">
@@ -224,7 +229,7 @@ function DashboardLayout() {
                         <div className="flex items-center gap-4">
                             {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
-                            <ColorModeSwitch labelClass="hidden md:inline" />
+                            <ColorModeSwitch className="hidden sm:inline-flex" labelClass="hidden xl:inline" />
                             <span className="hidden sm:inline text-sm text-gray-500">
                                 مرحباً، <span className="font-medium text-gray-800">{user?.username || 'Admin'}</span>
                             </span>

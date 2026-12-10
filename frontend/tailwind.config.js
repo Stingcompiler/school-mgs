@@ -3,9 +3,9 @@ import plugin from 'tailwindcss/plugin';
 import defaults from 'tailwindcss/colors';
 
 /*
- * Colour modes: warm (the default) and dark, chosen with data-theme on
- * <html> (see src/lib/colorMode.js). The light colours in :root are the base
- * the other modes are built from, and what receipts and report cards print in.
+ * Colour modes: warm (the default), dark, light and glass, chosen with
+ * data-theme on <html> (see src/lib/colorMode.js). The light colours in :root
+ * are what light mode and printed receipts and report cards use.
  *
  * Tailwind v3 writes fixed colours, so every palette colour used here is a
  * CSS variable instead, with separate variables for text and for surfaces
@@ -137,6 +137,8 @@ export default {
                 '@media screen': {
                     '[data-theme="dark"]': { ...variables('dark'), colorScheme: 'dark' },
                     '[data-theme="warm"]': variables('warm'),
+                    // glass: the light colours over a soft coloured backdrop (index.css frosts the surfaces)
+                    '[data-theme="glass"]': { '--page': '238 245 242' },
                 },
             });
         }),

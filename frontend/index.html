@@ -7,8 +7,8 @@
   <script>
     // Colour mode before the first paint (src/lib/colorMode.js keeps it in step).
     try {
-      // Three choices everywhere: warm (default), dark, system. Once per device, the
-      // retired light/glass choices give way to warm; a dark choice is kept.
+      // Choices: warm (default), dark, light, glass, system (src/lib/colorMode.js).
+      // The one-time reset below dates from when light and glass were retired.
       if (localStorage.getItem('colorModeReset') !== 'three') {
         var old = localStorage.getItem('siteMode') || localStorage.getItem('colorMode');
         if (old === 'dark' || old === 'system') localStorage.setItem('colorMode', old);
@@ -18,7 +18,7 @@
       }
       var m = localStorage.getItem('colorMode');
       if (m === 'system') m = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'warm';
-      if (m !== 'dark') m = 'warm';
+      if (m !== 'dark' && m !== 'light' && m !== 'glass') m = 'warm';
       document.documentElement.dataset.theme = m;
     } catch (e) {}
   </script>

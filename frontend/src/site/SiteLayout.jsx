@@ -43,14 +43,14 @@ function Header() {
                     <span className="font-extrabold text-lg text-gray-900">{PLATFORM_NAME}</span>
                 </Link>
 
-                <nav className="hidden lg:flex items-center gap-1">
+                <nav className="hidden xl:flex items-center gap-1 whitespace-nowrap">
                     {LINKS.map((l) => (
                         <NavLink key={l.to} to={l.to} end className={linkClass(l.to)}>{l.label}</NavLink>
                     ))}
                 </nav>
 
-                <div className="hidden lg:flex items-center gap-2 whitespace-nowrap">
-                    <ColorModeSwitch labelClass="hidden xl:inline" />
+                <div className="hidden xl:flex items-center gap-2 whitespace-nowrap">
+                    <ColorModeSwitch labelClass="hidden 2xl:inline" />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
@@ -58,18 +58,19 @@ function Header() {
                     </Link>
                 </div>
 
-                <button className="lg:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)} aria-label="القائمة">
+                <button className="xl:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)} aria-label="القائمة">
                     {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                 </button>
             </div>
 
             {open && (
-                <div className="lg:hidden border-t border-gray-100 bg-white px-4 pb-4">
+                <div className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4">
                     {LINKS.map((l) => (
                         <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
                     ))}
-                    <div className="flex items-center justify-between pt-4 text-sm text-gray-700">
-                        ألوان الواجهة <ColorModeSwitch />
+                    <div className="pt-4">
+                        <p className="text-sm text-gray-700">ألوان الواجهة</p>
+                        <ColorModeSwitch className="mt-2 flex-wrap" />
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
@@ -148,7 +149,7 @@ export default function SiteLayout({ children }) {
     }, [pathname, hash]);
 
     return (
-        <div className="min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
+        <div className="site-page min-h-screen flex flex-col bg-gray-50 text-gray-800" dir="rtl">
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
