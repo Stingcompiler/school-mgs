@@ -77,7 +77,7 @@ export default function ContactPage() {
                         { to: '/trial?type=demo', icon: MessagesSquare, title: 'تفضّل أن نشرح لك؟', text: 'اطلب عرضاً توضيحياً مع فريقنا.' },
                         { to: '/track', icon: Search, title: 'أرسلت طلباً من قبل؟', text: 'تابع حالته برقم الطلب وهاتفك.' },
                     ].map(({ to, icon: Icon, title, text }) => (
-                        <Link key={to} to={to} className="flex gap-4 rounded-2xl ring-1 ring-gray-200 p-5 hover:ring-primary-300 hover:bg-primary-50/40 transition-all">
+                        <Link key={to} to={to} className="flex gap-4 rounded-2xl bg-white ring-1 ring-gray-200 p-5 hover:ring-primary-400 transition-colors">
                             <Icon className="w-7 h-7 text-primary-600 shrink-0" />
                             <div>
                                 <h3 className="font-bold text-gray-900">{title}</h3>
