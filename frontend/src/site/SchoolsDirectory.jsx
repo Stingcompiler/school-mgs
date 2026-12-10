@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GraduationCap, Loader2, MapPin, Search } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
-import { themeOf } from '../lib/schoolThemes';
+import SchoolCard from './SchoolCard';
 import { fieldClass } from './forms';
 import LoadError from '../components/common/LoadError';
 
@@ -36,25 +35,7 @@ export default function SchoolsDirectory() {
                     <p className="text-center text-gray-600 py-10">{schools.length ? 'لا توجد نتائج.' : 'لا توجد صفحات مدارس منشورة بعد.'}</p>
                 ) : (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                        {shown.map((s) => {
-                            const theme = themeOf(s.theme);
-                            return (
-                                <Link key={s.slug} to={`/s/${s.slug}`} className="group rounded-2xl ring-1 ring-gray-200 overflow-hidden hover:shadow-md transition-shadow bg-white">
-                                    <div className="h-20" style={{ background: theme.main }} />
-                                    <div className="px-5 pb-5 -mt-10">
-                                        <div className="w-20 h-20 rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 flex items-center justify-center overflow-hidden">
-                                            {s.logo ? <img src={s.logo} alt="" className="w-full h-full object-contain p-1.5" /> : <GraduationCap className="w-10 h-10" style={{ color: theme.main }} />}
-                                        </div>
-                                        <h3 className="mt-3 font-extrabold text-gray-900 group-hover:underline">{s.name}</h3>
-                                        {s.tagline && <p className="text-sm text-gray-600 mt-1 line-clamp-2">{s.tagline}</p>}
-                                        <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
-                                            <span className="flex items-center gap-1">{s.address && <><MapPin className="w-3.5 h-3.5" /> {s.address}</>}</span>
-                                            {s.admissions_open && <span className="rounded-full px-2 py-0.5 font-bold" style={{ background: theme.tint, color: theme.ink }}>التسجيل مفتوح</span>}
-                                        </div>
-                                    </div>
-                                </Link>
-                            );
-                        })}
+                        {shown.map((s) => <SchoolCard key={s.slug} school={s} />)}
                     </div>
                 )}
             </section>

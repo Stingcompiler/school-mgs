@@ -193,7 +193,4 @@ body {
     --tw-shadow: var(--tw-shadow-colored);
   }
   [data-theme="dark"] img { filter: brightness(0.92); }
-  html.mode-switching, html.mode-switching * {
-    transition: background-color 0.2s, border-color 0.2s, color 0.2s !important;
-  }
 }

@@ -5,7 +5,7 @@ import {
     MessageSquare, Printer, Search, ShieldCheck, Smartphone, UserCog, Wallet,
 } from 'lucide-react';
 import SiteLayout, { btnPrimary, usePageTitle } from './SiteLayout';
-import { usePublicPlans } from './Pricing';
+import { PricingSection, SchoolsSection } from './HomeSections';
 import { PLATFORM_NAME, TRIAL_DAYS } from '../lib/brand';
 
 // Every screen on this page is a drawing of the real screen, filled with made-up data.
@@ -236,36 +236,6 @@ function Job({ job, flip }) {
     );
 }
 
-function PlansSummary() {
-    const { plans, error } = usePublicPlans();
-    return (
-        <div className="rounded-2xl bg-white ring-1 ring-gray-200 p-6 sm:p-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h2 className="text-2xl font-extrabold text-gray-900">الباقات</h2>
-                    <p className="mt-1 text-gray-700">
-                        كل الباقات تشمل إدارة المدرسة كاملة، وتختلف في عدد الطلاب والموظفين والإضافات. نرسل لك السعر خلال يوم عمل.
-                    </p>
-                </div>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold">
-                    <Link to="/pricing" className="text-primary-800 hover:underline">قارن الباقات</Link>
-                    <Link to="/trial?type=quote" className="text-primary-800 hover:underline">اطلب تسعيرة</Link>
-                </div>
-            </div>
-            {!error && plans.length > 0 && (
-                <ul className="mt-5 grid sm:grid-cols-3 gap-3">
-                    {plans.map((p) => (
-                        <li key={p.id} className="rounded-xl border border-dashed border-gray-300 px-4 py-3">
-                            <p className="font-bold text-gray-900">{p.name}</p>
-                            {p.description && <p className="text-sm text-gray-600 leading-6">{p.description}</p>}
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </div>
-    );
-}
-
 function TrialAction({ center = false }) {
     return (
         <div className={`flex flex-col gap-3 ${center ? 'items-center' : 'items-start'}`}>
@@ -376,10 +346,8 @@ export default function ProductHome() {
                 ))}
             </section>
 
-            {/* Plans, briefly */}
-            <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
-                <PlansSummary />
-            </section>
+            <PricingSection />
+            <SchoolsSection />
 
             {/* FAQ */}
             <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
