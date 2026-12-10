@@ -1,6 +1,6 @@
 /**
  * Light, dark, warm or glass colours for the whole site. The choice is kept in
- * localStorage; with none, the device's dark setting decides. index.html
+ * localStorage; with none, glass (the default). index.html
  * applies it before the first paint.
  */
 import { useEffect, useState } from 'react';
@@ -14,13 +14,11 @@ export const MODES = [
 const KEY = 'colorMode';
 const EVENT = 'colormodechange';
 
-function systemMode() {
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
+export const DEFAULT_MODE = 'glass';
 
 export function currentMode() {
     const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-    return MODES.some((m) => m.key === saved) ? saved : systemMode();
+    return MODES.some((m) => m.key === saved) ? saved : DEFAULT_MODE;
 }
 
 export function setMode(mode) {
