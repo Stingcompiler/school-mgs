@@ -163,11 +163,12 @@ function PayrollRun() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-x-auto print:shadow-none">
+            <div className="bg-white rounded-2xl shadow-sm overflow-x-auto print:shadow-none">
                 <table className="w-full text-sm border-collapse">
                     <thead>
                         <tr className="bg-gray-50 text-gray-600">
-                            <th className="text-right font-medium p-3">الموظف</th>
+                            {/* The name stays in view while the amounts scroll sideways on a phone. */}
+                            <th className="sticky right-0 z-10 bg-gray-50 text-right font-medium p-3 min-w-[140px] print:static">الموظف</th>
                             {FIELDS.map((f) => <th key={f.key} className="text-center font-medium p-3">{f.label}</th>)}
                             <th className="text-center font-medium p-3">الصافي</th>
                             <th className="text-center font-medium p-3 hidden print:table-cell">التوقيع</th>
@@ -177,9 +178,9 @@ function PayrollRun() {
                     <tbody className="divide-y divide-gray-100">
                         {run.lines.map((line) => (
                             <tr key={line.id}>
-                                <td className="p-3">
+                                <td className="sticky right-0 z-10 bg-white p-3 print:static">
                                     <div className="font-medium text-gray-800">{line.employee_name}</div>
-                                    <div className="text-xs text-gray-400">
+                                    <div className="text-xs text-gray-600">
                                         {line.job_title}
                                         {Number(line.advance_balance) > 0 && <span className="text-amber-600 print:hidden"> · رصيد سلفة {formatMoney(line.advance_balance)}</span>}
                                     </div>
@@ -214,7 +215,7 @@ function PayrollRun() {
                     </tbody>
                     <tfoot className="bg-gray-50 font-bold text-gray-800">
                         <tr>
-                            <td className="p-3">الإجمالي ({run.totals.employees})</td>
+                            <td className="sticky right-0 z-10 bg-gray-50 p-3 print:static">الإجمالي ({run.totals.employees})</td>
                             {FIELDS.map((f) => <td key={f.key} className="p-3 text-center">{formatMoney(run.totals[f.key])}</td>)}
                             <td className="p-3 text-center">{formatMoney(run.totals.net)}</td>
                             <td className="hidden print:table-cell" />
