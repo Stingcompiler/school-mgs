@@ -7,9 +7,9 @@
 import { useEffect, useState } from 'react';
 
 export const MODES = [
-    { key: 'warm', label: 'الوضع الدافئ' },
-    { key: 'dark', label: 'الوضع الداكن' },
-    { key: 'system', label: 'حسب إعداد الجهاز' },
+    { key: 'warm', label: 'الوضع الدافئ', short: 'دافئ' },
+    { key: 'dark', label: 'الوضع الداكن', short: 'داكن' },
+    { key: 'system', label: 'حسب إعداد الجهاز', short: 'الجهاز' },
 ];
 const KEY = 'colorMode';
 const EVENT = 'colormodechange';
@@ -33,12 +33,9 @@ function apply() {
 }
 
 export function setMode(mode) {
-    const root = document.documentElement;
-    root.classList.add('mode-switching');
     try { localStorage.setItem(KEY, mode); } catch { /* private mode */ }
     apply();
     window.dispatchEvent(new Event(EVENT));
-    setTimeout(() => root.classList.remove('mode-switching'), 250);
 }
 
 /** Once, at start-up: follow changes made in another tab or on the device. */

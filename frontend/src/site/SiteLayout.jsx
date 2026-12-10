@@ -50,7 +50,7 @@ function Header() {
                 </nav>
 
                 <div className="hidden lg:flex items-center gap-2 whitespace-nowrap">
-                    <ColorModeSwitch />
+                    <ColorModeSwitch labelClass="hidden xl:inline" />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">

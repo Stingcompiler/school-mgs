@@ -224,7 +224,7 @@ function DashboardLayout() {
                         <div className="flex items-center gap-4">
                             {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
-                            <ColorModeSwitch />
+                            <ColorModeSwitch labelClass="hidden md:inline" />
                             <span className="hidden sm:inline text-sm text-gray-500">
                                 مرحباً، <span className="font-medium text-gray-800">{user?.username || 'Admin'}</span>
                             </span>
