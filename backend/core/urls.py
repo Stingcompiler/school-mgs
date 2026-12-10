@@ -1,8 +1,11 @@
 """
 URL configuration for سبورة المقرن (Sabourat Al-Mogran).
+
+There is no Django admin site: the operator account is a superuser, and the
+admin would show it every school's data. The operator works from the
+platform pages; maintenance goes through `manage.py` on the server.
 """
 
-from django.contrib import admin
 from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
@@ -33,7 +36,6 @@ urlpatterns = [
     path('portal-sw.js', portal_service_worker),
     # Browsers ask for the icon at the root; the built one lives under /static/.
     re_path(r'^favicon\.(svg|ico)$', RedirectView.as_view(url='/static/favicon.svg', permanent=True)),
-    path('admin/', admin.site.urls),
     path('api/', include('school.urls')),
 ]
 

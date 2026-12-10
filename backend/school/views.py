@@ -29,7 +29,7 @@ from .models import (
     PaymentAllocation, Receipt, Result, Stage, Student, SubjectResult, UniformStatus,
 )
 from .tenancy import current_school
-from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role
+from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role, is_platform_admin
 from . import login_guard
 from .operator_auth import otp_ticket, two_factor_enabled
 from .serializers import (
@@ -43,11 +43,6 @@ from .serializers import (
 User = get_user_model()
 
 
-def public_school():
-    """The school whose public website this is (PUBLIC_SCHOOL_SLUG, else the first one)."""
-    slug = getattr(settings, 'PUBLIC_SCHOOL_SLUG', '')
-    schools = School.objects.filter(is_active=True).order_by('id')
-    return (schools.filter(slug=slug).first() if slug else None) or schools.first()
 MONEY = DecimalField(max_digits=14, decimal_places=2)
 
 
@@ -239,11 +234,6 @@ class OptionalPagination(PageNumberPagination):
         if self.page_query_param not in request.query_params:
             return None
         return super().paginate_queryset(queryset, request, view)
-
-
-class ContactMessageThrottle(AnonRateThrottle):
-    """Limits anonymous contact-form submissions per IP."""
-    rate = '10/hour'
 
 
 def resolve_year(request, param='year'):
@@ -831,25 +821,17 @@ class DashboardStatsView(views.APIView):
 
 # ---------------------------------------------------------------- contact
 
-class ContactMessageViewSet(viewsets.ModelViewSet):
-    """Public can POST; admin and registration staff manage the inbox."""
+class ContactMessageViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.UpdateModelMixin,
+                            mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """
+    Visitors' messages, for the owner and registration staff. Visitors write
+    from the school's own page (page_views.PublicSchoolMessageView), which
+    names the school; there is no anonymous endpoint here.
+    """
     serializer_class = ContactMessageSerializer
+    permission_classes = [RolePermission]
     role_map = {'*': (ADMIN, REGISTRAR)}
     school_wide = True
-
-    def get_permissions(self):
-        if self.action == 'create':
-            return [AllowAny()]
-        return [RolePermission()]
-
-    def get_throttles(self):
-        if self.action == 'create':
-            return [ContactMessageThrottle()]
-        return []
-
-    def perform_create(self, serializer):
-        # The public site belongs to one school.
-        serializer.save(school=public_school())
 
     def get_queryset(self):
         queryset = ContactMessage.objects.all()
@@ -872,7 +854,7 @@ class MySchoolsView(views.APIView):
         from . import leads
         from .models import PlatformRequest
         user = request.user
-        if not user.is_authenticated or get_role(user) != ADMIN:
+        if not user.is_authenticated or get_role(user) != ADMIN or is_platform_admin(user):
             return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
         name = str(request.data.get('school_name', '')).strip()[:150]
         phone = str(request.data.get('phone', '')).strip()[:20]
@@ -905,7 +887,7 @@ class MySchoolsView(views.APIView):
         from .subscriptions import summary
         from .tenancy import activate, deactivate, viewing_stages
         user = request.user
-        if not user.is_authenticated or get_role(user) != ADMIN:
+        if not user.is_authenticated or get_role(user) != ADMIN or is_platform_admin(user):
             return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
         rows = []
         for school in schools_of(user):
@@ -947,7 +929,7 @@ class UpgradeRequestView(views.APIView):
         from .permissions import school_for
         from .subscriptions import enterprise_plan, multi_school_allowed
         user = request.user
-        if not user.is_authenticated or get_role(user) != ADMIN:
+        if not user.is_authenticated or get_role(user) != ADMIN or is_platform_admin(user):
             return Response({'error': 'للمالك فقط.'}, status=status.HTTP_403_FORBIDDEN)
         if multi_school_allowed(user):
             raise ValidationError({'error': 'باقتك تشمل إدارة أكثر من مدرسة بالفعل.'})

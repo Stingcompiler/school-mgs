@@ -1323,12 +1323,13 @@ class AuthAndPublicTests(TestCase):
         self.assertEqual(client.get('/api/students/').status_code, 401)
         self.assertEqual(client.post('/api/payments/', {}, format='json').status_code, 401)
 
-    def test_public_contact_cannot_set_is_read(self):
+    def test_no_anonymous_contact_inbox(self):
+        # Visitors write from a school's own page, which names the school; the old
+        # endpoint dropped messages into whichever school came first.
         res = APIClient().post('/api/contact-messages/', {
-            'name': 'A', 'email': 'a@example.com', 'subject': 's', 'message': 'm', 'is_read': True,
-        }, format='json')
-        self.assertEqual(res.status_code, 201)
-        self.assertFalse(res.data['is_read'])
+            'name': 'A', 'email': 'a@example.com', 'subject': 's', 'message': 'm'}, format='json')
+        self.assertIn(res.status_code, (401, 403))
+        self.assertFalse(ContactMessage.objects.exists())
 
     def test_login_cookie_and_refresh(self):
         User.objects.create_superuser('boss', 'b@example.com', 'pw-for-tests')
@@ -2467,3 +2468,69 @@ class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
         self.assertEqual(clerk.get('/api/my-schools/').status_code, 403)
         admins = self.platform.get(f'/api/schools/{third.pk}/admins/').data
         self.assertEqual([a['username'] for a in admins], ['admin'])
+
+
+class CrossSchoolAuditTests(PortalFixture):
+    """
+    Views that run without a staff school (portal, public, operator) must
+    still stay inside one school. School B has a family with the same phone
+    number as a family of school A.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from school.models import Conversation, PortalAccount
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_password': 'Nile-pass-2026',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.school_b = School.objects.get(slug='nile')
+        token = activate(self.school_b)
+        try:
+            self.student_b = Student.objects.create(
+                school=self.school_b, student_code='B1', name='طالب النيل', parent_name='ولي النيل',
+                parent_phone='0912345678')  # same phone as P1's guardian in school A
+            account_b = PortalAccount.objects.create(
+                school=self.school_b, kind='guardian', phone='912345678',
+                user=User.objects.create_user('portal-b'))
+            self.conversation_b = Conversation.objects.create(
+                school=self.school_b, student=self.student_b, account=account_b, topic='general', subject='B')
+        finally:
+            deactivate(token)
+        self.guardian_a, res = self.activate_portal(self.issue(self.s1))
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def test_guardian_sees_only_own_school_children(self):
+        codes = sorted(s['student_code'] for s in self.guardian_a.get('/api/portal/me/').data['students'])
+        self.assertEqual(codes, ['P1', 'P2'])
+
+    def test_guardian_cannot_reach_another_school(self):
+        g = self.guardian_a
+        self.assertEqual(g.get(f'/api/portal/students/{self.student_b.pk}/fees/').status_code, 400)
+        self.assertEqual(g.get(f'/api/portal/students/{self.student_b.pk}/results/').status_code, 400)
+        self.assertEqual(g.get(f'/api/portal/conversations/{self.conversation_b.pk}/').status_code, 404)
+        self.assertEqual(g.post(f'/api/portal/conversations/{self.conversation_b.pk}/reply/',
+                                {'body': 'x'}).status_code, 404)
+        self.assertEqual(g.post('/api/portal/conversations/', {
+            'student': self.student_b.pk, 'topic': 'general', 'subject': 's', 'body': 'b'}).status_code, 400)
+        self.assertEqual([c['subject'] for c in g.get('/api/portal/conversations/').data['conversations']], [])
+
+    def test_public_figures_count_one_school(self):
+        token = activate(None)  # public views run with no school
+        try:
+            self.assertEqual(subscriptions.usage(self.school_b)['students'], 0)
+        finally:
+            deactivate(token)
+
+    def test_no_django_admin(self):
+        # The operator is a superuser: the admin would show it every school's records.
+        from django.urls import resolve
+        self.assertNotEqual(resolve('/admin/').app_name, 'admin')
+
+    def test_operator_has_no_owner_pages(self):
+        self.assertEqual(self.platform.get('/api/my-schools/').status_code, 403)
+        self.assertEqual(self.platform.post('/api/my-schools/', {'school_name': 'x', 'phone': '0912345678'},
+                                            format='json').status_code, 403)
+        self.assertEqual(self.platform.post('/api/my-schools/upgrade/', {'phone': '0912345678'},
+                                            format='json').status_code, 403)
