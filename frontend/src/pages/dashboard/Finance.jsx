@@ -45,7 +45,7 @@ function Finance() {
         `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>

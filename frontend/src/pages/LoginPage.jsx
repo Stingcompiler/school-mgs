@@ -63,7 +63,7 @@ function LoginPage() {
         </Link>
 
         {/* Login Card */}
-        <div className="bg-white rounded-3xl shadow-2xl p-8 animate-fadeIn">
+        <div className="bg-white rounded-2xl shadow-lg p-8">
           {/* Logo */}
           <div className="text-center mb-8">
             <BrandMark className="w-20 h-20 mx-auto mb-4 drop-shadow-lg" />
@@ -74,7 +74,7 @@ function LoginPage() {
 
           {/* Error Message */}
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600 animate-fadeIn">
+            <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
               <AlertCircle className="w-5 h-5 flex-shrink-0" />
               <span>{error}</span>
             </div>

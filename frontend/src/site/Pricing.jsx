@@ -52,7 +52,7 @@ export function PlanCards() {
                 const highlight = i === featured && plans.length > 1;
                 const price = Number(plan.monthly_price);
                 return (
-                    <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-500 shadow-2xl shadow-primary-900/10 lg:-translate-y-2' : 'ring-1 ring-gray-200'}`}>
+                    <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-500 shadow-md' : 'ring-1 ring-gray-200'}`}>
                         {highlight && (
                             <span className="absolute -top-3 right-6 rounded-full gradient-primary text-white text-xs font-bold px-3 py-1">نوصي بها</span>
                         )}

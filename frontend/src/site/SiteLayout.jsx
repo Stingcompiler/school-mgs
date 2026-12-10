@@ -166,8 +166,7 @@ export default function SiteLayout({ children }) {
 /** The heading block shared by the website's inner pages. */
 export function PageHero({ eyebrow, title, children }) {
     return (
-        <section className="relative overflow-hidden bg-gradient-to-b from-primary-50 to-white">
-            <div className="absolute inset-0 site-grid opacity-60" aria-hidden />
+        <section className="relative overflow-hidden bg-primary-50/50">
             <div className="relative max-w-3xl mx-auto px-4 sm:px-6 pt-14 pb-10 text-center">
                 {eyebrow && <p className="text-primary-700 font-bold text-sm mb-3">{eyebrow}</p>}
                 <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 leading-tight">{title}</h1>

@@ -132,7 +132,7 @@ function StudentDetail() {
     const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals.remaining), 0);
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && (
                 <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>
                     {toast.message}

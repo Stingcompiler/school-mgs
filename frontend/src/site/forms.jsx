@@ -44,7 +44,7 @@ export function SubmittedCard({ code, title, children }) {
         } catch { /* clipboard unavailable: the code is on screen */ }
     };
     return (
-        <div className="text-center py-4 animate-fadeIn">
+        <div className="text-center py-4">
             <span className="w-16 h-16 rounded-full bg-primary-100 text-primary-600 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-9 h-9" />
             </span>

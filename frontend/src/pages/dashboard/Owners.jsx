@@ -46,7 +46,7 @@ function Owners() {
         .some((v) => v && v.toLowerCase().includes(q)));
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
                 <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><UserCog className="w-7 h-7 text-primary-600" /> حسابات الملاك</h1>

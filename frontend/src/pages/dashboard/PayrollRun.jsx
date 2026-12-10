@@ -109,7 +109,7 @@ function PayrollRun() {
     const missing = employees.filter((e) => !run.lines.some((l) => l.employee === e.id));
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
             <div className="hidden print:block text-center">

@@ -426,7 +426,7 @@ function Exams() {
     const canManage = hasRole('admin', 'academic');
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             <Toast toast={toast} />
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">الامتحانات والنتائج</h1>

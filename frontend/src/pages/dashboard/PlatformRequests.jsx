@@ -298,7 +298,7 @@ export default function PlatformRequests() {
     ];
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-6">
             {toast && <div className={`toast toast-${toast.type}`}>{toast.message}</div>}
 
             <div>
