@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CloudOff, RefreshCw } from 'lucide-react';
 import api from '../../api';
-import { OFFLINE_EVENT, discard, flush, offlineState } from '../../lib/offline';
+import { OFFLINE_EVENT, discard, flush, offlineState, retry } from '../../lib/offline';
 
 const timeOf = (at) => new Date(at).toLocaleString('ar-SD', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** «امتحان نهاية العام» as a link to its sheet, when the entry says which. */
+function Where({ item }) {
+    if (!item.label) return 'الكشف';
+    return item.link ? <Link to={item.link} className="font-bold underline">{item.label}</Link> : <b>{item.label}</b>;
+}
 
 /** Says when the screen shows a saved copy, and what is waiting to be sent. */
 export default function OfflineBanner() {
@@ -16,6 +23,7 @@ export default function OfflineBanner() {
     }, []);
 
     const waiting = state.pending.filter((i) => !i.error);
+    const faulted = waiting.find((i) => i.failed);
     const refused = state.pending.filter((i) => i.error);
     if (state.online && state.savedAt === null && !state.pending.length) return null;
 
@@ -39,7 +47,10 @@ export default function OfflineBanner() {
             )}
             {waiting.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{waiting.length === 1 ? 'إدخال واحد' : `${waiting.length} إدخالات`} درجات محفوظة على هذا الجهاز بانتظار الإرسال.</span>
+                    <span>
+                        {waiting.length === 1 ? 'إدخال واحد' : `${waiting.length} إدخالات`} درجات محفوظة على هذا الجهاز بانتظار الإرسال.
+                        {faulted && <> تعذّر إرسال درجات <Where item={faulted} /> بسبب خطأ في الخادم ({timeOf(faulted.failed)})؛ تُعاد المحاولة كل دقيقة.</>}
+                    </span>
                     {state.online && (
                         <button type="button" onClick={sendNow} disabled={sending}
                             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 font-bold ring-1 ring-amber-300 disabled:opacity-60">
@@ -50,8 +61,11 @@ export default function OfflineBanner() {
             )}
             {refused.map((item) => (
                 <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 ring-1 ring-red-200 text-red-800">
-                    <span>لم يقبل الخادم درجات حُفظت بتاريخ {timeOf(item.at)}: {item.error} أعد رصدها من كشف الامتحان.</span>
-                    <button type="button" onClick={() => discard(item.id)} className="rounded-xl px-3 py-1.5 font-bold ring-1 ring-red-200">تجاهل</button>
+                    <span>لم يقبل الخادم درجات <Where item={item} /> المحفوظة بتاريخ {timeOf(item.at)}: {item.error}</span>
+                    <span className="flex gap-2">
+                        <button type="button" onClick={() => retry(api, item.id)} className="rounded-xl px-3 py-1.5 font-bold ring-1 ring-red-200">أعد المحاولة</button>
+                        <button type="button" onClick={() => discard(item.id)} className="rounded-xl px-3 py-1.5 font-bold ring-1 ring-red-200">تجاهل</button>
+                    </span>
                 </div>
             ))}
         </div>

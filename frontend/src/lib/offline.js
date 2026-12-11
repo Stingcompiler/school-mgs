@@ -69,10 +69,11 @@ const readQueue = () => {
 };
 const writeQueue = (items) => { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); announce(); };
 
-export function enqueue(endpoint, method, body, headers) {
+/** `about` names what the entry is for and where to fix it: {label, link}. */
+export function enqueue(endpoint, method, body, headers, about = {}) {
     const item = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        user: userId, endpoint, method, body,
+        user: userId, endpoint, method, body, label: about.label, link: about.link,
         headers: { 'X-School': headers['X-School'], 'X-Stage': headers['X-Stage'] },
         at: Date.now(),
     };
@@ -90,6 +91,39 @@ export const pendingScores = (examId) => pending()
 
 export const discard = (id) => writeQueue(readQueue().filter((i) => i.id !== id));
 
+/** Send a refused entry again (after fixing what the server objected to). */
+export function retry(api, id) {
+    writeQueue(readQueue().map((i) => (i.id === id ? { ...i, error: undefined } : i)));
+    return flush(api);
+}
+
+// ------------------------------------------------------------------ drafts
+
+// Scores typed on a grade sheet but not saved yet, kept per user and exam so
+// that leaving the page, a reload or a dead battery loses nothing. They stay
+// on the device like the queue does, and are dropped after two weeks.
+const DRAFT_PREFIX = 'sheetDraft:';
+const DRAFT_DAYS = 14;
+const draftKey = (examId) => `${DRAFT_PREFIX}${userId}:${examId}`;
+
+export function readDraft(examId) {
+    if (!userId) return null;
+    try {
+        const draft = JSON.parse(localStorage.getItem(draftKey(examId)));
+        if (draft && Date.now() - draft.at < DRAFT_DAYS * 86_400_000) return draft.values;
+    } catch { /* unreadable: start clean */ }
+    localStorage.removeItem(draftKey(examId));
+    return null;
+}
+
+export function writeDraft(examId, values) {
+    if (!userId) return;
+    if (!Object.keys(values).length) { localStorage.removeItem(draftKey(examId)); return; }
+    try {
+        localStorage.setItem(draftKey(examId), JSON.stringify({ at: Date.now(), values }));
+    } catch { /* storage full: the page still warns before closing */ }
+}
+
 let flushing = null;
 
 /** Send waiting entries in order; stop at the first network failure. */
@@ -104,8 +138,14 @@ export function flush(api) {
                 writeQueue(readQueue().filter((i) => i.id !== item.id));
             } catch (err) {
                 if (err.offline || err.message === 'Session expired') break;
-                // Refused by the server (e.g. the exam was approved meanwhile): keep it to show.
-                writeQueue(readQueue().map((i) => (i.id === item.id ? { ...i, error: err.message } : i)));
+                const refused = err.status >= 400 && err.status < 500;
+                // Refused (e.g. the exam was approved meanwhile): keep it to show and
+                // let the user retry or discard it. A server fault is temporary: keep
+                // it waiting, note why, and stop so later entries keep their order.
+                writeQueue(readQueue().map((i) => (i.id === item.id
+                    ? (refused ? { ...i, error: err.message, failed: undefined } : { ...i, failed: Date.now() })
+                    : i)));
+                if (!refused) break;
             }
         }
     })().finally(() => { flushing = null; });

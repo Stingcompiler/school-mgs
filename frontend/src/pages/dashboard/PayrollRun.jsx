@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Banknote, Printer, Undo2, Trash2, Plus } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import LoadError from '../../components/common/LoadError';
 import {
     PAYMENT_METHODS, PAYROLL_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel,
 } from '../../lib/format';
@@ -24,17 +25,26 @@ function PayrollRun() {
     const [employees, setEmployees] = useState([]);
     const [addId, setAddId] = useState('');
     const [toast, setToast] = useState(null);
+    const [loadError, setLoadError] = useState('');
 
     const notify = (type, message) => {
         setToast({ type, message });
         setTimeout(() => setToast(null), 5000);
     };
 
-    const load = () => api.getPayrollRun(id).then(setRun).catch((err) => notify('error', errorText(err, 'تعذر تحميل الكشف')));
+    // `first`: opening the sheet, where a failure replaces the page with a retry.
+    const load = (first = false) => api.getPayrollRun(id).then((data) => { setRun(data); setLoadError(''); }).catch((err) => {
+        const message = errorText(err, 'تعذر تحميل الكشف');
+        if (first) setLoadError(message); else notify('error', message);
+    });
     useEffect(() => {
-        load();
+        setRun(null);
+        setLoadError('');
+        load(true);
         api.getEmployees(true).then(setEmployees).catch(() => {});
     }, [id]);
+
+    if (loadError) return <LoadError message={loadError} onRetry={() => load(true)} />;
 
     if (!run) {
         return (
