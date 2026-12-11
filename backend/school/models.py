@@ -1175,6 +1175,8 @@ class SchoolPage(models.Model):
         ('green', 'أخضر'), ('blue', 'أزرق'), ('teal', 'فيروزي'), ('indigo', 'نيلي'),
         ('maroon', 'عنابي'), ('orange', 'برتقالي'),
     ]
+    # How the page is laid out; each school picks one (site/schoolPage/).
+    LAYOUTS = [('classic', 'كلاسيكي'), ('modern', 'عصري'), ('formal', 'رسمي')]
 
     school = models.OneToOneField(School, on_delete=models.CASCADE, related_name='page')
     is_published = models.BooleanField(default=False)
@@ -1182,6 +1184,7 @@ class SchoolPage(models.Model):
     about = models.TextField(blank=True)
     founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
     theme = models.CharField(max_length=10, choices=THEMES, default='green')
+    layout = models.CharField(max_length=10, choices=LAYOUTS, default='classic')
     logo = models.ImageField(upload_to=_page_upload, blank=True)
     cover = models.ImageField(upload_to=_page_upload, blank=True)
     highlights = models.JSONField(default=list, blank=True)  # [{"title": ..., "text": ...}]

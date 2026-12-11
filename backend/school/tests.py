@@ -1489,6 +1489,17 @@ class SchoolPageTests(TestCase):
             'highlights': [{'title': 'معامل حديثة', 'text': 'علوم وحاسوب'}], **extra,
         }, format='json')
 
+    def test_school_picks_its_page_layout(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.assertEqual(self.publish().data['layout'], 'classic')
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['layout'], 'classic')
+        res = self.admin.patch('/api/school-page/', {'layout': 'formal'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['layout'], 'formal')
+        res = self.admin.patch('/api/school-page/', {'layout': 'neon'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['layout'], 'formal')
+
     def test_plans_seeded_with_the_page_feature(self):
         self.assertFalse(self.basic.includes_page)
         self.assertTrue(Plan.objects.get(name='المتقدمة').includes_page)

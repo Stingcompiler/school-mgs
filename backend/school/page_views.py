@@ -43,6 +43,7 @@ def public_payload(page):
         'about': page.about,
         'founded_year': page.founded_year,
         'theme': page.theme,
+        'layout': page.layout,
         'logo': _image_url(page.logo),
         'cover': _image_url(page.cover),
         'highlights': page.highlights,
@@ -153,7 +154,7 @@ class SchoolPageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SchoolPage
-        fields = ['is_published', 'tagline', 'about', 'founded_year', 'theme', 'logo', 'cover', 'highlights',
+        fields = ['is_published', 'tagline', 'about', 'founded_year', 'theme', 'layout', 'logo', 'cover', 'highlights',
                   'show_stages', 'show_student_count', 'admissions_open', 'admissions_note', 'phone', 'whatsapp',
                   'email', 'address', 'map_url', 'facebook_url', 'accept_messages', 'updated_at']
         read_only_fields = ['updated_at']

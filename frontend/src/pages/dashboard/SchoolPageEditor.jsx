@@ -5,6 +5,7 @@ import { errorText, inputClass } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
 import { PLATFORM_CONTACT } from '../../lib/brand';
 import { SCHOOL_THEMES, whatsappLink } from '../../lib/schoolThemes';
+import { SCHOOL_LAYOUTS } from '../../lib/schoolLayouts';
 
 const TEXT_FIELDS = ['tagline', 'about', 'admissions_note', 'phone', 'whatsapp', 'email', 'address', 'map_url', 'facebook_url'];
 
@@ -81,6 +82,7 @@ export default function SchoolPageEditor() {
             ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, data[k] || ''])),
             founded_year: data.founded_year || '',
             theme: data.theme,
+            layout: data.layout || 'classic',
             highlights: data.highlights || [],
             is_published: data.is_published,
             show_stages: data.show_stages,
@@ -211,10 +213,25 @@ export default function SchoolPageEditor() {
                     hint={access.enabled ? 'أوقفها في أي وقت لإخفاء الصفحة.' : 'ستظهر بعد تفعيل الميزة في اشتراكك.'} />
             </Section>
 
-            <Section title="الهوية" hint="الشعار وصورة الغلاف ولون الصفحة.">
+            <Section title="الهوية" hint="الشعار وصورة الغلاف وقالب الصفحة ولونها.">
                 <div className="grid sm:grid-cols-[auto_1fr] gap-6">
                     <ImageSlot kind="logo" label="الشعار" url={page.logo} busy={uploading === 'logo'} onUpload={upload} onRemove={() => removeImage('logo')} />
                     <ImageSlot kind="cover" label="صورة الغلاف" url={page.cover} wide busy={uploading === 'cover'} onUpload={upload} onRemove={() => removeImage('cover')} />
+                </div>
+                <div role="radiogroup" aria-label="قالب الصفحة">
+                    <span className="block text-sm font-medium text-gray-700 mb-2">قالب الصفحة</span>
+                    <div className="grid sm:grid-cols-3 gap-3">
+                        {SCHOOL_LAYOUTS.map((l) => {
+                            const on = form.layout === l.key;
+                            return (
+                                <button key={l.key} type="button" role="radio" aria-checked={on} onClick={() => setFlag('layout')(l.key)}
+                                    className={`text-right rounded-xl p-4 ring-1 transition-colors ${on ? 'ring-2 ring-primary-600 bg-primary-50' : 'ring-gray-200 hover:bg-gray-50'}`}>
+                                    <span className="block font-bold text-gray-900">{l.label}</span>
+                                    <span className="mt-1 block text-xs text-gray-600 leading-5">{l.text}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
                 <div>
                     <span className="block text-sm font-medium text-gray-700 mb-2">لون الصفحة</span>
