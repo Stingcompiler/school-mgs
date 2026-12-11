@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { CloudOff, RefreshCw } from 'lucide-react';
+import api from '../../api';
+import { OFFLINE_EVENT, discard, flush, offlineState } from '../../lib/offline';
+
+const timeOf = (at) => new Date(at).toLocaleString('ar-SD', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Says when the screen shows a saved copy, and what is waiting to be sent. */
+export default function OfflineBanner() {
+    const [state, setState] = useState(offlineState);
+    const [sending, setSending] = useState(false);
+    useEffect(() => {
+        const update = () => setState(offlineState());
+        window.addEventListener(OFFLINE_EVENT, update);
+        return () => window.removeEventListener(OFFLINE_EVENT, update);
+    }, []);
+
+    const waiting = state.pending.filter((i) => !i.error);
+    const refused = state.pending.filter((i) => i.error);
+    if (state.online && state.savedAt === null && !state.pending.length) return null;
+
+    const sendNow = async () => {
+        setSending(true);
+        await flush(api);
+        setSending(false);
+    };
+
+    return (
+        <div role="status" className="mx-4 sm:mx-6 mt-4 rounded-2xl bg-amber-50 ring-1 ring-amber-200 p-4 text-sm text-amber-900 space-y-2 print:hidden">
+            {(!state.online || state.savedAt !== null) && (
+                <p className="flex items-start gap-2">
+                    <CloudOff className="w-5 h-5 shrink-0" aria-hidden />
+                    <span>
+                        {state.online ? 'تعذّر الوصول إلى الخادم.' : 'لا يوجد اتصال بالإنترنت.'}
+                        {state.savedAt !== null && ` تُعرض آخر بيانات حُفظت على هذا الجهاز (${timeOf(state.savedAt)}).`}
+                        {' '}يمكنك التصفّح ورصد الدرجات؛ الدفعات والقيد وبقية الإجراءات تحتاج اتصالاً.
+                    </span>
+                </p>
+            )}
+            {waiting.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{waiting.length === 1 ? 'إدخال واحد' : `${waiting.length} إدخالات`} درجات محفوظة على هذا الجهاز بانتظار الإرسال.</span>
+                    {state.online && (
+                        <button type="button" onClick={sendNow} disabled={sending}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 font-bold ring-1 ring-amber-300 disabled:opacity-60">
+                            <RefreshCw className={`w-4 h-4 ${sending ? 'animate-spin' : ''}`} aria-hidden /> أرسل الآن
+                        </button>
+                    )}
+                </div>
+            )}
+            {refused.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 ring-1 ring-red-200 text-red-800">
+                    <span>لم يقبل الخادم درجات حُفظت بتاريخ {timeOf(item.at)}: {item.error} أعد رصدها من كشف الامتحان.</span>
+                    <button type="button" onClick={() => discard(item.id)} className="rounded-xl px-3 py-1.5 font-bold ring-1 ring-red-200">تجاهل</button>
+                </div>
+            ))}
+        </div>
+    );
+}

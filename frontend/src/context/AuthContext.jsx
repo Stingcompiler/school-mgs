@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import api, { OWNER_SCHOOL_KEY, SCHOOL_KEY, STAGE_KEY } from '../api';
+import { forgetData, startOffline } from '../lib/offline';
 
 const AuthContext = createContext(null);
 
@@ -14,6 +15,11 @@ export function AuthProvider({ children }) {
         };
         checkAuth();
     }, []);
+
+    // Entries saved offline are sent for the account that made them.
+    useEffect(() => {
+        if (user?.id) startOffline(api, user.id);
+    }, [user?.id]);
 
     useEffect(() => {
         if (sessionExpired) {
@@ -41,6 +47,7 @@ export function AuthProvider({ children }) {
     // With two-step sign-in the first call answers { otp_required, ticket }
     // and the user is signed in only after loginOtp.
     const login = async (username, password) => {
+        await forgetData();  // the previous account's saved copy
         localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages, in its first school
         localStorage.removeItem(OWNER_SCHOOL_KEY);
         const response = await api.login(username, password);
@@ -60,7 +67,8 @@ export function AuthProvider({ children }) {
     const refreshUser = (nextUser) => setUser(nextUser);
 
     const logout = async () => {
-        await api.logout();
+        await api.logout().catch(() => null);
+        await forgetData();
         localStorage.removeItem(SCHOOL_KEY);
         localStorage.removeItem(STAGE_KEY);
         localStorage.removeItem(OWNER_SCHOOL_KEY);

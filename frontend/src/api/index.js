@@ -2,7 +2,22 @@
  * API service layer for communicating with Django backend.
  */
 
+import { canQueue, dataKey, enqueue, recall, remember } from '../lib/offline';
+
 const API_BASE = '/api';
+
+const OFFLINE_READ = 'لا يوجد اتصال بالإنترنت، ولم تُفتح هذه الصفحة على هذا الجهاز من قبل. اتصل بالإنترنت ثم أعد المحاولة.';
+const OFFLINE_WRITE = 'لا يوجد اتصال بالإنترنت. هذا الإجراء يُسجَّل في الخادم لحظة تنفيذه، فأعد المحاولة عند عودة الاتصال. (رصد الدرجات وحده يُحفظ على الجهاز ويُرسل لاحقاً.)';
+
+function offlineError(message) {
+    const error = new Error(message);
+    error.offline = true;
+    return error;
+}
+
+// Auth calls are never read from or kept on the device, except "who am I",
+// which lets a signed-in user open the dashboard offline.
+const keepsCopy = (endpoint) => !endpoint.startsWith('/auth/') || endpoint === '/auth/me/';
 
 // Was the operator's chosen school; only cleared now (see AuthContext).
 export const SCHOOL_KEY = 'schoolId';
@@ -35,7 +50,21 @@ class ApiService {
         // A header set to undefined is dropped (uploads let the browser set the content type).
         Object.keys(config.headers).forEach((key) => config.headers[key] === undefined && delete config.headers[key]);
 
-        let response = await fetch(url, config);
+        const method = (config.method || 'GET').toUpperCase();
+        const reading = method === 'GET' && keepsCopy(endpoint);
+        const { fromQueue } = options;
+        delete config.fromQueue;
+
+        let response;
+        try {
+            response = await fetch(url, config);
+        } catch {
+            return this.offline(endpoint, method, config, reading, fromQueue);
+        }
+        // The server cannot be reached (restarting, or the network in between).
+        if (response.status >= 502 && response.status <= 504) {
+            return this.offline(endpoint, method, config, reading, fromQueue);
+        }
 
         // Login/logout/refresh report their own 401s; refreshing there would
         // be pointless or would loop.
@@ -49,7 +78,11 @@ class ApiService {
             const refreshed = await this.refreshToken();
             if (refreshed) {
                 // Retry the original request once with the new access token
-                response = await fetch(url, config);
+                try {
+                    response = await fetch(url, config);
+                } catch {
+                    return this.offline(endpoint, method, config, reading, fromQueue);
+                }
             }
             if (!refreshed || response.status === 401) {
                 if (this.onSessionExpired && !silent) {
@@ -78,7 +111,21 @@ class ApiService {
             throw error;
         }
 
+        if (reading) remember(dataKey(endpoint, config.headers), data);
         return data;
+    }
+
+    async offline(endpoint, method, config, reading, fromQueue) {
+        if (reading) {
+            const saved = await recall(dataKey(endpoint, config.headers));
+            if (saved) return saved.data;
+            throw offlineError(OFFLINE_READ);
+        }
+        if (method !== 'GET' && !fromQueue && canQueue(endpoint)) {
+            enqueue(endpoint, method, config.body, config.headers);
+            return { queued: true };
+        }
+        throw offlineError(method === 'GET' ? OFFLINE_READ : OFFLINE_WRITE);
     }
 
     extractError(data) {
