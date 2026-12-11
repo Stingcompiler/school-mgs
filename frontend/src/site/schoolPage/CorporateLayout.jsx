@@ -21,6 +21,7 @@ export default function CorporateLayout({ page, theme, wa }) {
         page.students > 0 && { label: 'طالب وطالبة', value: page.students.toLocaleString('ar-SD') },
         page.stages.length > 0 && { label: countWord(page.stages.length, ['مرحلة دراسية', 'مرحلتان', 'مراحل دراسية', 'مرحلة دراسية']), value: page.stages.length.toLocaleString('ar-SD') },
         grades > 0 && { label: countWord(grades, ['صف دراسي', 'صفّان', 'صفوف دراسية', 'صفاً دراسياً']), value: grades.toLocaleString('ar-SD') },
+        page.plan && { label: 'الباقة', value: page.plan },
         page.group.length > 0 && { label: 'مدارس أخرى في المجموعة', value: page.group.length.toLocaleString('ar-SD') },
     ].filter(Boolean);
     const links = [
