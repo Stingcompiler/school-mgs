@@ -1457,6 +1457,22 @@ class PlatformRequestTests(TestCase):
         self.assertEqual(again.status_code, 400)
 
 
+class AppShellTests(TestCase):
+    """The app page and its offline worker."""
+
+    def test_app_page_is_never_cached_and_worker_is_served(self):
+        page = self.client.get('/dashboard/students')
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('no-cache', page['Cache-Control'])
+        worker = self.client.get('/app-sw.js')
+        self.assertEqual(worker.status_code, 200)
+        self.assertIn('javascript', worker['Content-Type'])
+        # It keeps the app only: data and the portal always go to the network.
+        body = worker.content.decode()
+        self.assertIn("path.startsWith('/api/')", body)
+        self.assertIn("path.startsWith('/portal')", body)
+
+
 class SchoolPageTests(TestCase):
     """Each school's public page: activation by plan or add-on, publishing, editing and messages."""
 

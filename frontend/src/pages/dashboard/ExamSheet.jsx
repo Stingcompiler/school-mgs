@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, Printer, Save, Send, CheckCircle2, Globe, RotateCcw, Undo2, History, RefreshCw, Trash2 } from 'lucide-react';
 import api from '../../api';
+import { pendingScores } from '../../lib/offline';
 import { useAuth } from '../../context/AuthContext';
 import {
     EXAM_STATUS_STYLES, OUTCOME_LABELS, SPEC_LABELS, errorText, formatDate, formatMark,
@@ -57,6 +58,11 @@ function ExamSheet() {
         data.rows.forEach((row) => row.cells.forEach((cell) => {
             if (cell.applies) initial[keyOf(row.enrollment, cell.exam_subject)] = cellText(cell);
         }));
+        // Scores entered offline and not sent yet show as entered.
+        pendingScores(id).forEach((s) => {
+            const key = keyOf(s.enrollment, s.exam_subject);
+            if (key in initial) initial[key] = cellText({ ...s, applies: true });
+        });
         setSheet(data);
         setValues(initial);
         setOriginal(initial);
@@ -111,8 +117,13 @@ function ExamSheet() {
         setSaving(true);
         try {
             const r = await api.saveScores(id, scores);
-            notify('success', `تم حفظ ${r.saved} درجة`);
-            await load();
+            if (r.queued) {
+                notify('success', `لا يوجد اتصال: حُفظت ${scores.length} درجة على هذا الجهاز وتُرسل تلقائياً عند عودة الاتصال.`);
+                setOriginal(values);
+            } else {
+                notify('success', `تم حفظ ${r.saved} درجة`);
+                await load();
+            }
         } catch (err) {
             notify('error', errorText(err, 'تعذر حفظ الدرجات'));
         } finally {

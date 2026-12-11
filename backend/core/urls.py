@@ -9,6 +9,7 @@ platform pages; maintenance goes through `manage.py` on the server.
 from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
 from django.urls import path, include, re_path
 from django.views.generic import RedirectView, TemplateView
 
@@ -31,9 +32,20 @@ def portal_service_worker(request):
     return response
 
 
+def app_service_worker(request):
+    """Served from the site root so it may control the website and the dashboard."""
+    from pathlib import Path
+    from django.http import HttpResponse
+    body = (Path(__file__).resolve().parent.parent / 'school' / 'app_sw.js').read_text()
+    response = HttpResponse(body, content_type='application/javascript; charset=utf-8')
+    response['Cache-Control'] = 'no-cache'
+    return response
+
+
 urlpatterns = [
     path('healthz', healthz),
     path('portal-sw.js', portal_service_worker),
+    path('app-sw.js', app_service_worker),
     # Browsers ask for the icon at the root; the built one lives under /static/.
     re_path(r'^favicon\.(svg|ico)$', RedirectView.as_view(url='/static/favicon.svg', permanent=True)),
     path('api/', include('school.urls')),
@@ -44,4 +56,6 @@ if settings.DEBUG:
     from django.conf.urls.static import static
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
-urlpatterns.append(re_path(r'^(?!media/).*$', TemplateView.as_view(template_name='index.html')))
+# The app page is never cached by the browser: a new release shows at once, and
+# offline the service worker's copy (app_sw.js) is used instead of a stale one.
+urlpatterns.append(re_path(r'^(?!media/).*$', never_cache(TemplateView.as_view(template_name='index.html'))))

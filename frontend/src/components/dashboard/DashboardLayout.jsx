@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
 import StageSwitch from './StageSwitch';
 import SchoolSwitch from './SchoolSwitch';
+import OfflineBanner from './OfflineBanner';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
@@ -245,6 +246,7 @@ function DashboardLayout() {
                     </div>
                 </header>
 
+                <OfflineBanner />
                 <SubscriptionBanner subscription={user?.subscription} isAdmin={hasRole('admin')} />
                 {user?.platform_notices?.length > 0 && (
                     <div className="mx-4 sm:mx-6 mt-4 px-4 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 text-sm print:hidden">
