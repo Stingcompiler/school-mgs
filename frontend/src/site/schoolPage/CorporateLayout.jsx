@@ -118,7 +118,7 @@ export default function CorporateLayout({ page, theme, wa }) {
                         <Title kicker="لماذا نحن" theme={theme}>ما يميزنا</Title>
                         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
                             {page.highlights.map((h, i) => (
-                                <div key={i} className="border-t-2 pt-4" style={{ borderColor: theme.main }}>
+                                <div key={i} className="border-t border-gray-300 pt-4">
                                     <h3 className="font-bold text-gray-900 text-lg">{h.title}</h3>
                                     {h.text && <p className="mt-2 text-gray-600 leading-7">{h.text}</p>}
                                 </div>
