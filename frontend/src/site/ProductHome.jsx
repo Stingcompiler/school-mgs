@@ -228,7 +228,7 @@ function Job({ job, flip }) {
                         </li>
                     ))}
                 </ol>
-                <p className="mt-4 border-r-2 border-primary-700 pr-3 text-gray-900 leading-7">
+                <p className="mt-4 text-gray-900 leading-7">
                     <span className="font-bold">النتيجة: </span>{job.outcome}
                 </p>
             </div>

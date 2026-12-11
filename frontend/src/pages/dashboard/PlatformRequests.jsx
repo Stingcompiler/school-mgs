@@ -340,7 +340,7 @@ export default function PlatformRequests() {
                             {data.results.map((r) => (
                                 <li key={r.id}>
                                     <button onClick={() => setSelectedId(r.id)}
-                                        className={`w-full text-right p-4 hover:bg-gray-50 transition-colors ${r.id === selectedId ? 'bg-primary-50/60 border-r-4 border-primary-500' : ''}`}>
+                                        className={`w-full text-right p-4 hover:bg-gray-50 transition-colors ${r.id === selectedId ? 'bg-primary-50' : ''}`} aria-current={r.id === selectedId ? 'true' : undefined}>
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-bold text-gray-800 truncate">{r.school_name || r.contact_name}</span>
                                             <Badge className={STATUS_STYLES[r.status]}>{r.status_display}</Badge>

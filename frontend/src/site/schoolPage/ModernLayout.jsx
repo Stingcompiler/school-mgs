@@ -87,7 +87,10 @@ export default function ModernLayout({ page, theme, wa, facts }) {
 
             <main className="max-w-6xl mx-auto px-4 sm:px-6 py-16 space-y-20">
                 {page.admissions_open && page.admissions_note && (
-                    <p className="text-lg leading-8 border-r-4 pr-5 text-gray-800" style={{ borderColor: theme.main }}>{page.admissions_note}</p>
+                    <div className="rounded-2xl p-6" style={{ background: theme.tint }}>
+                        <h2 className="font-extrabold text-gray-900">التسجيل مفتوح</h2>
+                        <p className="mt-1 text-lg leading-8 text-gray-800">{page.admissions_note}</p>
+                    </div>
                 )}
 
                 {page.about && (

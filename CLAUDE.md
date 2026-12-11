@@ -101,6 +101,11 @@ SQLite will fail there.
   in components.
 - Screens drawn on the website copy the real screens' labels and say
   «مثال توضيحي ببيانات افتراضية».
+- No accent stripes: no card or note with a thick coloured edge
+  (`border-t-4`, `border-r-4`, a coloured top rule over a rounded card).
+  A card is a plain surface with a thin ring; mark the selected row with
+  a background, not a side bar. Borders that carry structure (timelines,
+  table totals, tabs, printed headers) are fine.
 - Shadows: `shadow-sm` for cards, `shadow-md`/`shadow-lg` only for things
   that float (menus, dialogs, the sign-in card). No `shadow-2xl`, no hover
   lift.

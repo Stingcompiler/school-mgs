@@ -170,17 +170,13 @@ export function StagesList({ page, theme, variant = 'cards' }) {
     return (
         <div className={`grid gap-4 ${page.stages.length > 1 ? 'sm:grid-cols-2' : ''} ${page.stages.length > 2 ? 'lg:grid-cols-3' : ''}`}>
             {page.stages.map((s) => (
-                <section key={s.value} className="rounded-2xl ring-1 ring-gray-200 bg-white p-5 border-t-4" style={{ borderTopColor: theme.main }}>
-                    <div className="flex items-baseline justify-between gap-3">
+                <section key={s.value} className="rounded-2xl ring-1 ring-gray-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-baseline justify-between gap-3 pb-3 border-b border-dashed border-gray-300">
                         <h3 className="font-extrabold text-gray-900 text-lg">{s.label}</h3>
                         <span className="text-sm text-gray-600 shrink-0">{gradeCount(s.grades.length)}</span>
                     </div>
-                    <ul className={`mt-4 ${page.stages.length === 1 ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-2' : 'space-y-2'}`}>
-                        {s.grades.map((g) => (
-                            <li key={g} className="flex items-center gap-2 text-gray-700">
-                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: theme.main }} aria-hidden />{g}
-                            </li>
-                        ))}
+                    <ul className={`mt-3 text-gray-700 ${page.stages.length === 1 ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2' : 'space-y-2'}`}>
+                        {s.grades.map((g) => <li key={g}>{g}</li>)}
                     </ul>
                 </section>
             ))}
