@@ -196,7 +196,11 @@ function MySchools({ currentId, multiSchool }) {
                     <tbody className="divide-y divide-gray-50">
                         {rows.map((r) => (
                             <tr key={r.id} className={r.id === currentId ? 'bg-primary-50/40' : ''}>
-                                <td className="py-2 font-medium">{r.name}{r.year && <span className="block text-xs text-gray-400">{r.year}</span>}</td>
+                                <td className="py-2 font-medium">
+                                    {r.name}
+                                    {r.subscription?.plan && <span className="ms-2 inline-block rounded-md bg-primary-50 px-1.5 py-0.5 text-xs font-bold text-primary-700">الباقة: {r.subscription.plan.name}</span>}
+                                    {r.year && <span className="block text-xs text-gray-600">{r.year}</span>}
+                                </td>
                                 <td className="py-2">{r.students ?? '—'}</td>
                                 <td className="py-2 text-green-700">{money(r.collected)}</td>
                                 <td className="py-2">{money(r.outstanding)}</td>

@@ -133,7 +133,14 @@ function DashboardLayout() {
                             <BrandMark className="w-12 h-12 shrink-0 drop-shadow" />
                             <div className="min-w-0 flex-1">
                                 <h1 className="font-bold text-gray-800">{isPlatformAdmin ? 'إدارة المنصة' : (schoolName || 'لا توجد مدرسة')}</h1>
-                                <p className="text-xs text-gray-500">{PLATFORM_NAME}</p>
+                                {!isPlatformAdmin && user?.subscription?.plan ? (
+                                    <p className="mt-1 inline-flex flex-wrap items-center gap-1 rounded-lg bg-primary-50 px-2 py-0.5 text-xs font-bold text-primary-700">
+                                        الباقة: {user.subscription.plan.name}
+                                        {user.subscription.is_trial && <span className="font-medium text-gray-600">· تجربة</span>}
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-gray-600">{PLATFORM_NAME}</p>
+                                )}
                             </div>
                             <button
                                 ref={closeButton}
@@ -214,7 +221,7 @@ function DashboardLayout() {
             <div className="flex-1 min-w-0 flex flex-col min-h-screen">
                 {/* Top Bar */}
                 <header className="bg-white shadow-sm sticky top-0 z-30 print:hidden">
-                    <div className="flex items-center justify-between px-6 py-4">
+                    <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
                         <button
                             ref={menuButton}
                             type="button"
@@ -226,7 +233,8 @@ function DashboardLayout() {
                         >
                             <Menu className="w-6 h-6" />
                         </button>
-                        <div className="flex items-center gap-4">
+                        {/* An owner of several schools sees two pickers: they wrap on a phone. */}
+                        <div className="min-w-0 flex flex-wrap items-center justify-end gap-2 sm:gap-4">
                             {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
                             <ColorModeSwitch className="hidden sm:inline-flex" labelClass="hidden xl:inline" />
