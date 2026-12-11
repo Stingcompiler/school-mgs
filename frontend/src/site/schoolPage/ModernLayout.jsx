@@ -1,12 +1,13 @@
 /** Modern: a light page, the name beside the cover, a top bar with section links. */
 import { Link } from 'react-router-dom';
 import { ArrowLeft, KeyRound, MessageCircle } from 'lucide-react';
-import { ContactList, Logo, MessageForm, PlatformFooter, hasContact } from './parts';
+import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
 
 export default function ModernLayout({ page, theme, wa, facts }) {
     const contact = hasContact(page, wa);
     const links = [
         page.about && { href: '#about', label: 'عن المدرسة' },
+        page.stages.length > 0 && { href: '#stages', label: 'المراحل' },
         page.highlights.length > 0 && { href: '#highlights', label: 'ما يميزنا' },
         (page.accept_messages || contact) && { href: '#contact', label: 'تواصل' },
     ].filter(Boolean);
@@ -110,6 +111,20 @@ export default function ModernLayout({ page, theme, wa, facts }) {
                                 </li>
                             ))}
                         </ol>
+                    </section>
+                )}
+
+                {page.stages.length > 0 && (
+                    <section id="stages" className="scroll-mt-24">
+                        <h2 className="text-3xl font-extrabold text-gray-900 mb-8">المراحل والصفوف</h2>
+                        <StagesList page={page} theme={theme} variant="rows" />
+                    </section>
+                )}
+
+                {page.group.length > 0 && (
+                    <section>
+                        <h2 className="text-3xl font-extrabold text-gray-900 mb-8">مدارس المجموعة</h2>
+                        <GroupSchools page={page} theme={theme} />
                     </section>
                 )}
 

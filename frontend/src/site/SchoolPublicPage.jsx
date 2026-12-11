@@ -7,8 +7,12 @@ import { NotFound, pageFacts } from './schoolPage/parts';
 import ClassicLayout from './schoolPage/ClassicLayout';
 import ModernLayout from './schoolPage/ModernLayout';
 import FormalLayout from './schoolPage/FormalLayout';
+import CorporateLayout from './schoolPage/CorporateLayout';
+import CampusLayout from './schoolPage/CampusLayout';
 
-const LAYOUTS = { classic: ClassicLayout, modern: ModernLayout, formal: FormalLayout };
+const LAYOUTS = {
+    classic: ClassicLayout, modern: ModernLayout, formal: FormalLayout, corporate: CorporateLayout, campus: CampusLayout,
+};
 
 /** A school's public page at /s/<slug>, in the layout the school picked. */
 export default function SchoolPublicPage() {

@@ -1,7 +1,7 @@
 /** Formal: a contact strip, the crest and name centred between double rules, like a school letterhead. */
 import { Link } from 'react-router-dom';
 import { Check, KeyRound, Mail, MessageCircle, Phone } from 'lucide-react';
-import { ContactList, Logo, MessageForm, PlatformFooter, hasContact } from './parts';
+import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
 
 function Heading({ children, theme }) {
     return (
@@ -94,6 +94,20 @@ export default function FormalLayout({ page, theme, wa, facts }) {
                                 </li>
                             ))}
                         </ul>
+                    </section>
+                )}
+
+                {page.stages.length > 0 && (
+                    <section>
+                        <Heading theme={theme}>المراحل والصفوف</Heading>
+                        <StagesList page={page} theme={theme} />
+                    </section>
+                )}
+
+                {page.group.length > 0 && (
+                    <section>
+                        <Heading theme={theme}>مدارس المجموعة</Heading>
+                        <GroupSchools page={page} theme={theme} />
                     </section>
                 )}
 
