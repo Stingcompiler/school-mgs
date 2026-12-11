@@ -5,6 +5,8 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
 import { Events, StatusBadge, Usage } from './Platform';
+import ExtendForm from './subscription/ExtendForm';
+import LoadError from '../../components/common/LoadError';
 
 const METHODS = [
     { value: 'bank', label: 'تحويل بنكي' },
@@ -22,6 +24,7 @@ function SchoolSubscription() {
     const [pay, setPay] = useState({ plan: '', months: 1, amount: '', method: 'bank', reference: '' });
     const [busy, setBusy] = useState(false);
     const [toast, setToast] = useState(null);
+    const [loadError, setLoadError] = useState('');
 
     const notify = (type, message) => {
         setToast({ type, message });
@@ -34,8 +37,13 @@ function SchoolSubscription() {
             setSub(subscription);
             setPlans(planList);
             setPay((p) => ({ ...p, plan: p.plan || subscription.plan.id }));
+            setLoadError('');
         })
-        .catch(() => notify('error', 'تعذر تحميل الاشتراك'));
+        .catch((err) => {
+            const message = errorText(err, 'تعذر تحميل الاشتراك');
+            // Before the first load there is nothing to show: replace the page with a retry.
+            if (sub) notify('error', message); else setLoadError(message);
+        });
 
     useEffect(() => { if (isPlatformAdmin) load(); }, [id, isPlatformAdmin]);
 
@@ -48,16 +56,20 @@ function SchoolSubscription() {
     }, [pay.plan, pay.months, plans.length]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
+    if (loadError && !sub) return <LoadError message={loadError} onRetry={load} />;
     if (!sub || !school) return <div className="p-10 text-center text-gray-500">جاري التحميل...</div>;
 
+    // True when it worked, so a form can close.
     const run = async (fn, success) => {
         setBusy(true);
         try {
             await fn();
             notify('success', success);
             await load();
+            return true;
         } catch (err) {
             notify('error', errorText(err, 'تعذر تنفيذ العملية'));
+            return false;
         } finally {
             setBusy(false);
         }
@@ -75,12 +87,7 @@ function SchoolSubscription() {
         run(() => api.voidSubscriptionPayment(id, payment.id, reason), 'تم إلغاء الدفعة');
     };
 
-    const extend = () => {
-        const days = window.prompt('تمديد بعدد أيام (مثلاً لفترة تجريبية أطول أو ظرف خاص):', '7');
-        if (!days) return;
-        const reason = window.prompt('السبب (اختياري):') || '';
-        run(() => api.extendSubscription(id, Number(days), reason), 'تم التمديد');
-    };
+    const extend = (days, reason) => run(() => api.extendSubscription(id, days, reason), `تم التمديد ${days} يوماً`);
 
     const changePlan = (planId) => {
         if (String(planId) === String(sub.plan.id)) return;
@@ -131,7 +138,7 @@ function SchoolSubscription() {
                     )}
                     {sub.status === 'grace' && <p className="text-xs text-amber-700">فترة السماح حتى {formatDate(sub.grace_ends)}</p>}
                     <div className="flex flex-wrap gap-2 pt-2">
-                        <button disabled={busy} onClick={extend} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">تمديد بالأيام</button>
+                        <ExtendForm busy={busy} onExtend={extend} />
                         <button disabled={busy} onClick={toggleComplimentary} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">
                             {sub.complimentary ? 'إلغاء المجانية' : 'جعلها مجانية'}
                         </button>

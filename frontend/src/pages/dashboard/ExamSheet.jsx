@@ -2,35 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, Printer, Save, Send, CheckCircle2, Globe, RotateCcw, Undo2, History, RefreshCw, Trash2 } from 'lucide-react';
 import api from '../../api';
-import { pendingScores } from '../../lib/offline';
+import { pendingScores, readDraft, writeDraft } from '../../lib/offline';
+import LoadError from '../../components/common/LoadError';
+import {
+    ABSENT, EXEMPT, ExamEvents, ScoreChanges, cellText, keyOf, parseCell,
+} from './exams/sheetParts';
 import { useAuth } from '../../context/AuthContext';
 import {
     EXAM_STATUS_STYLES, OUTCOME_LABELS, SPEC_LABELS, errorText, formatDate, formatMark,
 } from '../../lib/format';
-
-// Typing these in a cell records absent / exempt instead of a mark.
-const ABSENT = 'غ';
-const EXEMPT = 'م';
-
-const keyOf = (enrollment, examSubject) => `${enrollment}-${examSubject}`;
-
-function cellText(cell) {
-    if (!cell || !cell.applies || !cell.status) return '';
-    if (cell.status === 'absent') return ABSENT;
-    if (cell.status === 'exempt') return EXEMPT;
-    return formatMark(cell.score);
-}
-
-/** Parse a typed cell: null when valid and empty, else {status, score} or {error}. */
-function parseCell(text, maxScore) {
-    const value = (text || '').trim();
-    if (value === '') return { status: 'present', score: '' };
-    if (value === ABSENT || value === 'غائب') return { status: 'absent', score: null };
-    if (value === EXEMPT || value === 'معفى') return { status: 'exempt', score: null };
-    const number = Number(value.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.'));
-    if (Number.isNaN(number) || number < 0 || number > Number(maxScore)) return { error: true };
-    return { status: 'present', score: number };
-}
 
 function ExamSheet() {
     const { schoolName } = useAuth();
@@ -47,13 +27,16 @@ function ExamSheet() {
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
     const [changes, setChanges] = useState(null);
+    const [loadError, setLoadError] = useState('');
+    const [restored, setRestored] = useState(0);
 
     const notify = (type, message) => {
         setToast({ type, message });
         setTimeout(() => setToast(null), 5000);
     };
 
-    const load = () => api.getExamSheet(id).then((data) => {
+    // `first`: opening the sheet, where a failure replaces the page with a retry.
+    const load = (first = false) => api.getExamSheet(id).then((data) => {
         const initial = {};
         data.rows.forEach((row) => row.cells.forEach((cell) => {
             if (cell.applies) initial[keyOf(row.enrollment, cell.exam_subject)] = cellText(cell);
@@ -63,12 +46,25 @@ function ExamSheet() {
             const key = keyOf(s.enrollment, s.exam_subject);
             if (key in initial) initial[key] = cellText({ ...s, applies: true });
         });
+        // Scores typed here earlier and never saved (the user left the page).
+        const typed = { ...initial };
+        let back = 0;
+        if (data.can_edit) {
+            Object.entries(readDraft(id) || {}).forEach(([key, text]) => {
+                if (key in typed && typed[key] !== text) { typed[key] = text; back += 1; }
+            });
+        }
+        if (first) setRestored(back);
         setSheet(data);
-        setValues(initial);
+        setValues(typed);
         setOriginal(initial);
-    }).catch((err) => notify('error', errorText(err, 'تعذر تحميل الامتحان')));
+        setLoadError('');
+    }).catch((err) => {
+        const message = errorText(err, 'تعذر تحميل الامتحان');
+        if (first) setLoadError(message); else notify('error', message);
+    });
 
-    useEffect(() => { load(); }, [id]);
+    useEffect(() => { setSheet(null); setLoadError(''); load(true); }, [id]);
 
     const subjectsById = useMemo(
         () => Object.fromEntries((sheet?.subjects || []).map((s) => [s.id, s])), [sheet],
@@ -79,12 +75,16 @@ function ExamSheet() {
         return subject && parseCell(values[k], subject.max_score).error;
     }));
 
+    // Unsaved scores are kept on this device as they are typed, so leaving the
+    // sheet (a link, a reload, a closed tab) never loses them.
     useEffect(() => {
-        if (!dirtyKeys.length) return undefined;
-        const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
-        window.addEventListener('beforeunload', warn);
-        return () => window.removeEventListener('beforeunload', warn);
-    }, [dirtyKeys.length]);
+        if (!sheet?.can_edit) return;
+        writeDraft(id, Object.fromEntries(dirtyKeys.map((k) => [k, values[k]])));
+    }, [values, original, sheet]);
+
+    const dropDraft = () => { setValues(original); setRestored(0); };
+
+    if (loadError) return <LoadError message={loadError} onRetry={() => load(true)} />;
 
     if (!sheet) {
         return (
@@ -116,12 +116,14 @@ function ExamSheet() {
         });
         setSaving(true);
         try {
-            const r = await api.saveScores(id, scores);
+            const r = await api.saveScores(id, scores, exam.name);
             if (r.queued) {
                 notify('success', `لا يوجد اتصال: حُفظت ${scores.length} درجة على هذا الجهاز وتُرسل تلقائياً عند عودة الاتصال.`);
                 setOriginal(values);
+                setRestored(0);
             } else {
                 notify('success', `تم حفظ ${r.saved} درجة`);
+                setRestored(0);
                 await load();
             }
         } catch (err) {
@@ -299,6 +301,13 @@ function ExamSheet() {
                 </div>
             )}
 
+            {editing && restored > 0 && dirtyKeys.length > 0 && (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-2 p-4 rounded-xl bg-amber-50 text-amber-900 text-sm print:hidden">
+                    <span>استُعيدت {restored === 1 ? 'درجة واحدة' : `${restored} درجات`} كتبتها على هذا الجهاز ولم تُحفظ بعد. اضغط «حفظ» لإرسالها.</span>
+                    <button type="button" onClick={dropDraft} className="rounded-xl bg-white px-3 py-1.5 font-bold ring-1 ring-amber-300">تجاهلها</button>
+                </div>
+            )}
+
             {missing.total_missing > 0 && (
                 <div className="p-4 rounded-xl bg-white shadow text-sm print:hidden">
                     <p className="font-medium text-gray-800 mb-1">لم يُرصد بعد: {missing.total_missing} درجة</p>
@@ -396,36 +405,8 @@ function ExamSheet() {
                 )}
             </div>
 
-            {changes && (
-                <div className="bg-white rounded-2xl shadow-lg p-6 print:hidden">
-                    <h2 className="font-bold text-gray-800 mb-3">سجل تعديل الدرجات</h2>
-                    {changes.length === 0 ? <p className="text-sm text-gray-500">لم تُعدَّل أي درجة بعد رصدها.</p> : (
-                        <div className="divide-y divide-gray-100 text-sm">
-                            {changes.map((c, i) => (
-                                <div key={i} className="py-2">
-                                    <span className="font-medium">{c.student_name}</span> — {c.subject_name}: {c.old ?? '-'} ← {c.new ?? '-'}
-                                    <span className="text-gray-500"> · {c.user} · {formatDate(c.changed_at)}{c.reason && ` · ${c.reason}`}</span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {isStaff && events.length > 0 && (
-                <div className="bg-white rounded-2xl shadow-lg p-6 print:hidden">
-                    <h2 className="font-bold text-gray-800 mb-3">مراحل الامتحان</h2>
-                    <div className="divide-y divide-gray-100 text-sm">
-                        {events.map((e, i) => (
-                            <div key={i} className="py-2">
-                                <span className="font-medium">{e.action_display}</span>
-                                <span className="text-gray-500"> · {e.user || '-'} · {formatDate(e.created_at)}</span>
-                                {e.reason && <span className="text-gray-700"> — {e.reason}</span>}
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
+            {changes && <ScoreChanges changes={changes} />}
+            {isStaff && <ExamEvents events={events} />}
         </div>
     );
 }

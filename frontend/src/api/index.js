@@ -52,18 +52,19 @@ class ApiService {
 
         const method = (config.method || 'GET').toUpperCase();
         const reading = method === 'GET' && keepsCopy(endpoint);
-        const { fromQueue } = options;
+        const { fromQueue, queueAbout } = options;
         delete config.fromQueue;
+        delete config.queueAbout;
 
         let response;
         try {
             response = await fetch(url, config);
         } catch {
-            return this.offline(endpoint, method, config, reading, fromQueue);
+            return this.offline(endpoint, method, config, reading, fromQueue, queueAbout);
         }
         // The server cannot be reached (restarting, or the network in between).
         if (response.status >= 502 && response.status <= 504) {
-            return this.offline(endpoint, method, config, reading, fromQueue);
+            return this.offline(endpoint, method, config, reading, fromQueue, queueAbout);
         }
 
         // Login/logout/refresh report their own 401s; refreshing there would
@@ -81,7 +82,7 @@ class ApiService {
                 try {
                     response = await fetch(url, config);
                 } catch {
-                    return this.offline(endpoint, method, config, reading, fromQueue);
+                    return this.offline(endpoint, method, config, reading, fromQueue, queueAbout);
                 }
             }
             if (!refreshed || response.status === 401) {
@@ -115,14 +116,14 @@ class ApiService {
         return data;
     }
 
-    async offline(endpoint, method, config, reading, fromQueue) {
+    async offline(endpoint, method, config, reading, fromQueue, queueAbout) {
         if (reading) {
             const saved = await recall(dataKey(endpoint, config.headers));
             if (saved) return saved.data;
             throw offlineError(OFFLINE_READ);
         }
         if (method !== 'GET' && !fromQueue && canQueue(endpoint)) {
-            enqueue(endpoint, method, config.body, config.headers);
+            enqueue(endpoint, method, config.body, config.headers, queueAbout);
             return { queued: true };
         }
         throw offlineError(method === 'GET' ? OFFLINE_READ : OFFLINE_WRITE);
@@ -489,8 +490,11 @@ class ApiService {
         return this.request(`/exams/${id}/sheet/`);
     }
 
-    saveScores(id, scores) {
-        return this.request(`/exams/${id}/scores/`, { method: 'POST', body: JSON.stringify({ scores }) });
+    saveScores(id, scores, examName) {
+        return this.request(`/exams/${id}/scores/`, {
+            method: 'POST', body: JSON.stringify({ scores }),
+            queueAbout: { label: examName, link: `/dashboard/exams/${id}` },
+        });
     }
 
     examTransition(id, action, reason = '') {
