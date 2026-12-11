@@ -1578,6 +1578,9 @@ class SchoolPageTests(TestCase):
         self.assertEqual([s['value'] for s in page.data['stages']], ['primary', 'secondary'])
         self.assertIsNone(page.data['students'])
         self.assertEqual([s['slug'] for s in self.public.get('/api/public/schools/').data], ['rowad'])
+        # Visitors see the school's plan on its page and its directory card.
+        self.assertEqual(page.data['plan'], 'الأساسية')
+        self.assertEqual(self.public.get('/api/public/schools/').data[0]['plan'], 'الأساسية')
 
     def test_plan_that_includes_it_and_unpublishing(self):
         self.console.patch(f'/api/schools/{self.school.id}/subscription/',

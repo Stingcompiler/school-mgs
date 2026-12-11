@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    CalendarDays, CheckCircle2, Facebook, GraduationCap, Loader2, Mail, MapPin, MessageCircle, Phone, Send, Users,
+    BadgeCheck, CalendarDays, CheckCircle2, Facebook, GraduationCap, Loader2, Mail, MapPin, MessageCircle, Phone, Send, Users,
 } from 'lucide-react';
 import api from '../../api';
 import BrandMark from '../../components/BrandMark';
@@ -20,12 +20,13 @@ export function NotFound() {
     );
 }
 
-/** Founded, students, stages: only what the school chose to show. */
+/** Founded, students, stages (only what the school chose to show), and its plan on the platform. */
 export function pageFacts(page) {
     return [
         page.founded_year && { icon: CalendarDays, label: 'تأسست', value: page.founded_year },
         page.students !== null && page.students > 0 && { icon: Users, label: 'طالب وطالبة', value: page.students.toLocaleString('ar-SD') },
         page.stages.length > 0 && { icon: GraduationCap, label: 'المراحل', value: page.stages.map((s) => s.label).join(' · ') },
+        page.plan && { icon: BadgeCheck, label: 'الباقة', value: page.plan },
     ].filter(Boolean);
 }
 

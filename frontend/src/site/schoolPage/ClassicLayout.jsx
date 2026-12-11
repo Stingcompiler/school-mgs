@@ -4,6 +4,8 @@ import { CheckCircle2, KeyRound, MessageCircle, Sparkles } from 'lucide-react';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
 
+const FACT_COLUMNS = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
+
 export default function ClassicLayout({ page, theme, wa, facts }) {
     const contact = hasContact(page, wa);
     return (
@@ -43,7 +45,7 @@ export default function ClassicLayout({ page, theme, wa, facts }) {
 
             {facts.length > 0 && (
                 <section className="max-w-5xl mx-auto px-4 sm:px-6 -mt-8 relative">
-                    <div className={`grid gap-4 ${facts.length === 3 ? 'sm:grid-cols-3' : facts.length === 2 ? 'sm:grid-cols-2' : ''}`}>
+                    <div className={`grid gap-4 ${FACT_COLUMNS[facts.length] || ''}`}>
                         {facts.map(({ icon: Icon, label, value }) => (
                             <div key={label} className="bg-white rounded-2xl shadow-sm ring-1 ring-gray-200 p-5 flex items-center gap-4">
                                 <span className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: theme.tint, color: theme.main }}>

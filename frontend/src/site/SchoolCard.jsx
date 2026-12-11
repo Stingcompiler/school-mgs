@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { GraduationCap, MapPin } from 'lucide-react';
 import { themeOf } from '../lib/schoolThemes';
 
-/** A school with a published page: its colour, logo, name and town. */
+/** A school with a published page: its colour, logo, name, plan and town. */
 export default function SchoolCard({ school: s }) {
     const theme = themeOf(s.theme);
     return (
@@ -14,6 +14,7 @@ export default function SchoolCard({ school: s }) {
                 </div>
                 <h3 className="mt-3 font-extrabold text-gray-900 group-hover:underline">{s.name}</h3>
                 {s.tagline && <p className="text-sm text-gray-600 mt-1 line-clamp-2">{s.tagline}</p>}
+                {s.plan && <p className="mt-2 inline-block rounded-md bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-700">الباقة: {s.plan}</p>}
                 <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
                     <span className="flex items-center gap-1">{s.address && <><MapPin className="w-3.5 h-3.5" /> {s.address}</>}</span>
                     {s.admissions_open && <span className="rounded-full px-2 py-0.5 font-bold" style={{ background: theme.tint, color: theme.ink }}>التسجيل مفتوح</span>}

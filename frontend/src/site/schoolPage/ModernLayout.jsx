@@ -74,7 +74,7 @@ export default function ModernLayout({ page, theme, wa, facts }) {
 
             {facts.length > 0 && (
                 <section className="border-y border-gray-200">
-                    <dl className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid gap-6 sm:grid-cols-3 sm:divide-x sm:divide-x-reverse sm:divide-gray-200">
+                    <dl className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid gap-6 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] sm:divide-x sm:divide-x-reverse sm:divide-gray-200">
                         {facts.map(({ label, value }) => (
                             <div key={label} className="sm:px-6 first:pr-0">
                                 <dt className="text-sm text-gray-600">{label}</dt>

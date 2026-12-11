@@ -65,6 +65,12 @@ def _group_pages(page):
             for p in pages if is_live(p)]
 
 
+def _plan_name(school):
+    """The school's plan, shown to visitors on its page and card."""
+    subscription = subscriptions.get_subscription(school)
+    return subscription.plan.name if subscription else ''
+
+
 def public_payload(page):
     school = page.school
     data = {
@@ -75,6 +81,7 @@ def public_payload(page):
         'founded_year': page.founded_year,
         'theme': page.theme,
         'layout': page.layout,
+        'plan': _plan_name(school),
         'logo': _image_url(page.logo),
         'cover': _image_url(page.cover),
         'highlights': page.highlights,
@@ -114,6 +121,7 @@ class PublicSchoolsView(views.APIView):
         return Response([{
             'slug': p.school.slug, 'name': p.school.name, 'tagline': p.tagline, 'theme': p.theme,
             'logo': _image_url(p.logo), 'address': p.address, 'admissions_open': p.admissions_open,
+            'plan': _plan_name(p.school),
         } for p in pages if subscriptions.page_enabled(p.school)])
 
 
