@@ -87,6 +87,7 @@ export default function SchoolPageEditor() {
             is_published: data.is_published,
             show_stages: data.show_stages,
             show_student_count: data.show_student_count,
+            show_group: data.show_group,
             admissions_open: data.admissions_open,
             accept_messages: data.accept_messages,
         });
@@ -220,7 +221,7 @@ export default function SchoolPageEditor() {
                 </div>
                 <div role="radiogroup" aria-label="قالب الصفحة">
                     <span className="block text-sm font-medium text-gray-700 mb-2">قالب الصفحة</span>
-                    <div className="grid sm:grid-cols-3 gap-3">
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         {SCHOOL_LAYOUTS.map((l) => {
                             const on = form.layout === l.key;
                             return (
@@ -255,8 +256,10 @@ export default function SchoolPageEditor() {
                 <Label text="سنة التأسيس" className="max-w-[200px]">
                     <input className={inputClass} type="number" min="1800" max="2100" value={form.founded_year} onChange={set('founded_year')} />
                 </Label>
-                <Toggle checked={form.show_stages} onChange={setFlag('show_stages')} label="إظهار المراحل الدراسية" hint="تُؤخذ من صفوف المدرسة في النظام." />
+                <Toggle checked={form.show_stages} onChange={setFlag('show_stages')} label="إظهار المراحل والصفوف" hint="تُؤخذ من مراحل المدرسة وصفوفها المفعّلة في الإعدادات، وتتحدّث معها." />
                 <Toggle checked={form.show_student_count} onChange={setFlag('show_student_count')} label="إظهار عدد الطلاب" hint="عدد المسجلين في العام الحالي." />
+                <Toggle checked={form.show_group} onChange={setFlag('show_group')} label="إظهار مدارس المجموعة"
+                    hint="روابط لمدارس المالك نفسه التي نُشرت صفحاتها (باقة المؤسسات). لا يظهر شيء إن لم توجد." />
             </Section>
 
             <Section title="ما يميز المدرسة" hint="حتى ست نقاط تظهر كبطاقات.">

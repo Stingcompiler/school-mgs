@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom';
 import { CheckCircle2, KeyRound, MessageCircle, Sparkles } from 'lucide-react';
 import { PLATFORM_NAME } from '../../lib/brand';
-import { ContactList, Logo, MessageForm, PlatformFooter, hasContact } from './parts';
+import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
 
 export default function ClassicLayout({ page, theme, wa, facts }) {
     const contact = hasContact(page, wa);
@@ -89,6 +89,20 @@ export default function ClassicLayout({ page, theme, wa, facts }) {
                                 </div>
                             ))}
                         </div>
+                    </section>
+                )}
+
+                {page.stages.length > 0 && (
+                    <section>
+                        <h2 className="text-2xl font-extrabold text-gray-900 mb-6">المراحل والصفوف</h2>
+                        <StagesList page={page} theme={theme} />
+                    </section>
+                )}
+
+                {page.group.length > 0 && (
+                    <section>
+                        <h2 className="text-2xl font-extrabold text-gray-900 mb-6">مدارس المجموعة</h2>
+                        <GroupSchools page={page} theme={theme} />
                     </section>
                 )}
 

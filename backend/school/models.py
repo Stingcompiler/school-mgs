@@ -1176,7 +1176,8 @@ class SchoolPage(models.Model):
         ('maroon', 'عنابي'), ('orange', 'برتقالي'),
     ]
     # How the page is laid out; each school picks one (site/schoolPage/).
-    LAYOUTS = [('classic', 'كلاسيكي'), ('modern', 'عصري'), ('formal', 'رسمي')]
+    LAYOUTS = [('classic', 'كلاسيكي'), ('modern', 'عصري'), ('formal', 'رسمي'),
+               ('corporate', 'مؤسسي'), ('campus', 'مجمّع تعليمي')]
 
     school = models.OneToOneField(School, on_delete=models.CASCADE, related_name='page')
     is_published = models.BooleanField(default=False)
@@ -1190,6 +1191,8 @@ class SchoolPage(models.Model):
     highlights = models.JSONField(default=list, blank=True)  # [{"title": ..., "text": ...}]
     show_stages = models.BooleanField(default=True)
     show_student_count = models.BooleanField(default=False)
+    # Links to the owner's other schools with a live page (Enterprise groups). Off until the school turns it on.
+    show_group = models.BooleanField(default=False)
     admissions_open = models.BooleanField(default=False)
     admissions_note = models.CharField(max_length=300, blank=True)
     phone = models.CharField(max_length=30, blank=True)

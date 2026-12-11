@@ -19,6 +19,7 @@ from school.models import (
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
+    SchoolPage,
 )
 
 
@@ -1499,6 +1500,63 @@ class SchoolPageTests(TestCase):
         res = self.admin.patch('/api/school-page/', {'layout': 'neon'}, format='json')
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.public.get('/api/public/schools/rowad/').data['layout'], 'formal')
+
+    def test_page_lists_stages_with_their_grades(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.publish()
+        stages = self.public.get('/api/public/schools/rowad/').data['stages']
+        self.assertEqual([s['value'] for s in stages], ['primary', 'secondary'])
+        from school.models import GradeLevel
+        names = list(GradeLevel._base_manager.filter(school=self.school, school_stage__kind='primary', is_active=True)
+                     .order_by('order').values_list('name', flat=True))
+        self.assertTrue(names)
+        self.assertEqual(stages[0]['grades'], names)
+        # A grade the school switches off leaves the page too.
+        GradeLevel._base_manager.filter(school=self.school, name=names[0]).update(is_active=False)
+        stages = self.public.get('/api/public/schools/rowad/').data['stages']
+        self.assertNotIn(names[0], stages[0]['grades'])
+        # Another school's grades never appear.
+        other = School.objects.create(name='مدرسة أخرى', slug='other')
+        GradeLevel._base_manager.create(school=other, stage='primary', name='صف مدرسة أخرى', order=1)
+        grades = [g for s in self.public.get('/api/public/schools/rowad/').data['stages'] for g in s['grades']]
+        self.assertNotIn('صف مدرسة أخرى', grades)
+        self.admin.patch('/api/school-page/', {'show_stages': False}, format='json')
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['stages'], [])
+
+    def test_group_links_only_the_same_owners_live_pages(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.publish(layout='campus')
+        # Several schools under one owner is the Enterprise plan.
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/',
+                           {'plan': subscriptions.enterprise_plan().id}, format='json')
+        owner = User.objects.get(username='rowad_admin')
+        branch = self.console.post('/api/schools/', {'name': 'الرواد فرع بحري', 'slug': 'rowad-bahri',
+                                                     'owner': owner.id, 'plan': self.basic.id}, format='json')
+        self.assertEqual(branch.status_code, 201, branch.data)
+        stranger = self.console.post('/api/schools/', {'name': 'مدرسة غريبة', 'slug': 'stranger', 'plan': self.basic.id,
+                                                       'admin_username': 'stranger_admin',
+                                                       'admin_password': 'Stranger-pass-2026'}, format='json')
+        self.assertEqual(stranger.status_code, 201, stranger.data)
+        for school_id, username in [(branch.data['id'], None), (stranger.data['id'], 'stranger_admin')]:
+            self.console.patch(f'/api/schools/{school_id}/subscription/', {'page_addon': True}, format='json')
+            page = SchoolPage.objects.get_or_create(school_id=school_id)[0]
+            page.is_published = True
+            page.save()
+
+        # Off by default: the page does not reveal the owner's other schools.
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['group'], [])
+        self.admin.patch('/api/school-page/', {'show_group': True}, format='json')
+        group = self.public.get('/api/public/schools/rowad/').data['group']
+        self.assertEqual([g['slug'] for g in group], ['rowad-bahri'])
+        # The branch's page lists the first school back, through the same owner.
+        branch_page = SchoolPage.objects.get(school_id=branch.data['id'])
+        branch_page.show_group = True
+        branch_page.save()
+        self.assertEqual([g['slug'] for g in self.public.get('/api/public/schools/rowad-bahri/').data['group']], ['rowad'])
+        # An unpublished branch drops out.
+        branch_page.is_published = False
+        branch_page.save()
+        self.assertEqual(self.public.get('/api/public/schools/rowad/').data['group'], [])
 
     def test_plans_seeded_with_the_page_feature(self):
         self.assertFalse(self.basic.includes_page)

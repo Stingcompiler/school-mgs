@@ -130,3 +130,79 @@ export function PlatformFooter({ className = 'border-t border-gray-100 text-gray
         </footer>
     );
 }
+
+/** The Arabic word for a count: [one, two, three to ten, eleven and up]. */
+export function countWord(n, [one, two, few, many]) {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    return n <= 10 ? few : many;
+}
+
+/** «صف واحد»، «صفّان»، «٣ صفوف»، «١١ صفاً». */
+export function gradeCount(n) {
+    return n <= 2 ? countWord(n, ['صف واحد', 'صفّان']) : `${n} ${countWord(n, [, , 'صفوف', 'صفاً'])}`;
+}
+
+/**
+ * The school's stages and their classes, as set up in the dashboard.
+ * `cards` puts each stage in a card; `rows` lists them one under another.
+ */
+export function StagesList({ page, theme, variant = 'cards' }) {
+    if (variant === 'rows') {
+        return (
+            <ul className="divide-y divide-gray-200 border-y border-gray-200">
+                {page.stages.map((s) => (
+                    <li key={s.value} className="py-5 grid sm:grid-cols-[12rem_1fr] gap-3">
+                        <div>
+                            <h3 className="font-extrabold text-gray-900 text-lg">{s.label}</h3>
+                            <p className="text-sm text-gray-600">{gradeCount(s.grades.length)}</p>
+                        </div>
+                        <ul className="flex flex-wrap gap-2">
+                            {s.grades.map((g) => (
+                                <li key={g} className="rounded-lg px-3 py-1.5 text-sm font-medium" style={{ background: theme.tint, color: theme.ink }}>{g}</li>
+                            ))}
+                        </ul>
+                    </li>
+                ))}
+            </ul>
+        );
+    }
+    return (
+        <div className={`grid gap-4 ${page.stages.length > 1 ? 'sm:grid-cols-2' : ''} ${page.stages.length > 2 ? 'lg:grid-cols-3' : ''}`}>
+            {page.stages.map((s) => (
+                <section key={s.value} className="rounded-2xl ring-1 ring-gray-200 bg-white p-5 border-t-4" style={{ borderTopColor: theme.main }}>
+                    <div className="flex items-baseline justify-between gap-3">
+                        <h3 className="font-extrabold text-gray-900 text-lg">{s.label}</h3>
+                        <span className="text-sm text-gray-600 shrink-0">{gradeCount(s.grades.length)}</span>
+                    </div>
+                    <ul className={`mt-4 ${page.stages.length === 1 ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-2' : 'space-y-2'}`}>
+                        {s.grades.map((g) => (
+                            <li key={g} className="flex items-center gap-2 text-gray-700">
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: theme.main }} aria-hidden />{g}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ))}
+        </div>
+    );
+}
+
+/** The owner's other schools with a live page, when the school chose to show them. */
+export function GroupSchools({ page, theme }) {
+    return (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {page.group.map((g) => (
+                <li key={g.slug}>
+                    <Link to={`/s/${g.slug}`} className="h-full flex items-center gap-4 rounded-2xl ring-1 ring-gray-200 bg-white p-4 hover:ring-gray-300">
+                        <Logo page={g} theme={theme} className="w-14 h-14 ring-1 ring-gray-200" rounded="rounded-xl" />
+                        <span className="min-w-0">
+                            <span className="block font-bold text-gray-900">{g.name}</span>
+                            {g.tagline && <span className="block text-sm text-gray-600 truncate">{g.tagline}</span>}
+                        </span>
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}

@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import leads, subscriptions
-from .models import ContactMessage, School, SchoolPage, Stage
+from .models import ContactMessage, GradeLevel, School, SchoolOwnership, SchoolPage, StaffProfile
 from .permissions import ADMIN, RolePermission
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -32,6 +32,37 @@ def is_live(page):
 
 def _image_url(field):
     return field.url if field else ''
+
+
+def _stages_with_grades(school):
+    """The school's active stages, each with its active grades, as set up in the dashboard."""
+    grades = (GradeLevel._base_manager.filter(school=school, is_active=True, school_stage__is_active=True)
+              .select_related('school_stage').order_by('school_stage__order', 'school_stage_id', 'order'))
+    stages = {}
+    for grade in grades:
+        stage = grade.school_stage
+        entry = stages.setdefault(stage.pk, {'value': stage.kind or str(stage.pk), 'label': stage.name, 'grades': []})
+        entry['grades'].append(grade.name)
+    return list(stages.values())
+
+
+def _group_pages(page):
+    """
+    The other schools run by this school's owner(s) whose page is live.
+    Filtered by school explicitly: this is a public view with no current school.
+    """
+    school = page.school
+    owners = set(StaffProfile.objects.filter(school=school, role=StaffProfile.ROLE_ADMIN).values_list('user_id', flat=True))
+    owners |= set(SchoolOwnership.objects.filter(school=school).values_list('user_id', flat=True))
+    if not owners:
+        return []
+    ids = set(StaffProfile.objects.filter(user_id__in=owners, role=StaffProfile.ROLE_ADMIN).values_list('school_id', flat=True))
+    ids |= set(SchoolOwnership.objects.filter(user_id__in=owners).values_list('school_id', flat=True))
+    ids.discard(school.pk)
+    pages = (SchoolPage.objects.filter(school_id__in=ids, is_published=True, school__is_active=True)
+             .select_related('school').order_by('school__name'))
+    return [{'slug': p.school.slug, 'name': p.school.name, 'tagline': p.tagline, 'logo': _image_url(p.logo)}
+            for p in pages if is_live(p)]
 
 
 def public_payload(page):
@@ -58,12 +89,13 @@ def public_payload(page):
         'accept_messages': page.accept_messages,
         'portal': subscriptions.portal_enabled(school),
         'stages': [],
+        'group': [],
         'students': None,
     }
     if page.show_stages:
-        stages = Stage._base_manager.filter(school=school, is_active=True,
-                                            grades__is_active=True).distinct().order_by('order', 'id')
-        data['stages'] = [{'value': s.kind or str(s.pk), 'label': s.name} for s in stages]
+        data['stages'] = _stages_with_grades(school)
+    if page.show_group:
+        data['group'] = _group_pages(page)
     if page.show_student_count:
         data['students'] = subscriptions.usage(school)['students']
     return data
@@ -155,7 +187,7 @@ class SchoolPageSerializer(serializers.ModelSerializer):
     class Meta:
         model = SchoolPage
         fields = ['is_published', 'tagline', 'about', 'founded_year', 'theme', 'layout', 'logo', 'cover', 'highlights',
-                  'show_stages', 'show_student_count', 'admissions_open', 'admissions_note', 'phone', 'whatsapp',
+                  'show_stages', 'show_student_count', 'show_group', 'admissions_open', 'admissions_note', 'phone', 'whatsapp',
                   'email', 'address', 'map_url', 'facebook_url', 'accept_messages', 'updated_at']
         read_only_fields = ['updated_at']
         extra_kwargs = {'founded_year': {'min_value': 1800, 'max_value': 2100}}
