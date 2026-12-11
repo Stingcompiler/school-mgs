@@ -1,0 +1,132 @@
+/** Pieces every school page layout shares: contact form, contact list, facts, footer. */
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+    CalendarDays, CheckCircle2, Facebook, GraduationCap, Loader2, Mail, MapPin, MessageCircle, Phone, Send, Users,
+} from 'lucide-react';
+import api from '../../api';
+import BrandMark from '../../components/BrandMark';
+import { PLATFORM_NAME } from '../../lib/brand';
+import { Field, fieldClass, Honeypot, readErrors } from '../forms';
+
+export function NotFound() {
+    return (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center" dir="rtl">
+            <BrandMark className="w-14 h-14" />
+            <h1 className="text-2xl font-extrabold text-gray-900">هذه الصفحة غير متاحة</h1>
+            <p className="text-gray-600">ربما لم تُنشر بعد، أو تغيّر رابطها.</p>
+            <Link to="/schools" className="text-primary-700 font-bold">تصفّح المدارس على {PLATFORM_NAME}</Link>
+        </div>
+    );
+}
+
+/** Founded, students, stages: only what the school chose to show. */
+export function pageFacts(page) {
+    return [
+        page.founded_year && { icon: CalendarDays, label: 'تأسست', value: page.founded_year },
+        page.students !== null && page.students > 0 && { icon: Users, label: 'طالب وطالبة', value: page.students.toLocaleString('ar-SD') },
+        page.stages.length > 0 && { icon: GraduationCap, label: 'المراحل', value: page.stages.map((s) => s.label).join(' · ') },
+    ].filter(Boolean);
+}
+
+export const hasContact = (page, wa) => Boolean(page.phone || wa || page.email || page.address || page.map_url || page.facebook_url);
+
+export function Logo({ page, theme, className = 'w-28 h-28', rounded = 'rounded-2xl' }) {
+    return (
+        <div className={`${className} ${rounded} bg-white flex items-center justify-center overflow-hidden shrink-0`}>
+            {page.logo
+                ? <img src={page.logo} alt={page.name} className="w-full h-full object-contain p-2" />
+                : <GraduationCap className="w-1/2 h-1/2" style={{ color: theme.main }} />}
+        </div>
+    );
+}
+
+export function ContactList({ page, theme, wa }) {
+    const icon = (Icon) => <Icon className="w-5 h-5 shrink-0" style={{ color: theme.main }} aria-hidden />;
+    return (
+        <div className="space-y-4">
+            <ul className="space-y-3 text-gray-700">
+                {page.phone && <li><a href={`tel:${page.phone}`} className="flex items-center gap-3 hover:underline">{icon(Phone)} <span dir="ltr">{page.phone}</span></a></li>}
+                {wa && <li><a href={wa} target="_blank" rel="noreferrer" className="flex items-center gap-3 hover:underline">{icon(MessageCircle)} واتساب</a></li>}
+                {page.email && <li><a href={`mailto:${page.email}`} className="flex items-center gap-3 hover:underline">{icon(Mail)} <span dir="ltr">{page.email}</span></a></li>}
+                {page.address && <li className="flex items-center gap-3">{icon(MapPin)} {page.address}</li>}
+                {page.facebook_url && <li><a href={page.facebook_url} target="_blank" rel="noreferrer" className="flex items-center gap-3 hover:underline">{icon(Facebook)} صفحتنا على فيسبوك</a></li>}
+            </ul>
+            {page.map_url && (
+                <a href={page.map_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl font-bold" style={{ background: theme.tint, color: theme.ink }}>
+                    <MapPin className="w-4 h-4" aria-hidden /> الموقع على الخريطة
+                </a>
+            )}
+        </div>
+    );
+}
+
+export function MessageForm({ slug, theme }) {
+    const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });
+    const [website, setWebsite] = useState('');
+    const [errors, setErrors] = useState({});
+    const [error, setError] = useState('');
+    const [sent, setSent] = useState('');
+    const [sending, setSending] = useState(false);
+    const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setErrors({});
+        setError('');
+        setSending(true);
+        try {
+            const res = await api.sendSchoolPageMessage(slug, { ...form, website });
+            setSent(res.message);
+        } catch (err) {
+            const { fields, message } = readErrors(err);
+            setErrors(fields);
+            setError(message);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    if (sent) {
+        return (
+            <div className="text-center py-10">
+                <CheckCircle2 className="w-12 h-12 mx-auto" style={{ color: theme.main }} />
+                <p className="mt-4 font-bold text-gray-800">{sent}</p>
+            </div>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} noValidate className="grid sm:grid-cols-2 gap-4 relative">
+            <Field label="الاسم" required error={errors.name}>
+                <input className={fieldClass} value={form.name} onChange={set('name')} maxLength={200} autoComplete="name" />
+            </Field>
+            <Field label="رقم الهاتف" error={errors.phone}>
+                <input className={fieldClass} value={form.phone} onChange={set('phone')} inputMode="tel" dir="ltr" placeholder="0912345678" maxLength={20} />
+            </Field>
+            <Field label="البريد الإلكتروني" hint="أو اترك رقم الهاتف" error={errors.email} className="sm:col-span-2">
+                <input className={fieldClass} type="email" value={form.email} onChange={set('email')} dir="ltr" />
+            </Field>
+            <Field label="رسالتك" required error={errors.message} className="sm:col-span-2">
+                <textarea className={`${fieldClass} min-h-[120px]`} value={form.message} onChange={set('message')} maxLength={3000}
+                    placeholder="استفسار عن التسجيل أو الرسوم أو غير ذلك" />
+            </Field>
+            <Honeypot value={website} onChange={setWebsite} />
+            {error && <p className="sm:col-span-2 rounded-xl bg-red-50 text-red-700 text-sm px-4 py-3">{error}</p>}
+            <button type="submit" disabled={sending} style={{ background: theme.main }}
+                className="sm:col-span-2 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white font-bold shadow-sm hover:opacity-95 disabled:opacity-60">
+                {sending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />} أرسل إلى إدارة المدرسة
+            </button>
+        </form>
+    );
+}
+
+export function PlatformFooter({ className = 'border-t border-gray-100 text-gray-600' }) {
+    return (
+        <footer className={`py-6 text-center text-sm ${className}`}>
+            <Link to="/" className="inline-flex items-center gap-2 hover:underline">
+                <BrandMark className="w-5 h-5" /> صفحة على منصة {PLATFORM_NAME}
+            </Link>
+        </footer>
+    );
+}

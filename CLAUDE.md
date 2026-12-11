@@ -14,7 +14,8 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `request_views.py` (trial/quote requests), `subscriptions.py` and
   `operator_auth.py` (the platform operator), `tenancy.py`, `permissions.py`.
 - `frontend/` — React + Vite + Tailwind 3.
-  - `src/site/` public website, `src/pages/dashboard/` school dashboard,
+  - `src/site/` public website (a school's own page: one file per layout in
+    `site/schoolPage/`, listed in `lib/schoolLayouts.js`), `src/pages/dashboard/` school dashboard,
     `src/portal/` parent portal, `src/components/` shared pieces.
   - `src/lib/brand.js` platform name, contact details, `TRIAL_DAYS`.
   - `src/lib/format.js` labels, money/date formatting, input classes.
