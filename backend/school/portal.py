@@ -468,7 +468,7 @@ class PortalFeesView(PortalView):
                            'remaining': _money(totals['remaining'])},
                 'charges': _charges(chosen, today),
                 'receipts': [{
-                    'id': r.pk, 'receipt_number': str(r.receipt_number), 'amount': _money(r.amount),
+                    'id': r.pk, 'number': r.number, 'amount': _money(r.amount),
                     'method_display': r.payment.get_method_display(), 'paid_at': r.payment.paid_at,
                     'voided': r.payment.voided_at is not None,
                 } for r in receipts],
@@ -491,7 +491,7 @@ class PortalReceiptView(PortalView):
             allocations = [{'description': a.charge.description, 'amount': _money(a.amount)}
                            for a in payment.allocations.select_related('charge')]
         return Response({
-            'id': receipt.pk, 'receipt_number': str(receipt.receipt_number),
+            'id': receipt.pk, 'number': receipt.number,
             'school': _school_info(request.portal_account.school),
             'student_name': receipt.student.name, 'student_code': receipt.student.student_code,
             'year': payment.enrollment.academic_year.name, 'grade': payment.enrollment.grade_level.name,

@@ -95,7 +95,7 @@ function ReceiptView() {
                 <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <h1 className="text-xl font-bold">{schoolName}</h1>
                     <h2 className="text-lg font-bold mt-1">إيصال استلام مبلغ</h2>
-                    <p className="font-mono text-xs text-gray-500 mt-2 break-all">رقم الإيصال: {receipt.receipt_number}</p>
+                    <p className="text-sm text-gray-600 mt-2 print:text-black">رقم الإيصال: <bdi className="font-bold text-gray-900" dir="ltr">{receipt.number}</bdi></p>
                 </div>
 
                 <Row label="اسم الطالب" value={receipt.student_name} />

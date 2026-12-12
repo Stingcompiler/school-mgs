@@ -104,7 +104,7 @@ function Finance() {
                                 <ul className="divide-y divide-gray-200 md:hidden">
                                     {receipts.map((r) => <li key={r.id} className="px-4 py-3">
                                         <Link to={`/dashboard/receipts/${r.id}`} className="flex items-baseline justify-between gap-3 text-sm text-primary-700">
-                                            <span className="min-w-0">إيصال <bdi className="font-mono text-xs break-all">{r.receipt_number}</bdi></span>
+                                            <span className="min-w-0">إيصال رقم <bdi dir="ltr">{r.number}</bdi></span>
                                             <strong className="shrink-0">{formatMoney(r.amount)} ج.س</strong>
                                         </Link>
                                         <div className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600">
@@ -117,6 +117,7 @@ function Finance() {
                                 <table className="hidden md:table w-full">
                                     <thead className="bg-gray-50 border-b border-gray-100">
                                         <tr>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">رقم الإيصال</th>
                                             <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>
                                             <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">مبلغ الدفعة</th>
                                             <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">الطريقة</th>
@@ -128,6 +129,7 @@ function Finance() {
                                     <tbody className="divide-y divide-gray-100">
                                         {receipts.map((r) => (
                                             <tr key={r.id} className={r.voided_at ? 'bg-red-50/40' : 'hover:bg-gray-50'}>
+                                                <td className="px-4 py-3 font-bold text-gray-900"><bdi dir="ltr">{r.number}</bdi></td>
                                                 <td className="px-4 py-3">
                                                     <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-600">{r.student_name}</Link>
                                                     <p className="text-xs text-gray-500 font-mono">{r.student_code}</p>

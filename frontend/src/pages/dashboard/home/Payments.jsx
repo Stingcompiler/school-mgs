@@ -22,7 +22,7 @@ export function RecentPayments({ finance }) {
                                 <p className="text-sm text-gray-600">
                                     {payment.method_display} · {formatDate(payment.paid_at)}
                                 </p>
-                                {payment.receipt_id && <p className="mt-1 text-sm text-primary-700 underline">عرض الإيصال</p>}
+                                {payment.receipt_id && <p className="mt-1 text-sm text-primary-700 underline">رقم الإيصال: <bdi dir="ltr">{payment.receipt_no}</bdi></p>}
                             </div>
                             <p className="font-bold text-gray-900 whitespace-nowrap">{formatMoney(payment.amount)} ج.س</p>
                         </Link>
