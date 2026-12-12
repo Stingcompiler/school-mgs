@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { Building2, Inbox, Loader2, MessageCircle, Phone, Search } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { errorText, smallInputClass } from '../../lib/format';
+import { LOCALE, errorText, smallInputClass } from '../../lib/format';
 
 const KIND_LABELS = { trial: 'تجربة مجانية', demo: 'عرض توضيحي', question: 'استفسار', upgrade: 'ترقية الباقة' };
 const KIND_STYLES = {
@@ -21,7 +21,7 @@ const STAGES = [
     { value: 'secondary', label: 'الثانوي' },
 ];
 
-const when = (value) => new Date(value).toLocaleString('ar-SD', {
+const when = (value) => new Date(value).toLocaleString(LOCALE, {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 });
 
@@ -81,7 +81,7 @@ function ProgressForm({ lead, statuses, onSaved, notify }) {
             </div>
             <textarea className={`${smallInputClass} min-h-[70px]`} value={internal} onChange={(e) => setInternal(e.target.value)}
                 placeholder="ملاحظات داخلية، لا يراها العميل" />
-            <button disabled={saving} className="px-4 py-2 rounded-lg gradient-primary text-white text-sm font-bold disabled:opacity-60">
+            <button disabled={saving} className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold disabled:opacity-60">
                 {saving ? 'جارٍ الحفظ…' : 'حفظ'}
             </button>
         </form>
@@ -184,7 +184,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
             </div>
             {lead.email && !owner && <p className="text-xs text-gray-500">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
             <div className="flex gap-2">
-                <button disabled={saving} className="px-4 py-2 rounded-lg gradient-primary text-white text-sm font-bold disabled:opacity-60">
+                <button disabled={saving} className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold disabled:opacity-60">
                     {saving ? 'جارٍ الإنشاء…' : 'إنشاء المدرسة'}
                 </button>
                 <button type="button" onClick={() => setOpen(false)} className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 text-sm">إلغاء</button>
@@ -196,7 +196,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
 function Detail({ lead, statuses, plans, onSaved, notify }) {
     const wa = whatsappLink(lead.phone);
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-6 space-y-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <div className="flex items-center gap-2">
@@ -309,14 +309,14 @@ export default function PlatformRequests() {
             <div className="flex flex-wrap gap-2">
                 {tabs.map((t) => (
                     <button key={t.value || 'all'} onClick={() => setFilter((f) => ({ ...f, status: t.value }))}
-                        className={`px-3 py-1.5 rounded-lg text-sm font-medium ${filter.status === t.value ? 'gradient-primary text-white' : 'bg-white text-gray-600 shadow-sm hover:bg-gray-50'}`}>
+                        className={`px-3 py-1.5 rounded-lg text-sm font-medium ${filter.status === t.value ? 'bg-primary-700 text-white' : 'bg-white text-gray-600 shadow-sm hover:bg-gray-50'}`}>
                         {t.label}{t.count !== undefined && <span className="opacity-70"> ({t.count})</span>}
                     </button>
                 ))}
             </div>
 
             <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6 items-start">
-                <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                     <div className="p-3 border-b border-gray-100 flex gap-2">
                         <div className="relative flex-1">
                             <Search className="w-4 h-4 text-gray-500 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -360,7 +360,7 @@ export default function PlatformRequests() {
                 {selected ? (
                     <Detail lead={selected} statuses={data.statuses} plans={plans} onSaved={onSaved} notify={notify} />
                 ) : data && data.results.length > 0 ? null : (
-                    <div className="hidden lg:block bg-white rounded-2xl shadow-lg p-10 text-center text-gray-400">
+                    <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-400">
                         تصل الطلبات من صفحات «احجز تجربة» و«تواصل معنا» في موقع المنصة.
                     </div>
                 )}

@@ -112,9 +112,35 @@ export const PLATFORM_EVENT_LABELS = {
     portal_addon_off: 'إلغاء بوابة أولياء الأمور',
 };
 
+// Arabic words with Latin digits everywhere (12/12/2026, 1,575,000), so dates,
+// amounts, codes and phone numbers read the same on every screen.
+export const LOCALE = 'ar-SD-u-nu-latn';
+
 export function formatDate(value) {
     if (!value) return '-';
-    return new Date(value).toLocaleDateString('ar-SD');
+    return new Date(value).toLocaleDateString(LOCALE);
+}
+
+/** Date and time; `options` as for toLocaleString (default: medium date, short time). */
+export function formatDateTime(value, options = { dateStyle: 'medium', timeStyle: 'short' }) {
+    if (!value) return '-';
+    return new Date(value).toLocaleString(LOCALE, options);
+}
+
+export const formatNumber = (n) => Number(n || 0).toLocaleString(LOCALE);
+
+/** Arabic counted noun: [one, two, 3-10, 11+]. */
+export function countWord(n, [one, two, few, many]) {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    return n <= 10 ? few : many;
+}
+
+export const STUDENTS = ['طالب واحد', 'طالبان', 'طلاب', 'طالباً'];
+
+/** «طالب واحد»، «طالبان»، «4 طلاب»، «12 طالباً». */
+export function countOf(n, forms) {
+    return n === 1 || n === 2 ? countWord(n, forms) : `${formatNumber(n)} ${countWord(n, forms)}`;
 }
 
 /** Error text from an api call, or the fallback for generic failures. */

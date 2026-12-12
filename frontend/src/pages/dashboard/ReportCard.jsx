@@ -54,13 +54,13 @@ function ReportCard() {
                             {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
                         </select>
                     )}
-                    <button onClick={() => window.print()} disabled={!card.exams.length} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium disabled:opacity-50">
+                    <button onClick={() => window.print()} disabled={!card.exams.length} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium disabled:opacity-50">
                         <Printer className="w-5 h-5" /> طباعة
                     </button>
                 </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-lg p-8 print:shadow-none print:p-0 space-y-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-8 print:shadow-none print:p-0 space-y-6">
                 <div className="text-center border-b border-gray-200 pb-4">
                     <h1 className="text-xl font-bold text-gray-900">{schoolName}</h1>
                     <p className="text-gray-600 mt-1">كشف درجات الطالب</p>

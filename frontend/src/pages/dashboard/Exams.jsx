@@ -79,7 +79,7 @@ function ExamList({ notify }) {
     };
 
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
                 <select value={year} onChange={(e) => setFilter('year', e.target.value)} aria-label="العام الدراسي" className="px-3 py-2 rounded-lg border border-gray-200 text-sm">
                     {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
@@ -96,7 +96,7 @@ function ExamList({ notify }) {
                     <option value="published">منشور</option>
                 </select>
                 {canManage && (
-                    <button data-write onClick={() => setShowForm((v) => !v)} className="mr-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
+                    <button data-write onClick={() => setShowForm((v) => !v)} className="mr-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> امتحان جديد
                     </button>
                 )}
@@ -121,7 +121,7 @@ function ExamList({ notify }) {
                     <label className="text-sm text-gray-600">التاريخ
                         <input type="date" value={form.exam_date} onChange={(e) => setForm({ ...form, exam_date: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className="px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">إنشاء</button>
+                    <button type="submit" className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">إنشاء</button>
                     <p className="sm:col-span-5 text-xs text-gray-500">
                         تُنسخ مواد الصف ودرجاتها إلى الامتحان عند إنشائه؛ تعديل مواد الصف لاحقاً لا يغيّر امتحاناً قائماً.
                     </p>
@@ -262,7 +262,7 @@ function Curriculum({ notify }) {
 
     return (
         <div className="space-y-6">
-            <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <h2 className="font-bold text-gray-800 mb-1">مواد كل صف</h2>
                 <p className="text-sm text-gray-500 mb-4">
                     حدد المواد التي يدرسها كل صف ودرجتها الكاملة ودرجة النجاح. في الصفوف ذات التخصصات
@@ -331,13 +331,13 @@ function Curriculum({ notify }) {
                     <label className="text-sm text-gray-600">النجاح
                         <input type="number" min="0" required value={row.pass_score} onChange={(e) => setRow({ ...row, pass_score: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
+                    <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> إضافة
                     </button>
                 </form>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <h2 className="font-bold text-gray-800 mb-1">تكليف المعلمين</h2>
                 <p className="text-sm text-gray-500 mb-4">
                     المعلم حساب واحد لكل المراحل: يرى صفوفه وطلابها في لوحته، وامتحانات صفوفه فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حسابات المعلمين من الإعدادات ← المستخدمون.
@@ -384,13 +384,13 @@ function Curriculum({ notify }) {
                             ))}
                         </select>
                     </label>
-                    <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
+                    <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> تكليف
                     </button>
                 </form>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <h2 className="font-bold text-gray-800 mb-4">قائمة المواد</h2>
                 <div className="flex flex-wrap gap-2">
                     {subjects.map((s) => (
@@ -408,7 +408,7 @@ function Curriculum({ notify }) {
                 </div>
                 <form onSubmit={addSubject} className="mt-4 flex gap-3">
                     <input required value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="اسم مادة جديدة" className={smallInputClass} />
-                    <button type="submit" className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium">
+                    <button type="submit" className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> مادة
                     </button>
                 </form>

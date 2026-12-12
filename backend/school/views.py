@@ -789,6 +789,10 @@ class DashboardStatsView(views.APIView):
             counts = dict(exams.values_list('status').annotate(c=Count('id')))
             data['exams'] = {key: counts.get(key, 0) for key, _ in Exam.STATUSES}
 
+            if role != TEACHER:
+                data['exams']['awaiting_review'] = list(exams.filter(status=Exam.STATUS_SUBMITTED)
+                    .order_by('updated_at', 'pk').values('id', 'name', 'grade_level__name')[:5])
+
         if role in (ADMIN, REGISTRAR) and not limited:  # visitor messages are the whole school's
             data['unread_messages'] = ContactMessage.objects.filter(is_read=False).count()
             data['recent_messages'] = ContactMessageSerializer(
@@ -811,7 +815,7 @@ class DashboardStatsView(views.APIView):
                     voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
                 ).aggregate(s=Sum('amount'))['s'] or Decimal('0'),
                 'recent_payments': PaymentSerializer(
-                    Payment.objects.select_related(
+                    payments.select_related(
                         'enrollment__student', 'enrollment__academic_year', 'receipt'
                     ).order_by('-paid_at', '-id')[:5], many=True
                 ).data,

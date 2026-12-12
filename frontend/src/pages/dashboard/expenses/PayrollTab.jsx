@@ -38,7 +38,7 @@ export function PayrollTab({ notify }) {
                 <label className="text-sm text-gray-600">السنة
                     <input type="number" min="2000" value={period.year} onChange={(e) => setPeriod({ ...period, year: e.target.value })} className={`${smallInputClass} w-28`} />
                 </label>
-                <button type="submit" className={`${btn} gradient-primary text-white`}><Plus className="w-4 h-4" /> كشف جديد</button>
+                <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> كشف جديد</button>
             </form>
             {runs.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد كشوف بعد.</p> : (
                 <div className="overflow-x-auto">

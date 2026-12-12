@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Mail, MailOpen, Trash2, Phone, Calendar, User, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import api from '../../api';
+import { LOCALE } from '../../lib/format';
 
 function Messages() {
     const [messages, setMessages] = useState([]);
@@ -68,7 +69,7 @@ function Messages() {
     };
 
     const formatDate = (dateString) => {
-        return new Date(dateString).toLocaleDateString('ar-SD', {
+        return new Date(dateString).toLocaleDateString(LOCALE, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
@@ -135,7 +136,7 @@ function Messages() {
             </div>
 
             {/* Messages List */}
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
@@ -160,7 +161,7 @@ function Messages() {
                                     {/* Icon */}
                                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${message.is_read
                                             ? 'bg-gray-100 text-gray-500'
-                                            : 'gradient-primary text-white'
+                                            : 'bg-primary-700 text-white'
                                         }`}>
                                         {message.is_read ? (
                                             <MailOpen className="w-5 h-5" />
@@ -255,7 +256,7 @@ function Messages() {
                                                 {message.email && (
                                                     <a
                                                         href={`mailto:${message.email}?subject=رد: ${message.subject}`}
-                                                        className="flex-1 py-2.5 rounded-xl gradient-primary text-white font-medium text-center hover:opacity-90 transition-opacity"
+                                                        className="flex-1 py-2.5 rounded-xl bg-primary-700 text-white font-medium text-center hover:opacity-90 transition-opacity"
                                                     >
                                                         رد عبر البريد
                                                     </a>

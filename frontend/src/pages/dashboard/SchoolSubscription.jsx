@@ -125,7 +125,7 @@ function SchoolSubscription() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="bg-white rounded-2xl shadow-lg p-5 space-y-2">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
                     <p className="text-xs text-gray-500">الحالة</p>
                     <div className="flex items-center gap-2">
                         <StatusBadge status={sub.status} label={sub.status_display} />
@@ -144,7 +144,7 @@ function SchoolSubscription() {
                         </button>
                     </div>
                 </div>
-                <div className="bg-white rounded-2xl shadow-lg p-5 space-y-2">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
                     <p className="text-xs text-gray-500">الباقة</p>
                     <select value={sub.plan.id} disabled={busy} onChange={(e) => changePlan(e.target.value)} className={smallInputClass}>
                         {plans.filter((p) => p.is_active || p.id === sub.plan.id).map((p) => (
@@ -153,7 +153,7 @@ function SchoolSubscription() {
                     </select>
                     <p className="text-xs text-gray-500">تغيير الباقة لا يغيّر تاريخ الانتهاء؛ يطبَّق السعر الجديد في الدفعة القادمة.</p>
                 </div>
-                <div className="bg-white rounded-2xl shadow-lg p-5 space-y-3">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-3">
                     <p className="text-xs text-gray-500">الاستخدام</p>
                     <div className="flex justify-between text-sm"><span>طلاب العام الحالي</span><Usage used={sub.usage.students} limit={sub.complimentary ? null : sub.plan.max_students} /></div>
                     <div className="flex justify-between text-sm"><span>حسابات الموظفين</span><Usage used={sub.usage.staff} limit={sub.complimentary ? null : sub.plan.max_staff} /></div>
@@ -188,7 +188,7 @@ function SchoolSubscription() {
                 </div>
             </div>
 
-            <form onSubmit={recordPayment} className="bg-white rounded-2xl shadow-lg p-6 space-y-3">
+            <form onSubmit={recordPayment} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-3">
                 <h2 className="font-bold text-gray-800">تسجيل دفعة</h2>
                 <p className="text-xs text-gray-500">
                     إن كان الاشتراك سارياً تبدأ المدة من نهايته، وإلا تبدأ من اليوم.
@@ -214,10 +214,10 @@ function SchoolSubscription() {
                         <input value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} className={smallInputClass} dir="ltr" />
                     </label>
                 </div>
-                <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl gradient-primary text-white disabled:opacity-50">تسجيل الدفعة</button>
+                <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl bg-primary-700 text-white disabled:opacity-50">تسجيل الدفعة</button>
             </form>
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-x-auto">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
                 <h2 className="font-bold text-gray-800 p-4 pb-0">المدفوعات</h2>
                 {sub.payments.length === 0 ? (
                     <p className="p-4 text-sm text-gray-500">لا توجد مدفوعات بعد.</p>

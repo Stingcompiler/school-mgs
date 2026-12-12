@@ -28,9 +28,9 @@ export function SummaryTab({ notify }) {
     const t = data?.totals;
     const cards = t ? [
         { label: 'المحصّل من الرسوم', value: t.income, className: 'text-green-700' },
-        { label: 'المصروفات', value: t.expenses, className: 'text-red-600' },
-        { label: 'الرواتب المصروفة', value: t.salaries, className: 'text-red-600' },
-        { label: 'السلف', value: t.advances, className: 'text-red-600' },
+        { label: 'المصروفات', value: t.expenses, className: 'text-gray-800' },
+        { label: 'الرواتب المصروفة', value: t.salaries, className: 'text-gray-800' },
+        { label: 'السلف', value: t.advances, className: 'text-gray-800' },
         { label: 'الصافي', value: t.net, className: Number(t.net) < 0 ? 'text-red-700' : 'text-green-700' },
     ] : [];
 
@@ -49,11 +49,11 @@ export function SummaryTab({ notify }) {
                 <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
             ) : (
                 <>
-                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div className="divide-y divide-gray-200 border-y border-gray-200">
                         {cards.map((c) => (
-                            <div key={c.label} className="bg-white rounded-2xl shadow p-4">
+                            <div key={c.label} className="flex items-baseline justify-between gap-3 py-2">
                                 <p className="text-sm text-gray-500">{c.label}</p>
-                                <p className={`text-xl font-bold ${c.className}`}><span dir="ltr">{formatMoney(c.value)}</span></p>
+                                <p className={`font-bold ${c.className}`}><span dir="ltr">{formatMoney(c.value)}</span> ج.س</p>
                             </div>
                         ))}
                     </div>
@@ -79,7 +79,7 @@ export function SummaryTab({ notify }) {
                                                 <td className="py-2">{formatMoney(m.expenses)}</td>
                                                 <td className="py-2">{formatMoney(m.salaries)}</td>
                                                 <td className="py-2">{formatMoney(m.advances)}</td>
-                                                <td className={`py-2 font-bold ${Number(m.net) < 0 ? 'text-red-600' : 'text-green-700'}`}><span dir="ltr">{formatMoney(m.net)}</span></td>
+                                                <td className={`py-2 font-bold ${Number(m.net) < 0 ? 'text-gray-800' : 'text-green-700'}`}><span dir="ltr">{formatMoney(m.net)}</span></td>
                                             </tr>
                                         ))}
                                     </tbody>

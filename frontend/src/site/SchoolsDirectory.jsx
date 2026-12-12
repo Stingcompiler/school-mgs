@@ -7,7 +7,7 @@ import { fieldClass } from './forms';
 import LoadError from '../components/common/LoadError';
 
 export default function SchoolsDirectory() {
-    usePageTitle('المدارس');
+    usePageTitle('دليل المدارس');
     const [schools, setSchools] = useState(null);
     const [q, setQ] = useState('');
 
@@ -19,8 +19,8 @@ export default function SchoolsDirectory() {
 
     return (
         <SiteLayout>
-            <PageHero eyebrow="المدارس" title="مدارس على المنصة">
-                تعرّف على المدارس التي تدير أعمالها عبر المنصة، وتواصل معها مباشرة.
+            <PageHero title="دليل المدارس">
+                ابحث باسم المدرسة أو المدينة للاطلاع على المراحل والتسجيل.
             </PageHero>
             <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
                 <div className="relative max-w-md mx-auto mb-10">

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, Loader2 } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
-import { formatMoney } from '../lib/format';
+import { LOCALE, formatMoney } from '../lib/format';
 import { TRIAL_DAYS } from '../lib/brand';
 
 const INCLUDED = [
@@ -29,9 +29,9 @@ export function usePublicPlans() {
     return { plans: data?.plans || [], states: data?.states || [], loading: !data && !error, error };
 }
 
-const limit = (value, unit) => (value ? `حتى ${value.toLocaleString('ar-SD')} ${unit}` : `${unit} بلا حد`);
+const limit = (value, unit, unlimited) => (value ? `حتى ${value.toLocaleString(LOCALE)} ${unit}` : unlimited);
 
-export function PlanCards() {
+function PlanComparison() {
     const { plans, loading, error } = usePublicPlans();
 
     if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>;
@@ -43,61 +43,54 @@ export function PlanCards() {
         );
     }
 
-    // The middle plan of three (or the second) is the one most schools pick.
-    const featured = plans.length >= 3 ? Math.floor(plans.length / 2) : plans.length - 1;
-
+    const columns = [
+        ['السعر الشهري', (p) => Number(p.monthly_price) > 0 ? `${formatMoney(p.monthly_price)} ج.س` : 'حسب الطلب'],
+        ['عدد الطلاب', (p) => limit(p.max_students, 'طالب', 'عدد الطلاب غير محدود')],
+        ['حسابات الموظفين', (p) => limit(p.max_staff, 'حساب موظف', 'حسابات الموظفين غير محدودة')],
+        ['صفحة المدرسة', (p) => p.includes_page ? 'مشمولة' : 'إضافة اختيارية'],
+        ['بوابة أولياء الأمور', (p) => p.includes_portal ? 'مشمولة' : 'إضافة اختيارية'],
+        ['إدارة عدة مدارس', (p) => p.includes_multi_school ? 'مشمولة' : 'غير مشمولة'],
+    ];
+    const actions = (plan) => (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 py-1">
+            <Link to={`/trial?plan=${plan.id}`} className="py-1 font-bold text-primary-800 underline">اطلب تجربة</Link>
+            <Link to={`/trial?type=quote&plan=${plan.id}`} className="py-1 text-primary-800 underline">اطلب تسعيرة</Link>
+        </div>
+    );
     return (
-        <div className={`grid gap-6 items-stretch ${plans.length >= 3 ? 'lg:grid-cols-3' : 'md:grid-cols-2'} max-w-5xl mx-auto`}>
-            {plans.map((plan, i) => {
-                const highlight = i === featured && plans.length > 1;
-                const price = Number(plan.monthly_price);
-                return (
-                    <div key={plan.id} className={`relative rounded-2xl p-7 flex flex-col bg-white ${highlight ? 'ring-2 ring-primary-700' : 'ring-1 ring-gray-200'}`}>
-                        {highlight && (
-                            <span className="absolute -top-3 right-6 rounded-full bg-primary-700 text-white text-xs font-bold px-3 py-1">نوصي بها</span>
-                        )}
-                        <h3 className="text-xl font-extrabold text-gray-900">{plan.name}</h3>
-                        {plan.description && <p className="mt-1 text-sm text-gray-600 leading-6">{plan.description}</p>}
-                        <div className="mt-5">
-                            {price > 0 ? (
-                                <p>
-                                    <span className="text-3xl font-extrabold text-gray-900">{formatMoney(price)}</span>
-                                    <span className="text-gray-600 text-sm"> ج.س / شهرياً</span>
-                                </p>
-                            ) : (
-                                <p className="text-2xl font-extrabold text-gray-900">السعر حسب الطلب</p>
-                            )}
-                        </div>
-                        <ul className="mt-5 space-y-2 text-sm text-gray-700">
-                            <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_students, 'طالب')}</li>
-                            <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> {limit(plan.max_staff, 'حساب موظف')}</li>
-                            <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> كل مزايا إدارة المدرسة</li>
-                            <li className={`flex gap-2 ${plan.includes_page ? '' : 'text-gray-600'}`}>
-                                <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_page ? 'text-primary-600' : 'text-gray-300'}`} />
-                                {plan.includes_page ? 'صفحة تعريفية للمدرسة برابطها الخاص' : 'الصفحة التعريفية: إضافة اختيارية'}
-                            </li>
-                            <li className={`flex gap-2 ${plan.includes_portal ? '' : 'text-gray-600'}`}>
-                                <Check className={`w-4 h-4 mt-0.5 shrink-0 ${plan.includes_portal ? 'text-primary-600' : 'text-gray-300'}`} />
-                                {plan.includes_portal ? 'بوابة أولياء الأمور: الرسوم والإيصالات' : 'بوابة أولياء الأمور: إضافة اختيارية'}
-                            </li>
-                            {plan.includes_multi_school && (
-                                <li className="flex gap-2"><Check className="w-4 h-4 mt-0.5 text-primary-600 shrink-0" /> إدارة أكثر من مدرسة من حساب واحد، مع لوحة تجمع أرقامها</li>
-                            )}
-                        </ul>
-                        <div className="mt-auto pt-7 space-y-2">
-                            <Link to={`/trial?plan=${plan.id}`}
-                                className={`block text-center rounded-xl py-3 font-bold transition-all ${highlight ? 'bg-primary-700 text-white hover:bg-primary-800' : 'bg-primary-50 text-primary-800 hover:bg-primary-100'}`}>
-                                ابدأ تجربة {TRIAL_DAYS} يوماً
-                            </Link>
-                            <Link to={`/trial?type=quote&plan=${plan.id}`}
-                                className="block text-center rounded-xl py-2.5 text-sm font-bold text-primary-800 ring-1 ring-primary-300 hover:bg-primary-50 transition-colors">
-                                اطلب تسعيرة لهذه الباقة
-                            </Link>
-                            <p className="text-center text-xs text-gray-600">نرسل لك السعر خلال يوم عمل</p>
-                        </div>
-                    </div>
-                );
-            })}
+        <div className="max-w-6xl mx-auto">
+            <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-right">
+                    <caption className="sr-only">مقارنة باقات المدارس</caption>
+                    <thead><tr className="border-b-2 border-gray-300">
+                        <th scope="col" className="p-3">الباقة</th>
+                        {plans.map((p) => <th scope="col" key={p.id} className="p-3 align-top">{p.name}
+                            {p.description && <p className="text-sm font-normal text-gray-600 mt-1">{p.description}</p>}
+                        </th>)}
+                    </tr></thead>
+                    <tbody>
+                        {columns.map(([label, value]) => <tr key={label} className="border-b border-gray-200">
+                            <th scope="row" className="p-3 font-medium">{label}</th>
+                            {plans.map((p) => <td key={p.id} className="p-3">{value(p)}</td>)}
+                        </tr>)}
+                        <tr><th scope="row" className="p-3">اختر الباقة</th>
+                            {plans.map((p) => <td key={p.id} className="p-3">{actions(p)}</td>)}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div className="md:hidden divide-y divide-gray-200 border-y border-gray-200">
+                {plans.map((p) => <details key={p.id} className="py-3">
+                    <summary className="cursor-pointer py-2 font-bold">{p.name} · {columns[0][1](p)}
+                        <span className="block mt-1 text-sm font-normal text-gray-600">{columns[1][1](p)}</span>
+                    </summary>
+                    {p.description && <p className="py-2 text-sm text-gray-600">{p.description}</p>}
+                    <dl>{columns.slice(2).map(([label, value]) => <div key={label} className="flex justify-between gap-3 py-1 text-sm">
+                        <dt>{label}</dt><dd>{value(p)}</dd>
+                    </div>)}</dl>
+                    {actions(p)}
+                </details>)}
+            </div>
         </div>
     );
 }
@@ -106,15 +99,14 @@ export default function Pricing() {
     usePageTitle('الأسعار والباقات');
     return (
         <SiteLayout>
-            <PageHero eyebrow="الأسعار والباقات" title="ادفع على قدر مدرستك">
-                كل الباقات تبدأ بتجربة مجانية {TRIAL_DAYS} يوماً، وتشمل كل مزايا إدارة المدرسة. تختلف في عدد الطلاب والموظفين، وفي شمول
-                الصفحة التعريفية وبوابة أولياء الأمور (تُضافان إلى الباقة الأساسية عند الطلب)، وإدارة أكثر من مدرسة في باقة المؤسسات.
+            <PageHero title="باقات المدارس">
+                قارن عدد الطلاب وحسابات الموظفين والخدمات المشمولة. تبدأ كل باقة بتجربة مجانية لمدة {TRIAL_DAYS.toLocaleString(LOCALE)} يوماً.
             </PageHero>
             <section className="px-4 sm:px-6 pb-16 pt-6">
-                <PlanCards />
+                <PlanComparison />
             </section>
             <section className="max-w-4xl mx-auto px-4 sm:px-6 pb-20">
-                <div className="rounded-2xl bg-gray-50 p-8">
+                <div className="border-t border-gray-200 pt-6">
                     <h2 className="text-xl font-extrabold text-gray-900">في كل باقة</h2>
                     <ul className="mt-5 grid sm:grid-cols-2 gap-3 text-gray-700">
                         {INCLUDED.map((t) => (

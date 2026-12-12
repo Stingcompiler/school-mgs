@@ -81,7 +81,7 @@ function Finance() {
 
             {error && <div className="p-4 rounded-xl bg-red-50 text-red-600">{error}</div>}
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
@@ -101,7 +101,20 @@ function Finance() {
                             <p className="text-center text-gray-500 py-16">لا توجد إيصالات في هذا العام</p>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full">
+                                <ul className="divide-y divide-gray-200 md:hidden">
+                                    {receipts.map((r) => <li key={r.id} className="px-4 py-3">
+                                        <Link to={`/dashboard/receipts/${r.id}`} className="flex items-baseline justify-between gap-3 text-sm text-primary-700">
+                                            <span className="min-w-0">إيصال <bdi className="font-mono text-xs break-all">{r.receipt_number}</bdi></span>
+                                            <strong className="shrink-0">{formatMoney(r.amount)} ج.س</strong>
+                                        </Link>
+                                        <div className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600">
+                                            <Link to={`/dashboard/students/${r.student}`} className="underline">{r.student_name}</Link>
+                                            <span>{r.method_display} · {formatDate(r.paid_at)}</span>
+                                            {r.voided_at && <strong className="text-red-700">ملغى</strong>}
+                                        </div>
+                                    </li>)}
+                                </ul>
+                                <table className="hidden md:table w-full">
                                     <thead className="bg-gray-50 border-b border-gray-100">
                                         <tr>
                                             <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>

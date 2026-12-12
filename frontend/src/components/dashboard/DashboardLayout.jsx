@@ -62,7 +62,7 @@ function DashboardLayout() {
 
     // Stop write actions before they reach the server, with the reason.
     const blockWrites = (e) => {
-        if (!readOnly) return;
+        if (!readOnly || (e.type === 'submit' && e.target.matches('form[role="search"]'))) return;
         const target = e.type === 'submit' ? e.target : e.target.closest?.('[data-write]');
         if (!target) return;
         e.preventDefault();
@@ -196,7 +196,7 @@ function DashboardLayout() {
                             <ColorModeSwitch className="mt-2 flex-wrap" />
                         </div>
                         <div className="flex items-center gap-3 mb-4 px-4">
-                            <div className="w-10 h-10 rounded-xl gradient-accent flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-xl bg-accent-600 flex items-center justify-center">
                                 <span className="text-white font-bold">
                                     {user?.username?.[0]?.toUpperCase() || 'A'}
                                 </span>
@@ -221,8 +221,8 @@ function DashboardLayout() {
             {/* Main Content */}
             <div className="flex-1 min-w-0 flex flex-col min-h-screen">
                 {/* Top Bar */}
-                <header className="bg-white shadow-sm sticky top-0 z-30 print:hidden">
-                    <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
+                <header className="bg-white border-b border-gray-200 sticky top-0 z-30 print:hidden">
+                    <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 sm:py-3">
                         <button
                             ref={menuButton}
                             type="button"
@@ -230,17 +230,22 @@ function DashboardLayout() {
                             aria-label="فتح القائمة"
                             aria-expanded={sidebarOpen}
                             aria-controls="dashboard-nav"
-                            className="lg:hidden p-2 rounded-lg hover:bg-gray-100"
+                            className="lg:hidden p-2 rounded-lg text-gray-800 hover:bg-gray-100"
                         >
                             <Menu className="w-6 h-6" />
                         </button>
+                        {(isPlatformAdmin || !(user?.schools?.length > 1)) && (
+                            <span className="lg:hidden flex-1 truncate text-sm font-bold text-gray-800">
+                                {isPlatformAdmin ? 'إدارة المنصة' : schoolName}
+                            </span>
+                        )}
                         {/* An owner of several schools sees two pickers: they wrap on a phone. */}
                         <div className="min-w-0 flex flex-wrap items-center justify-end gap-2 sm:gap-4">
                             {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
-                            <ColorModeSwitch className="hidden sm:inline-flex" labelClass="hidden xl:inline" />
+                            <ColorModeSwitch className="hidden sm:inline-flex" />
                             <span className="hidden sm:inline text-sm text-gray-500">
-                                مرحباً، <span className="font-medium text-gray-800">{user?.username || 'Admin'}</span>
+                                {user?.username}
                             </span>
                         </div>
                     </div>

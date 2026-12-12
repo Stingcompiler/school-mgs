@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Activity, Eye, Globe2, Laptop, MousePointerClick, Smartphone, Tablet, Users } from 'lucide-react';
+import { Laptop, Smartphone, Tablet } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { formatMoney } from '../../lib/format';
+import { LOCALE, formatMoney } from '../../lib/format';
 
 const PERIODS = [
     { days: 1, label: 'اليوم' },
@@ -91,45 +91,41 @@ function PlatformAnalytics() {
             </div>
 
             {error && <p className="text-red-600">تعذر تحميل الإحصائيات.</p>}
-            {!data ? <p className="text-gray-500">جاري التحميل...</p> : <Report data={data} />}
+            {data ? <Report data={data} /> : !error && <p className="text-gray-500">جاري التحميل...</p>}
         </div>
     );
 }
 
-function Kpi({ icon: Icon, label, value, delta, hint }) {
+function Kpi({ label, value, delta, hint }) {
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-5">
-            <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                </div>
-                <div>
-                    <p className="text-xs text-gray-500">{label}</p>
-                    <p className="text-xl font-bold text-gray-800">{formatMoney(value)}</p>
-                    {delta !== null && delta !== undefined && (
-                        <p className={`text-xs ${delta >= 0 ? 'text-green-600' : 'text-red-600'}`} dir="ltr">
-                            {delta >= 0 ? '+' : ''}{delta}% <span className="text-gray-400">عن الفترة السابقة</span>
-                        </p>
-                    )}
-                    {hint && <p className="text-xs text-gray-400">{hint}</p>}
-                </div>
-            </div>
+        <div className="py-1">
+            <p className="text-xs text-gray-500">{label}</p>
+            <p className="text-xl font-bold text-gray-800">{formatMoney(value)}</p>
+            {delta !== null && delta !== undefined && (
+                <p className={`text-xs ${delta >= 0 ? 'text-green-600' : 'text-red-600'}`} dir="ltr">
+                    {delta >= 0 ? '+' : ''}{delta}% <span className="text-gray-400">عن الفترة السابقة</span>
+                </p>
+            )}
+            {hint && <p className="text-xs text-gray-400">{hint}</p>}
         </div>
     );
 }
 
 function Report({ data }) {
     const { totals, previous } = data;
+    if (!totals.views && !data.today.views && !data.live) {
+        return <p className="border-y border-gray-200 py-6 text-gray-600">لم تُسجّل زيارات في الفترة المختارة.</p>;
+    }
     const countryTotal = data.countries.reduce((sum, c) => sum + c.visitors, 0) + data.unknown_country_visitors;
     const deviceTotal = data.devices.reduce((sum, d) => sum + d.visitors, 0) || 1;
     return (
         <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                <Kpi icon={Users} label="الزوار" value={totals.visitors} delta={change(totals.visitors, previous.visitors)} />
-                <Kpi icon={MousePointerClick} label="الزيارات (الجلسات)" value={totals.sessions} delta={change(totals.sessions, previous.sessions)} />
-                <Kpi icon={Eye} label="مشاهدات الصفحات" value={totals.views} delta={change(totals.views, previous.views)} />
-                <Kpi icon={Globe2} label="زوار اليوم" value={data.today.visitors} hint={`${data.today.views} مشاهدة`} />
-                <Kpi icon={Activity} label="الآن" value={data.live} hint="خلال آخر 5 دقائق" />
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-4 gap-y-2 border-y border-gray-200 py-3">
+                <Kpi label="الزوار" value={totals.visitors} delta={change(totals.visitors, previous.visitors)} />
+                <Kpi label="الزيارات (الجلسات)" value={totals.sessions} delta={change(totals.sessions, previous.sessions)} />
+                <Kpi label="مشاهدات الصفحات" value={totals.views} delta={change(totals.views, previous.views)} />
+                <Kpi label="زوار اليوم" value={data.today.visitors} hint={`${data.today.views} مشاهدة`} />
+                <Kpi label="الآن" value={data.live} hint="خلال آخر 5 دقائق" />
             </div>
 
             {data.days > 1 && <DailyChart daily={data.daily} />}
@@ -208,7 +204,7 @@ function Report({ data }) {
 
 function Card({ title, children }) {
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h2 className="font-bold text-gray-800 mb-4">{title}</h2>
             {children}
         </div>
@@ -267,7 +263,7 @@ function DailyChart({ daily }) {
                         <div className="w-full rounded-t bg-primary-500 group-hover:bg-primary-700"
                             style={{ height: `${(d.visitors / max) * 100}%`, minHeight: d.visitors ? 3 : 1 }} />
                         <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap bg-gray-800 text-white text-xs rounded px-2 py-1 z-10" dir="rtl">
-                            {new Date(d.date).toLocaleDateString('ar-SD')}: {d.visitors} زائر، {d.views} مشاهدة
+                            {new Date(d.date).toLocaleDateString(LOCALE)}: {d.visitors} زائر، {d.views} مشاهدة
                         </div>
                     </div>
                 ))}

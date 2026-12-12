@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { AlertTriangle, Building2, Inbox, Plus, TrendingUp, Users, Wallet } from 'lucide-react';
+import { AlertTriangle, Inbox, Plus } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import {
-    PLATFORM_EVENT_LABELS, SUBSCRIPTION_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel,
-    smallInputClass,
-} from '../../lib/format';
+import { LOCALE, PLATFORM_EVENT_LABELS, SUBSCRIPTION_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, smallInputClass } from '../../lib/format';
 
 const TABS = [
     { key: 'overview', label: 'نظرة عامة' },
@@ -99,19 +96,12 @@ function Platform() {
     );
 }
 
-function Kpi({ icon: Icon, label, value, hint }) {
+function Kpi({ label, value, hint }) {
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-5">
-            <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                </div>
-                <div>
-                    <p className="text-xs text-gray-500">{label}</p>
-                    <p className="text-xl font-bold text-gray-800">{value}</p>
-                    {hint && <p className="text-xs text-gray-400">{hint}</p>}
-                </div>
-            </div>
+        <div className="py-2">
+            <dt className="text-sm text-gray-600">{label}</dt>
+            <dd className="font-bold text-xl text-gray-900">{value}</dd>
+            {hint && <dd className="text-xs text-gray-600">{hint}</dd>}
         </div>
     );
 }
@@ -122,7 +112,7 @@ function Overview({ data }) {
     return (
         <div className="space-y-6">
             {data.requests_open > 0 && (
-                <Link to="/dashboard/requests" className="flex items-center justify-between gap-3 rounded-2xl bg-white shadow-lg p-4 ring-1 ring-primary-100 hover:ring-primary-300">
+                <Link to="/dashboard/requests" className="flex items-center justify-between gap-3 border-b border-gray-200 py-3 hover:underline">
                     <span className="flex items-center gap-3 text-gray-800 font-bold">
                         <Inbox className="w-5 h-5 text-primary-600" />
                         {data.requests_new > 0 ? `${data.requests_new} طلب جديد من الموقع بانتظار التواصل` : `${data.requests_open} طلب مفتوح قيد المتابعة`}
@@ -130,45 +120,8 @@ function Overview({ data }) {
                     <span className="text-sm text-primary-700 font-bold">عرض الطلبات ←</span>
                 </Link>
             )}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <Kpi icon={Building2} label="مدارس نشطة" value={totals.active_schools}
-                    hint={totals.suspended_schools ? `${totals.suspended_schools} موقوفة` : null} />
-                <Kpi icon={Users} label="طلاب في العام الحالي" value={formatMoney(totals.students)} />
-                <Kpi icon={TrendingUp} label="الإيراد الشهري المتكرر" value={formatMoney(totals.mrr)} hint="مجموع أسعار الباقات المدفوعة السارية" />
-                <Kpi icon={Wallet} label="المحصّل هذا الشهر" value={formatMoney(totals.revenue_this_month)} />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white rounded-2xl shadow-lg p-6">
-                    <h2 className="font-bold text-gray-800 mb-4">الاشتراكات حسب الحالة</h2>
-                    <div className="flex flex-wrap gap-3">
-                        {STATUS_ORDER.map((key) => (
-                            <div key={key} className="flex items-center gap-2">
-                                <StatusBadge status={key} />
-                                <span className="font-bold text-gray-800">{byStatus[key]}</span>
-                            </div>
-                        ))}
-                    </div>
-                    <p className="text-xs text-gray-400 mt-4">
-                        بعد انتهاء الاشتراك تُمنح المدرسة {data.grace_days} أيام سماح، ثم تصبح للقراءة فقط حتى التجديد.
-                    </p>
-                </div>
-                <div className="bg-white rounded-2xl shadow-lg p-6">
-                    <h2 className="font-bold text-gray-800 mb-4">المحصّل آخر ستة أشهر</h2>
-                    <div className="flex items-end gap-1 sm:gap-3 h-32">
-                        {months.map((m) => (
-                            <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
-                                <span className="text-[10px] text-gray-500 mb-1 max-w-full truncate">{Number(m.total) ? formatMoney(m.total) : ''}</span>
-                                <div className="w-full rounded-t-md bg-primary-500" style={{ height: `${(Number(m.total) / peak) * 100}%`, minHeight: Number(m.total) ? 4 : 1 }} />
-                                <span className="text-[10px] text-gray-500 mt-1 max-w-full truncate">{monthLabel(m.month)}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </div>
-
             {attention.length > 0 && (
-                <div className="bg-white rounded-2xl shadow-lg p-6">
+                <div className="bg-white rounded-xl border border-gray-200 p-6">
                     <h2 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
                         <AlertTriangle className="w-5 h-5 text-amber-500" /> تحتاج متابعة
                     </h2>
@@ -189,7 +142,44 @@ function Overview({ data }) {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-x-auto">
+            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 border-y border-gray-200 py-1">
+                <Kpi label="مدارس نشطة" value={totals.active_schools}
+                    hint={totals.suspended_schools ? `${totals.suspended_schools} موقوفة` : null} />
+                <Kpi label="طلاب في العام الحالي" value={formatMoney(totals.students)} />
+                <Kpi label="الإيراد الشهري المتكرر (ج.س)" value={formatMoney(totals.mrr)} hint="مجموع أسعار الباقات المدفوعة السارية" />
+                <Kpi label="المحصّل هذا الشهر (ج.س)" value={formatMoney(totals.revenue_this_month)} />
+            </dl>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl border border-gray-200 p-6">
+                    <h2 className="font-bold text-gray-800 mb-4">الاشتراكات حسب الحالة</h2>
+                    <div className="flex flex-wrap gap-3">
+                        {STATUS_ORDER.map((key) => (
+                            <div key={key} className="flex items-center gap-2">
+                                <StatusBadge status={key} />
+                                <span className="font-bold text-gray-800">{byStatus[key]}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-4">
+                        بعد انتهاء الاشتراك تُمنح المدرسة {data.grace_days} أيام سماح، ثم تصبح للقراءة فقط حتى التجديد.
+                    </p>
+                </div>
+                <div className="bg-white rounded-xl border border-gray-200 p-6">
+                    <h2 className="font-bold text-gray-800 mb-4">المحصّل آخر ستة أشهر</h2>
+                    <div className="flex items-end gap-1 sm:gap-3 h-32">
+                        {months.map((m) => (
+                            <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+                                <span className="text-[10px] text-gray-500 mb-1 max-w-full truncate">{Number(m.total) ? formatMoney(m.total) : ''}</span>
+                                <div className="w-full rounded-t-md bg-primary-500" style={{ height: `${(Number(m.total) / peak) * 100}%`, minHeight: Number(m.total) ? 4 : 1 }} />
+                                <span className="text-[10px] text-gray-500 mt-1 max-w-full truncate">{monthLabel(m.month)}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead className="bg-gray-50 text-gray-500">
                         <tr>
@@ -267,7 +257,7 @@ function Plans({ plans, reload, notify }) {
 
     return (
         <div className="space-y-4">
-            <div className="bg-white rounded-2xl shadow-lg overflow-x-auto">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead className="bg-gray-50 text-gray-500">
                         <tr>
@@ -309,7 +299,7 @@ function Plans({ plans, reload, notify }) {
             </p>
 
             {editing ? (
-                <form onSubmit={save} className="bg-white rounded-2xl shadow-lg p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <form onSubmit={save} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                     <label className="text-sm text-gray-600">اسم الباقة
                         <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
                     </label>
@@ -338,7 +328,7 @@ function Plans({ plans, reload, notify }) {
                         Enterprise: يدير المالك أكثر من مدرسة من حساب واحد (لكل مدرسة اشتراكها)
                     </label>
                     <div className="flex gap-2 lg:col-span-5">
-                        <button type="submit" className="px-5 py-2 rounded-xl gradient-primary text-white">حفظ</button>
+                        <button type="submit" className="px-5 py-2 rounded-xl bg-primary-700 text-white">حفظ</button>
                         <button type="button" onClick={() => setEditing(null)} className="px-5 py-2 rounded-xl bg-gray-100 text-gray-700">إلغاء</button>
                     </div>
                 </form>
@@ -354,7 +344,7 @@ function Plans({ plans, reload, notify }) {
 export function Events({ events }) {
     if (!events.length) return <p className="text-gray-500 text-sm">لا توجد عمليات بعد.</p>;
     return (
-        <div className="bg-white rounded-2xl shadow-lg divide-y divide-gray-100">
+        <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
             {events.map((e) => (
                 <div key={e.id} className="p-3 flex flex-wrap justify-between gap-2 text-sm">
                     <div>
@@ -362,7 +352,7 @@ export function Events({ events }) {
                         {e.school_name && <span className="text-gray-500"> · {e.school_name}</span>}
                         {e.details && <p className="text-xs text-gray-500 mt-0.5">{e.details}</p>}
                     </div>
-                    <span className="text-xs text-gray-400">{e.user_name} · {new Date(e.created_at).toLocaleString('ar-SD')}</span>
+                    <span className="text-xs text-gray-400">{e.user_name} · {new Date(e.created_at).toLocaleString(LOCALE)}</span>
                 </div>
             ))}
         </div>

@@ -54,19 +54,6 @@ body {
 }
 
 
-/* Gradient Backgrounds */
-.gradient-primary {
-  background: rgb(var(--b-primary-600));
-}
-
-.gradient-accent {
-  background: rgb(var(--b-accent-600));
-}
-
-.gradient-hero {
-  background: rgb(var(--b-primary-800));
-}
-
 /* Motion: short and calm, never in the way. Pages ease in, menus and dialogs
    rise into place, the colour mode cross-fades (lib/colorMode.js), homepage
    sections settle in as they scroll into view. All of it stops when the
@@ -97,13 +84,6 @@ html { scroll-behavior: smooth; }
   to { opacity: 1; transform: none; }
 }
 .menu-in { animation: menu-in 0.2s var(--ease-out) backwards; }
-
-/* The hero receipt comes out of the payment form, top edge first. */
-@keyframes receipt-print {
-  from { clip-path: inset(0 0 100% 0); transform: translateY(-12px); }
-  to { clip-path: inset(0 0 0 0); transform: none; }
-}
-.receipt-print { animation: receipt-print 0.9s 0.35s var(--ease-out) backwards; }
 
 /* Homepage sections: see components/common/Reveal.jsx. */
 .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out); }
@@ -188,11 +168,10 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
     print-color-adjust: exact !important;
   }
 }
-/* Faint grid behind the platform website's hero sections */
 /* Expired subscription: write actions look and behave disabled; the
    layout also stops their clicks and form submits. */
 .read-only [data-write],
-.read-only form button[type="submit"] {
+.read-only form:not([role="search"]) button[type="submit"] {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -210,29 +189,20 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
   [data-theme="dark"] img { filter: brightness(0.92); }
 }
 
-/* Glass mode: light colours, frosted surfaces over a soft green/blue backdrop.
+/* Glass mode: light colours, frosted surfaces over a muted green backdrop.
    Blur only on the big surfaces (sidebar, header, cards) to stay light on
    phones; tables and forms stay nearly opaque to keep figures readable.
    Without backdrop-filter, or when the device asks for less transparency,
    surfaces fall back to plain white. Printing is untouched (screen only). */
 @media screen {
   [data-theme="glass"] body {
-    background:
-      radial-gradient(at 12% 8%, rgb(134 239 172 / 0.55), transparent 45%),
-      radial-gradient(at 88% 18%, rgb(147 197 253 / 0.5), transparent 45%),
-      radial-gradient(at 55% 95%, rgb(196 181 253 / 0.35), transparent 50%),
-      rgb(238 245 242);
-    background-attachment: fixed;
+    background: rgb(232 239 234);
   }
   [data-theme="glass"] .min-h-screen.bg-gray-50,
   [data-theme="glass"] .min-h-screen.bg-white { background-color: transparent; }
   /* A school's own page: the backdrop takes the school's colour. */
   [data-theme="glass"] .school-page.min-h-screen {
-    background:
-      radial-gradient(at 10% 35%, color-mix(in srgb, var(--school-main) 22%, transparent), transparent 45%),
-      radial-gradient(at 90% 65%, color-mix(in srgb, var(--school-main) 16%, transparent), transparent 45%),
-      var(--school-tint);
-    background-attachment: fixed;
+    background: var(--school-tint);
   }
   /* Buttons and logos on white stay solid. */
   [data-theme="glass"] a.bg-white,
@@ -266,7 +236,7 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
 }
 
 @media print {
-  .reveal, .page-in, .receipt-print { opacity: 1 !important; transform: none !important; clip-path: none !important; animation: none !important; }
+  .reveal, .page-in { opacity: 1 !important; transform: none !important; clip-path: none !important; animation: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

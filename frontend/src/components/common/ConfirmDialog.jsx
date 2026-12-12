@@ -1,6 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react';
 
-function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, isDestructive = false }) {
+function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, confirmLabel = 'تأكيد', isDestructive = false }) {
     if (!isOpen) return null;
 
     return (
@@ -16,6 +16,7 @@ function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, isDestructi
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="إغلاق"
                         className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
                     >
                         <X className="w-5 h-5 text-gray-500" />
@@ -33,9 +34,9 @@ function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, isDestructi
                 <div className="p-6 bg-gray-50 flex gap-3">
                     <button
                         onClick={onConfirm}
-                        className={`flex-1 py-2.5 rounded-xl font-bold text-white transition-opacity hover:opacity-90 shadow-lg ${isDestructive ? 'bg-red-600 shadow-red-500/30' : 'bg-primary-600 shadow-primary-500/30'}`}
+                        className={`flex-1 py-2.5 rounded-xl font-bold text-white transition-opacity hover:opacity-90 ${isDestructive ? 'bg-red-700' : 'bg-primary-700'}`}
                     >
-                        تأكيد
+                        {confirmLabel}
                     </button>
                     <button
                         onClick={onClose}

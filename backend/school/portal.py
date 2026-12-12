@@ -213,7 +213,11 @@ def _student_summary(student, today, fees=True):
     elif e is not None:
         totals = e.totals()
         overdue = sum((float(r['remaining']) for r in _charges(e, today) if r['overdue']), 0.0)
+        latest_receipt_id = (Receipt.objects.filter(student=student, payment__enrollment=e,
+                                                    payment__voided_at__isnull=True)
+                             .order_by('-payment__paid_at', '-pk').values_list('pk', flat=True).first())
         data['enrollment'] = {
+            'latest_receipt_id': latest_receipt_id,
             'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
             'status_display': e.get_status_display(),
             'total_charges': _money(totals['total_charges']), 'total_paid': _money(totals['total_paid']),

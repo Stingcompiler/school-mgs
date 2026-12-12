@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, Loader2, Search } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { btnPrimary, PageHero, usePageTitle } from './SiteLayout';
 import { Field, fieldClass, readErrors } from './forms';
+import { LOCALE } from '../lib/format';
 
 // The usual path of a request; "closed" ends it early.
 const PATH = [
@@ -14,7 +15,7 @@ const PATH = [
     { value: 'done', label: 'مكتمل' },
 ];
 
-const formatDateTime = (value) => new Date(value).toLocaleString('ar-SD', {
+const formatDateTime = (value) => new Date(value).toLocaleString(LOCALE, {
     day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
 });
 

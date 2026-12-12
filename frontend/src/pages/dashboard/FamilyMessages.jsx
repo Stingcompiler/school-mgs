@@ -7,6 +7,7 @@ import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/f
 import { whatsappLink } from '../../lib/schoolThemes';
 import { ATTACH_ACCEPT, ATTACH_MAX } from '../../lib/openBlob';
 import { MessageBubble } from '../../portal/PortalPages';
+import SectionNav from '../../components/dashboard/SectionNav';
 import LoadError from '../../components/common/LoadError';
 
 const TABS = [
@@ -40,20 +41,13 @@ export function FamilyMessages() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">رسائل الطلاب وأولياء الأمور</h1>
-                <p className="text-gray-500">
-                    رسائل البوابة، تصل كل رسالة إلى القسم المختص بموضوعها
-                    {hasRole('admin') && summary?.avg_first_reply_hours != null && ` · متوسط زمن أول رد خلال 30 يوماً: ${summary.avg_first_reply_hours} ساعة`}
-                </p>
+                {hasRole('admin') && summary?.avg_first_reply_hours != null && (
+                    <p className="text-sm text-gray-600">متوسط زمن أول رد خلال 30 يوماً · {summary.avg_first_reply_hours} ساعة</p>
+                )}
             </div>
-            <div className="flex flex-wrap gap-2">
-                {TABS.map((t) => (
-                    <button key={t.key} onClick={() => setTab(t.key)}
-                        className={`px-4 py-2 rounded-xl font-medium text-sm ${tab === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
-                        {t.label}
-                        {t.key === 'unread' && summary?.unread > 0 && <span className="mr-1.5">({summary.unread})</span>}
-                    </button>
-                ))}
-            </div>
+            <SectionNav label="حالة الرسالة" value={tab} onChange={setTab}
+                tabs={TABS.map((item) => item.key === 'unread' && summary?.unread > 0
+                    ? { ...item, label: `${item.label} (${summary.unread})` } : item)} />
             <div className="flex flex-wrap gap-2">
                 {data?.topics?.length > 1 && (
                     <select value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="الموضوع" className={`${smallInputClass} w-auto`}>
@@ -61,14 +55,14 @@ export function FamilyMessages() {
                         {data.topics.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                     </select>
                 )}
-                <form onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }} className="relative flex-1 min-w-48">
+                <form role="search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }} className="relative flex-1 min-w-48">
                     <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم الطالب أو كوده أو العنوان"
                         aria-label="بحث في الرسائل" className={`${smallInputClass} pr-9 placeholder:text-gray-600`} />
                 </form>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 {failed ? (
                     <LoadError message="تعذر تحميل الرسائل" onRetry={() => setAttempt((n) => n + 1)} />
                 ) : data === null ? (
@@ -88,8 +82,9 @@ export function FamilyMessages() {
                                         : <span className="w-2.5 shrink-0" />}
                                     <span className="flex-1 min-w-0">
                                         <span className={`block truncate ${c.unread ? 'font-bold text-gray-900' : 'text-gray-800'}`}>{c.subject}</span>
-                                        <span className="block text-xs text-gray-500 mt-0.5">
-                                            {c.student.name}{c.student.grade && ` · ${c.student.grade}`} · {c.from} · {c.topic_display} · {formatDate(c.last_message_at)}
+                                        <span className="block text-xs text-gray-600 mt-0.5 sm:truncate">
+                                            {c.student.name}{c.student.grade && ` · ${c.student.grade}`} · {c.topic_display}
+                                            <span className="hidden sm:inline"> · {c.from} · {formatDate(c.last_message_at)}</span>
                                         </span>
                                     </span>
                                     <span className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_CLS[c.status]}`}>{c.status_display}</span>
@@ -159,7 +154,7 @@ export function FamilyConversation() {
             </Link>
             <div className="grid lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4 min-w-0">
-                    <div className="bg-white rounded-2xl shadow-lg p-5">
+                    <div className="bg-white rounded-xl border border-gray-200 p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
                                 <h1 className="text-xl font-bold text-gray-800 break-words">{c.subject}</h1>
@@ -191,7 +186,7 @@ export function FamilyConversation() {
                     </div>
 
                     {c.status !== 'closed' && (
-                        <form onSubmit={reply} className="bg-white rounded-2xl shadow-lg p-5 space-y-3">
+                        <form onSubmit={reply} className="bg-white rounded-xl border border-gray-200 p-5 space-y-3">
                             {canned.length > 0 && (
                                 <select value="" onChange={(e) => { const r = canned.find((x) => String(x.id) === e.target.value); if (r) setBody((b) => (b ? `${b}\n${r.body}` : r.body)); }}
                                     aria-label="رد جاهز" className={`${smallInputClass} w-auto`}>
@@ -216,7 +211,7 @@ export function FamilyConversation() {
                                     {file && <span className="truncate max-w-40 text-gray-600" dir="ltr">{file.name} <button type="button" onClick={() => setFile(null)} className="text-red-600 font-bold">×</button></span>}
                                 </div>
                                 <button type="submit" data-write disabled={busy}
-                                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium disabled:opacity-50">
+                                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium disabled:opacity-50">
                                     <Send className="w-4 h-4" /> {busy ? 'جاري الإرسال...' : 'إرسال الرد'}
                                 </button>
                             </div>
@@ -226,7 +221,7 @@ export function FamilyConversation() {
                 </div>
 
                 <aside className="space-y-4">
-                    <div className="bg-white rounded-2xl shadow-lg p-5 text-sm space-y-2">
+                    <div className="bg-white rounded-xl border border-gray-200 p-5 text-sm space-y-2">
                         <h2 className="font-bold text-gray-800 mb-2">الطالب</h2>
                         <p className="font-medium text-gray-800">{s.name} <span className="text-gray-400" dir="ltr">({s.code})</span></p>
                         {s.grade && <p className="text-gray-600">{s.grade} · {s.year}</p>}

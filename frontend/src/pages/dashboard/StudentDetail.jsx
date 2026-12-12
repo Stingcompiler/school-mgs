@@ -2,15 +2,16 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import FeeSummary from '../../components/common/FeeSummary';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
-import { errorText, formatDate, formatMoney } from '../../lib/format';
+import { LOCALE, errorText, formatDate, formatMoney } from '../../lib/format';
 import {
     ArrowRight, Edit, Phone, MapPin, User, BookOpen,
-    CreditCard, Shirt, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
+    CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
 } from 'lucide-react';
 
 const STATUS_STYLES = {
@@ -22,24 +23,14 @@ const STATUS_STYLES = {
     withdrawn: 'bg-red-100 text-red-700',
 };
 
-function DeliveryCard({ icon: Icon, title, status }) {
+function DeliveryStatus({ title, status }) {
     return (
-        <div className="bg-white rounded-2xl p-6 shadow-lg">
-            <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
-                <Icon className="w-5 h-5" />
-                {title}
-            </h2>
-            {status?.is_delivered ? (
-                <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-center">
-                    <p className="font-bold text-green-700">تم التسليم ✓</p>
-                    <p className="text-sm text-green-600">{status.delivered_at ? formatDate(status.delivered_at) : ''}</p>
-                </div>
-            ) : (
-                <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-center">
-                    <p className="font-medium text-gray-600">لم يتم التسليم</p>
-                    <p className="text-sm text-gray-500">يتم التسليم عند سداد القسط الأول كاملاً</p>
-                </div>
-            )}
+        <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="font-medium text-gray-800">{title}</dt>
+            <dd className="text-gray-600">
+                {status?.is_delivered ? 'تم التسليم' : 'لم يُسلّم بعد'}
+                {status?.is_delivered && status.delivered_at && ` · ${formatDate(status.delivered_at)}`}
+            </dd>
         </div>
     );
 }
@@ -129,6 +120,7 @@ function StudentDetail() {
     const enrollments = student.enrollments || [];
     const current = enrollments.find((e) => e.id === student.current_enrollment) || null;
     const shown = current || enrollments[0] || null;
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date());
     const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals.remaining), 0);
 
     return (
@@ -144,7 +136,7 @@ function StudentDetail() {
                 <h1 className="text-2xl font-bold mb-2">{schoolName}</h1>
                 <h2 className="text-xl font-bold mb-2">تقرير بيانات الطالب</h2>
                 <div className="flex justify-between mt-2 text-sm text-gray-600 px-4">
-                    <p>التاريخ: {new Date().toLocaleDateString('ar-SD')}</p>
+                    <p>التاريخ: {new Date().toLocaleDateString(LOCALE)}</p>
                     <p>العام الدراسي: {shown?.academic_year_name || '-'}</p>
                 </div>
             </div>
@@ -158,13 +150,29 @@ function StudentDetail() {
                     <div>
                         <h1 className="text-2xl font-bold text-gray-800">{student.name}</h1>
                         <p className="text-gray-500 font-mono">{student.student_code}</p>
+                        {canSeeFinance && shown && (
+                            <p className="mt-1 text-sm text-gray-700 print:hidden">
+                                المتبقي لعام <bdi>{shown.academic_year_name}</bdi> <strong>{formatMoney(shown.totals.remaining)} ج.س</strong>
+                                {enrollments.length > 1 && ` · لكل الأعوام ${formatMoney(totalOwedAllYears)} ج.س`}
+                            </p>
+                        )}
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-3 print:hidden">
+                    {canPay && (
+                        <button data-write
+                            onClick={() => setModal({ type: 'pay', enrollment: shown })}
+                            disabled={totalOwedAllYears <= 0}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                        >
+                            <CreditCard className="w-4 h-4" />
+                            تسجيل دفعة
+                        </button>
+                    )}
                     {canEditStudent && (
                         <Link data-write
                             to={`/dashboard/students/${id}/edit`}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-gray-700 hover:underline font-medium"
                         >
                             <Edit className="w-4 h-4" />
                             تعديل
@@ -172,28 +180,18 @@ function StudentDetail() {
                     )}
                     <button
                         onClick={() => window.print()}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-gray-700 hover:underline font-medium"
                     >
                         <FileText className="w-4 h-4" />
                         طباعة
                     </button>
-                    {canPay && (
-                        <button data-write
-                            onClick={() => setModal({ type: 'pay', enrollment: shown })}
-                            disabled={totalOwedAllYears <= 0}
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50"
-                        >
-                            <CreditCard className="w-4 h-4" />
-                            إضافة دفعة
-                        </button>
-                    )}
                 </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
                 <div className="lg:col-span-2 space-y-6 print:w-full">
                     {/* Personal Info Card */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4">
+                    <div className="bg-white rounded-xl p-6 border border-gray-200 print:shadow-none print:border print:border-gray-300 print:p-4">
                         <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
                             <User className="w-5 h-5 text-primary-600 print:hidden" />
                             البيانات الأساسية
@@ -244,7 +242,7 @@ function StudentDetail() {
                     </div>
 
                     {/* Academic Info Card */}
-                    <div className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4">
+                    <div className="bg-white rounded-xl p-6 border border-gray-200 print:shadow-none print:border print:border-gray-300 print:p-4">
                         <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
                             <BookOpen className="w-5 h-5 text-accent-600 print:hidden" />
                             البيانات الأكاديمية
@@ -260,11 +258,11 @@ function StudentDetail() {
                             </div>
                         )}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print:grid-cols-3">
-                            <div className="p-4 rounded-xl bg-primary-50 print:bg-transparent print:border print:border-gray-200">
+                            <div className="py-2 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-primary-600 print:text-black">الصف</p>
                                 <p className="font-bold text-primary-700 text-lg print:text-black">{shown?.grade_level_name || '-'}</p>
                             </div>
-                            <div className="p-4 rounded-xl bg-accent-50 print:bg-transparent print:border print:border-gray-200">
+                            <div className="py-2 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-accent-600 print:text-black">التخصص</p>
                                 <p className="font-bold text-accent-700 text-lg print:text-black">{shown?.has_specialization ? shown.specialization_display : '-'}</p>
                             </div>
@@ -290,7 +288,7 @@ function StudentDetail() {
 
                     {/* Enrollments by year, with their charges */}
                     {enrollments.map((enrollment) => (
-                        <div key={enrollment.id} className="bg-white rounded-2xl p-6 shadow-lg print:shadow-none print:border print:border-gray-300 print:p-4 print:break-inside-avoid">
+                        <div key={enrollment.id} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 print:shadow-none print:border print:border-gray-300 print:p-4 print:break-inside-avoid">
                             <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                                 <div>
                                     <h2 className="font-bold text-gray-800 flex items-center gap-2 print:text-lg">
@@ -323,20 +321,7 @@ function StudentDetail() {
 
                             {canSeeFinance && (
                                 <>
-                                    <div className="grid grid-cols-3 gap-3 mb-4 text-center">
-                                        <div className="p-3 rounded-xl bg-gray-50">
-                                            <p className="text-xs text-gray-500">المطلوب</p>
-                                            <p className="font-bold text-gray-800">{formatMoney(enrollment.totals.total_charges)}</p>
-                                        </div>
-                                        <div className="p-3 rounded-xl bg-primary-50">
-                                            <p className="text-xs text-primary-600">المدفوع</p>
-                                            <p className="font-bold text-primary-700">{formatMoney(enrollment.totals.total_paid)}</p>
-                                        </div>
-                                        <div className="p-3 rounded-xl bg-red-50">
-                                            <p className="text-xs text-red-500">المتبقي</p>
-                                            <p className="font-bold text-red-600">{formatMoney(enrollment.totals.remaining)}</p>
-                                        </div>
-                                    </div>
+                                    <FeeSummary totals={enrollment.totals} />
                                     {Number(enrollment.totals.credit) > 0 && (
                                         <p className="text-sm text-accent-700 mb-3">رصيد دائن غير مخصص: {formatMoney(enrollment.totals.credit)} ج.س</p>
                                     )}
@@ -361,7 +346,7 @@ function StudentDetail() {
                                                 <tbody className="divide-y divide-gray-50">
                                                     {enrollment.charges.map((c) => {
                                                         const left = Number(c.remaining);
-                                                        const overdue = left > 0 && c.due_date && new Date(c.due_date) < new Date();
+                                                        const overdue = left > 0 && c.due_date && c.due_date < today;
                                                         return (
                                                             <tr key={c.id}>
                                                                 <td className="py-2">
@@ -375,7 +360,7 @@ function StudentDetail() {
                                                                 </td>
                                                                 <td className="py-2">{formatMoney(c.net_amount)}</td>
                                                                 <td className="py-2 text-primary-700">{formatMoney(c.paid)}</td>
-                                                                <td className={`py-2 font-bold ${left > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                                                <td className={`py-2 font-bold ${overdue ? 'text-red-700' : 'text-gray-800'}`}>
                                                                     {left > 0 ? formatMoney(left) : '✓'}
                                                                 </td>
                                                                 {isAdmin && (
@@ -407,43 +392,29 @@ function StudentDetail() {
 
                 {/* Sidebar */}
                 <div className="space-y-6 print:hidden">
-                    {canSeeFinance && (
-                        <div className="bg-white rounded-2xl p-6 shadow-lg">
-                            <h2 className="font-bold text-gray-800 mb-4">الملخص المالي</h2>
-                            <div className="space-y-4">
-                                <div className="flex justify-between items-center">
-                                    <span className="text-gray-500">المدفوع ({shown?.academic_year_name || '-'})</span>
-                                    <span className="font-bold text-primary-600 text-xl">{formatMoney(shown?.totals.total_paid)} ج.س</span>
-                                </div>
-                                <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
-                                    <span className="text-gray-500">المتبقي ({shown?.academic_year_name || '-'})</span>
-                                    <span className="font-bold text-red-500 text-xl">{formatMoney(shown?.totals.remaining)} ج.س</span>
-                                </div>
-                                {enrollments.length > 1 && (
-                                    <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
-                                        <span className="text-gray-500">المتبقي لكل الأعوام</span>
-                                        <span className="font-bold text-red-600">{formatMoney(totalOwedAllYears)} ج.س</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-
                     {canEditStudent && <PortalAccessCard studentId={student.id} studentName={student.name} />}
 
-                    <DeliveryCard icon={Shirt} title="حالة الزي" status={student.uniform_status} />
-                    <DeliveryCard icon={BookOpen} title="حالة الكتب" status={student.book_status} />
+                    <section className="border-y border-gray-200 py-3">
+                        <h2 className="font-bold text-gray-900">تسليم الزي والكتب</h2>
+                        <dl className="divide-y divide-gray-200">
+                            <DeliveryStatus title="الزي" status={student.uniform_status} />
+                            <DeliveryStatus title="الكتب" status={student.book_status} />
+                        </dl>
+                        {(!student.uniform_status?.is_delivered || !student.book_status?.is_delivered) && (
+                            <p className="text-sm text-gray-600">يتم التسليم بعد سداد القسط الأول كاملاً.</p>
+                        )}
+                    </section>
 
                     {canSeeFinance && (
-                        <div className="bg-white rounded-2xl p-6 shadow-lg">
+                        <div className="bg-white rounded-xl p-6 border border-gray-200">
                             <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
                                 <FileText className="w-5 h-5" />
                                 الإيصالات
                             </h2>
                             {student.receipts?.length > 0 ? (
-                                <div className="space-y-2">
+                                <div className="divide-y divide-gray-200">
                                     {student.receipts.map((receipt) => (
-                                        <div key={receipt.id} className="p-3 rounded-lg bg-gray-50 text-sm flex items-center justify-between gap-2">
+                                        <div key={receipt.id} className="py-3 text-sm flex items-center justify-between gap-2">
                                             <div className="min-w-0">
                                                 <p className={`font-bold ${receipt.voided_at ? 'text-gray-400 line-through' : 'text-primary-600'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-600 no-underline inline-block">ملغى</span>}</p>
                                                 <p className="text-gray-500 truncate">

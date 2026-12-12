@@ -64,7 +64,7 @@ function ReceiptView() {
                             <Ban className="w-4 h-4" /> {voiding ? 'جاري الإلغاء...' : 'إلغاء الإيصال'}
                         </button>
                     )}
-                    <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium">
+                    <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium">
                         <Printer className="w-4 h-4" /> طباعة الإيصال
                     </button>
                 </div>
@@ -86,7 +86,7 @@ function ReceiptView() {
                 </div>
             )}
 
-            <div className="relative overflow-hidden bg-white rounded-2xl p-8 shadow-lg print:shadow-none print:border print:border-gray-800">
+            <div className="relative overflow-hidden bg-white rounded-xl p-8 border border-gray-200 print:shadow-none print:border print:border-gray-800">
                 {receipt.voided_at && (
                     <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
                         <span className="-rotate-12 border-4 border-red-500/60 text-red-500/60 text-6xl font-extrabold px-8 py-2 rounded-2xl">ملغى</span>

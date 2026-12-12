@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../../api';
-import { Search, Plus, Eye, Trash2, Filter, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Search, Plus, Eye, Trash2, ChevronRight, ChevronLeft } from 'lucide-react';
+import LoadError from '../../components/common/LoadError';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../lib/format';
@@ -14,13 +15,18 @@ function StudentList() {
 
     const [students, setStudents] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
+    const { state } = useLocation();
+    const [search, setSearch] = useState(state?.search || '');
+    const requestId = useRef(0);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [showFilters, setShowFilters] = useState(false);
     const [levelFilter, setLevelFilter] = useState('');
     const [specFilter, setSpecFilter] = useState('');
     const [yearFilter, setYearFilter] = useState(''); // '' = current year
     const [years, setYears] = useState([]);
     const [grades, setGrades] = useState([]);
     const { hasRole } = useAuth();
+    const filtered = Boolean(search || levelFilter || yearFilter || specFilter);
     const canAdd = hasRole('admin', 'registrar');
     const canDelete = hasRole('admin');
     const showMoney = hasRole('admin', 'finance', 'registrar');
@@ -42,7 +48,9 @@ function StudentList() {
     }, [currentPage, search, levelFilter, specFilter, yearFilter]);
 
     const loadStudents = async () => {
-        setLoading(true); // Ensure loading state triggers on page change
+        const id = ++requestId.current;
+        setLoadFailed(false);
+        setLoading(true);
         try {
             const params = {
                 page: currentPage,
@@ -56,22 +64,13 @@ function StudentList() {
 
             const response = await api.getStudents(params);
 
-            // 4. Handle Response
-            // NOTE: This assumes your API returns { results: [], count: 100 }
-            // If your API returns just an array, you'll need to adjust this.
-            if (response.results) {
-                setStudents(response.results);
-                setTotalPages(Math.ceil(response.count / itemsPerPage));
-            } else {
-                // Fallback if API is not yet paginated (handles raw array)
-                setStudents(response);
-                setTotalPages(1);
-            }
-
-        } catch (error) {
-            console.error('Failed to load students:', error);
+            if (requestId.current !== id) return;
+            setStudents(response.results || response);
+            setTotalPages(response.results ? Math.ceil(response.count / itemsPerPage) : 1);
+        } catch {
+            if (requestId.current === id) setLoadFailed(true);
         } finally {
-            setLoading(false);
+            if (requestId.current === id) setLoading(false);
         }
     };
 
@@ -144,7 +143,8 @@ function StudentList() {
                 isOpen={confirmDialog.isOpen}
                 onClose={() => setConfirmDialog({ ...confirmDialog, isOpen: false })}
                 onConfirm={handleConfirmDelete}
-                title="حذف الطالب"
+                confirmLabel="حذف الطالب"
+                title={`حذف ${students.find((s) => s.id === confirmDialog.studentId)?.name || 'الطالب'}؟`}
                 message="يُحذف فقط الطالب المسجل بالخطأ (بلا مدفوعات أو درجات). لا يمكن التراجع عن هذا الإجراء."
                 isDestructive={true}
             />
@@ -153,12 +153,11 @@ function StudentList() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">الطلاب</h1>
-                    <p className="text-gray-500">إدارة بيانات الطلاب</p>
                 </div>
                 {canAdd && (
                     <Link data-write
                         to="/dashboard/students/new"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium hover:opacity-90 transition-opacity"
                     >
                         <Plus className="w-5 h-5" />
                         إضافة طالب
@@ -167,70 +166,79 @@ function StudentList() {
             </div>
 
             {/* Filters */}
-            <div className="bg-white rounded-2xl p-4 shadow-lg">
-                <div className="flex flex-col md:flex-row gap-4">
+            <div className="bg-white rounded-xl p-4 border border-gray-200">
+                <div className="flex flex-col xl:flex-row gap-3">
                     {/* Search */}
-                    <div className="flex-1 relative">
+                    <div className="flex-1 min-w-0 relative">
                         <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
                         <input
                             type="text"
                             aria-label="بحث عن طالب"
-                            placeholder="بحث عن طالب..."
+                            placeholder="اسم الطالب أو كوده أو هاتف ولي الأمر"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="w-full pr-12 pl-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all placeholder:text-gray-600"
+                            className="w-full text-sm pr-11 pl-2 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all placeholder:text-gray-600"
                         />
                     </div>
 
-                    {/* Level Filter */}
-                    <select
-                        value={levelFilter}
-                        onChange={(e) => setLevelFilter(e.target.value)}
-                        className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                    >
-                        <option value="">جميع الصفوف</option>
-                        {grades.map((g) => (
-                            <option key={g.id} value={g.id}>{g.name}</option>
-                        ))}
-                    </select>
+                    <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)} className="md:hidden self-start text-sm font-bold text-primary-700">تصفية{(levelFilter || specFilter || yearFilter) && ' · مفعّلة'}</button>
+                    <div className={`${showFilters ? 'flex' : 'hidden'} flex-col gap-2 md:flex md:flex-row md:flex-wrap`}>
+                        <select
+                            aria-label="الصف"
+                            value={levelFilter}
+                            onChange={(e) => setLevelFilter(e.target.value)}
+                            className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
+                        >
+                            <option value="">جميع الصفوف</option>
+                            {grades.map((g) => (
+                                <option key={g.id} value={g.id}>{g.name}</option>
+                            ))}
+                        </select>
 
-                    {/* Year Filter */}
-                    <select
-                        value={yearFilter}
-                        onChange={(e) => setYearFilter(e.target.value)}
-                        aria-label="العام الدراسي"
-                        className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                    >
-                        <option value="">العام الحالي</option>
-                        {years.filter((y) => !y.is_current).map((y) => (
-                            <option key={y.id} value={y.id}>{y.name}</option>
-                        ))}
-                        <option value="all">كل الأعوام</option>
-                    </select>
+                        {/* Year Filter */}
+                        <select
+                            value={yearFilter}
+                            onChange={(e) => setYearFilter(e.target.value)}
+                            aria-label="العام الدراسي"
+                            className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
+                        >
+                            <option value="">العام الحالي</option>
+                            {years.filter((y) => !y.is_current).map((y) => (
+                                <option key={y.id} value={y.id}>{y.name}</option>
+                            ))}
+                            <option value="all">كل الأعوام</option>
+                        </select>
 
-                    {/* Specialization Filter */}
-                    <select
-                        value={specFilter}
-                        onChange={(e) => setSpecFilter(e.target.value)}
-                        className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                    >
-                        <option value="">جميع التخصصات</option>
-                        <option value="Gen">عام</option>
-                        <option value="Sci">علمي</option>
-                        <option value="Lit">أدبي</option>
-                    </select>
+                        {/* Specialization Filter */}
+                        <select
+                            aria-label="التخصص"
+                            value={specFilter}
+                            onChange={(e) => setSpecFilter(e.target.value)}
+                            className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
+                        >
+                            <option value="">جميع التخصصات</option>
+                            <option value="Gen">عام</option>
+                            <option value="Sci">علمي</option>
+                            <option value="Lit">أدبي</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-[600px]">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col min-h-48">
                 {loading ? (
                     <div className="flex-1 flex items-center justify-center">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
                     </div>
+                ) : loadFailed ? (
+                    <LoadError message="تعذّر تحميل سجل الطلاب" onRetry={loadStudents} />
                 ) : students.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-16">
-                        <p className="text-gray-500 mb-4">لا يوجد طلاب مطابقين للبحث</p>
+                        <p className="text-gray-500 mb-4">{filtered ? 'لم نعثر على طالب بهذه البيانات.' : 'لا يوجد طلاب في سجل العام الحالي.'}</p>
+                        {filtered && <button type="button" className="font-bold text-primary-700 underline" onClick={() => {
+                            setSearch(''); setLevelFilter(''); setSpecFilter(''); setYearFilter('');
+                        }}>مسح المرشحات</button>}
                     </div>
                 ) : (
                     <>
@@ -241,24 +249,24 @@ function StudentList() {
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2 mb-1">
-                                                <p className="font-bold text-gray-800 truncate">{student.name}</p>
+                                                <Link to={`/dashboard/students/${student.id}`} className="font-bold text-gray-800 hover:underline">{student.name}</Link>
                                                 <span className="px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 text-xs font-medium shrink-0">
                                                     {gradeLabel(student)}
                                                 </span>
                                             </div>
                                             <p className="text-xs text-gray-500 font-mono mb-2">{student.student_code}</p>
                                             {showMoney && (
-                                                <div className="flex items-center gap-3 text-sm">
-                                                    <span className="text-primary-600 font-bold">{formatMoney(student.total_paid)} ج.س</span>
-                                                    <span className="text-gray-400">|</span>
-                                                    <span className="text-gray-500">المتبقي: {formatMoney(student.remaining_amount)}</span>
+                                                <div className="flex flex-wrap gap-x-3 text-sm text-gray-600">
+                                                    <span>المدفوع {formatMoney(student.total_paid)} ج.س</span>
+                                                    <span>المتبقي {formatMoney(student.remaining_amount)} ج.س</span>
                                                 </div>
                                             )}
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
                                             <Link
                                                 to={`/dashboard/students/${student.id}`}
-                                                className="p-2 rounded-lg bg-primary-50 text-primary-600"
+                                                aria-label={`فتح ملف ${student.name}`}
+                                                className="p-2 rounded-lg text-primary-700 hover:bg-primary-50"
                                             >
                                                 <Eye className="w-5 h-5" />
                                             </Link>
@@ -296,7 +304,7 @@ function StudentList() {
                                         <tr key={student.id} className="hover:bg-gray-50 transition-colors">
                                             <td className="px-4 py-4 text-sm font-mono text-gray-600">{student.student_code}</td>
                                             <td className="px-4 py-4">
-                                                <p className="font-medium text-gray-800">{student.name}</p>
+                                                <Link className="font-bold text-gray-800 hover:underline" to={`/dashboard/students/${student.id}`}>{student.name}</Link>
                                                 <p className="text-sm text-gray-500">{student.parent_name}</p>
                                             </td>
                                             <td className="px-4 py-4">
@@ -323,11 +331,11 @@ function StudentList() {
                                             <td className="hidden xl:table-cell px-4 py-4">
                                                 {student.uniform_delivered ? (
                                                     <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-sm font-medium">
-                                                        مسلم ✓
+                                                        تم التسليم
                                                     </span>
                                                 ) : (
                                                     <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-600 text-sm font-medium">
-                                                        غير مسلم
+                                                        لم يُسلّم
                                                     </span>
                                                 )}
                                             </td>
@@ -335,7 +343,8 @@ function StudentList() {
                                                 <div className="flex items-center gap-2">
                                                     <Link
                                                         to={`/dashboard/students/${student.id}`}
-                                                        className="p-2 rounded-lg hover:bg-primary-50 text-primary-600 transition-colors"
+                                                        aria-label={`فتح ملف ${student.name}`}
+                                                        className="p-2 rounded-lg hover:bg-primary-50 text-primary-700"
                                                     >
                                                         <Eye className="w-5 h-5" />
                                                     </Link>

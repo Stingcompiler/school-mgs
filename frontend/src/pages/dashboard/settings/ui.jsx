@@ -3,7 +3,7 @@
 
 export function Card({ title, children, actions }) {
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="font-bold text-gray-800">{title}</h2>
                 {actions}
@@ -15,7 +15,7 @@ export function Card({ title, children, actions }) {
 
 export function Button({ children, variant = 'primary', ...props }) {
     const styles = {
-        primary: 'gradient-primary text-white',
+        primary: 'bg-primary-700 text-white',
         light: 'bg-gray-100 text-gray-700 hover:bg-gray-200',
         danger: 'bg-red-50 text-red-600 hover:bg-red-100',
     };

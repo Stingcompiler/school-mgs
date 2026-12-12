@@ -138,7 +138,7 @@ function StudentForm() {
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 shadow-lg space-y-6">
+            <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-6">
                 {error && (
                     <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
                         <AlertCircle className="w-5 h-5 flex-shrink-0" />
@@ -285,7 +285,7 @@ function StudentForm() {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl gradient-primary text-white font-bold hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50"
+                        className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
                     >
                         {loading ? (
                             <span className="flex items-center gap-2">

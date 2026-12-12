@@ -4,7 +4,7 @@ API for subjects, exams, score entry, the review workflow and report cards.
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -212,10 +212,19 @@ class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, m
             g = a.grade_level
             row = rows.setdefault(g.pk, {
                 'grade': g.pk, 'grade_name': g.name,
-                'stage_name': g.school_stage.name if g.school_stage_id else '', 'subjects': [], 'students': [],
+                'stage_name': g.school_stage.name if g.school_stage_id else '', 'subjects': [], 'students': [], 'open_exams': [],
             })
             row['subjects'].append(a.subject.name)
         if year and rows:
+            # Match the subject and grade together, including teachers assigned to several grades.
+            assignment = TeacherAssignment.objects.filter(user=request.user, subject_id=OuterRef('subject_id'),
+                                                          grade_level_id=OuterRef('exam__grade_level_id'))
+            open_exams = (ExamSubject.objects.filter(exam__academic_year=year, exam__status=Exam.STATUS_DRAFT)
+                          .filter(Exists(assignment)).order_by('-exam__created_at', '-exam_id')
+                          .values_list('exam__grade_level_id', 'exam_id', 'exam__name').distinct())
+            for grade_id, exam_id, name in open_exams:
+                if grade_id in rows:
+                    rows[grade_id]['open_exams'].append({'id': exam_id, 'name': name})
             enrollments = Enrollment.objects.filter(academic_year=year, grade_level__in=rows).exclude(
                 status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED],
             ).select_related('student', 'grade_level').order_by('student__name')

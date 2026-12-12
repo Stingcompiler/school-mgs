@@ -90,7 +90,7 @@ export function ExpensesTab({ notify }) {
                     <label className="text-sm text-gray-600">رقم العملية
                         <input value={form.reference} required={form.method !== 'cash'} onChange={(e) => setForm({ ...form, reference: e.target.value })} className={smallInputClass} dir="ltr" />
                     </label>
-                    <button type="submit" disabled={saving} className={`${btn} gradient-primary text-white col-span-2 lg:col-span-1 disabled:opacity-50`}>
+                    <button type="submit" disabled={saving} className={`${btn} bg-primary-700 text-white col-span-2 lg:col-span-1 disabled:opacity-50`}>
                         <Plus className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : 'تسجيل'}
                     </button>
                 </form>
@@ -201,7 +201,7 @@ function CategoriesCard({ categories, reload, notify }) {
                 className="mt-4 flex gap-3"
             >
                 <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="بند جديد" className={smallInputClass} />
-                <button type="submit" className={`${btn} gradient-primary text-white shrink-0`}><Plus className="w-4 h-4" /> بند</button>
+                <button type="submit" className={`${btn} bg-primary-700 text-white shrink-0`}><Plus className="w-4 h-4" /> بند</button>
             </form>
         </Card>
     );

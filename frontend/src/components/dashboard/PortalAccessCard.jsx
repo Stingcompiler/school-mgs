@@ -62,7 +62,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
     const wa = issued?.kind === 'guardian' && whatsappLink(data.parent_phone);
 
     return (
-        <div className="bg-white rounded-2xl p-6 shadow-lg print:hidden">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 print:hidden">
             <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2">
                 <KeyRound className="w-5 h-5" /> بوابة أولياء الأمور
             </h2>

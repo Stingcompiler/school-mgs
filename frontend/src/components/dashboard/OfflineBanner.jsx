@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { CloudOff, RefreshCw } from 'lucide-react';
 import api from '../../api';
 import { OFFLINE_EVENT, discard, flush, offlineState, retry } from '../../lib/offline';
+import { LOCALE } from '../../lib/format';
 
-const timeOf = (at) => new Date(at).toLocaleString('ar-SD', { dateStyle: 'medium', timeStyle: 'short' });
+const timeOf = (at) => new Date(at).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** «امتحان نهاية العام» as a link to its sheet, when the entry says which. */
 function Where({ item }) {

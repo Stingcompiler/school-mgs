@@ -42,7 +42,7 @@ function Unauthorized() {
 
                 <button
                     onClick={handleLoginRedirect}
-                    className="w-full py-3 rounded-xl gradient-primary text-white font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
                 >
                     الذهاب لتسجيل الدخول
                     <ArrowRight className="w-5 h-5 rtl:rotate-180" />
