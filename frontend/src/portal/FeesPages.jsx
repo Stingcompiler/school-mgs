@@ -155,7 +155,7 @@ export function PortalFees() {
                                                 <span className={`block font-bold ${r.voided ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
                                                     {formatMoney(r.amount)} ج.س
                                                 </span>
-                                                <span className="block text-xs text-gray-500">{formatDate(r.paid_at)} · {r.method_display}</span>
+                                                <span className="block text-xs text-gray-600">إيصال رقم <bdi dir="ltr">{r.number}</bdi> · {formatDate(r.paid_at)} · {r.method_display}</span>
                                             </span>
                                             {r.voided && <span className="text-xs font-bold text-red-600">ملغى</span>}
                                             <ChevronLeft className="w-5 h-5 text-gray-400" />
@@ -206,7 +206,7 @@ export function PortalReceipt() {
                 <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <p className="text-lg font-bold">{r.school.name}</p>
                     <p className="font-bold mt-1">إيصال استلام مبلغ</p>
-                    <p className="font-mono text-[11px] text-gray-500 mt-2 break-all">رقم الإيصال: {r.receipt_number}</p>
+                    <p className="text-sm text-gray-600 mt-2 print:text-black">رقم الإيصال: <bdi className="font-bold text-gray-900" dir="ltr">{r.number}</bdi></p>
                 </div>
                 {r.voided && (
                     <p className="mb-3 text-sm font-bold text-red-700 bg-red-50 rounded-xl px-3 py-2">

@@ -469,8 +469,13 @@ class Receipt(models.Model):
     SCHOOL_PATH = 'student__school'
     objects = SchoolScopedManager()
     
+    school = models.ForeignKey('School', on_delete=models.PROTECT, related_name='+')
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='receipts')
     payment = models.OneToOneField(Payment, on_delete=models.PROTECT, related_name='receipt')
+    # The number printed on the receipt: 1, 2, 3… per school, given by
+    # services.record_payment and never reused (a voided receipt keeps it).
+    number = models.PositiveIntegerField(editable=False)
+    # Internal identifier only; the visible number is `number`.
     receipt_number = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     # Amount of this transaction; total_paid/remaining_amount are the
     # student's cumulative figures at the moment the receipt was issued.
@@ -481,9 +486,12 @@ class Receipt(models.Model):
     
     class Meta:
         ordering = ['-created_at']
-    
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'number'], name='receipt_number_per_school'),
+        ]
+
     def __str__(self):
-        return f"Receipt {self.receipt_number} - {self.student.name}"
+        return f"Receipt {self.number} - {self.student.name}"
 
 
 class UniformStatus(models.Model):

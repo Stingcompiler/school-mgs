@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from school import services
-from school.tenancy import activate, deactivate
+from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
@@ -338,7 +338,7 @@ class PaymentTests(Fixture):
         _, e = self.student()
         res = self.pay(e, 150000)
         pid, rid = res.data['payment']['id'], res.data['receipt']['id']
-        number = res.data['receipt']['receipt_number']
+        number = res.data['receipt']['number']
 
         # Finance records payments but cannot void them; a reason is required.
         _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
@@ -348,7 +348,7 @@ class PaymentTests(Fixture):
         res = self.client.post(f'/api/payments/{pid}/void/', {'reason': 'سُجّل على طالب خطأ'}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         receipt = res.data['receipt']
-        self.assertEqual(receipt['receipt_number'], number)
+        self.assertEqual(receipt['number'], number)
         self.assertEqual(receipt['void_reason'], 'سُجّل على طالب خطأ')
         self.assertEqual(receipt['voided_by'], 'admin')
         self.assertEqual(len(receipt['allocations']), 2)  # what it had covered
@@ -379,7 +379,72 @@ class PaymentTests(Fixture):
         self.assertEqual(recent['student_name'], 'Student S1')
         receipt = Receipt.objects.get(payment__enrollment=e)
         self.assertEqual(recent['receipt_id'], receipt.pk)
-        self.assertEqual(recent['receipt_number'], str(receipt.receipt_number))
+        self.assertEqual(recent['receipt_no'], receipt.number)
+
+    def test_receipt_numbers_count_per_school(self):
+        _, e = self.student()
+        first = self.pay(e, 100000).data['receipt']
+        second = self.pay(e, 50000).data
+        self.assertEqual((first['number'], second['receipt']['number']), (1, 2))
+        self.assertEqual(second['payment']['receipt_no'], 2)
+
+        # Another school starts at 1 and does not move this school's count.
+        other = School.objects.create(name='مدرسة أخرى', slug='other-receipts')
+        token = activate(other)
+        try:
+            year = AcademicYear.objects.create(name='2025-2026', start_date=datetime.date(2025, 7, 1),
+                                               end_date=datetime.date(2026, 6, 30), is_current=True)
+            grade = GradeLevel.objects.create(stage='primary', name='الأول', order=11)
+            student = Student.objects.create(student_code='O1', name='Other', parent_name='p',
+                                             parent_phone='0911111111')
+            enrollment = Enrollment.objects.create(student=student, academic_year=year, grade_level=grade)
+            Charge.objects.create(enrollment=enrollment, description='رسوم', amount=100000)
+            _, receipt, _ = services.record_payment(enrollment, 10000)
+        finally:
+            deactivate(token)
+        self.assertEqual((receipt.school, receipt.number), (other, 1))
+        self.assertEqual(self.pay(e, 10000).data['receipt']['number'], 3)
+        # The other school's receipt is not in this school's list.
+        numbers = sorted(r['number'] for r in self.client.get('/api/receipts/').data)
+        self.assertEqual(numbers, [1, 2, 3])
+
+    def test_voided_receipt_keeps_its_number_and_it_is_not_reused(self):
+        _, e = self.student()
+        res = self.pay(e, 100000).data
+        self.client.post(f"/api/payments/{res['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.assertEqual(Receipt.objects.get(pk=res['receipt']['id']).number, 1)
+        self.assertEqual(self.pay(e, 100000).data['receipt']['number'], 2)
+
+    def test_stage_limited_cashier_takes_the_school_wide_next_number(self):
+        _, e6 = self.student('A', self.g6)
+        _, e7 = self.student('B', self.g7)
+        self.pay(e6, 10000)
+        with viewing_stages([self.g7.school_stage_id]):
+            _, receipt, _ = services.record_payment(e7, 10000)
+        self.assertEqual(receipt.number, 2)
+
+    def test_backfill_numbers_receipts_by_payment_date(self):
+        import importlib
+        from django.apps import apps
+        backfill = importlib.import_module('school.migrations.0039_backfill_receipt_numbers')
+        _, e = self.student()
+        def paid(day):
+            receipt = Receipt.objects.get(pk=self.pay(e, 10000).data['receipt']['id'])
+            Payment.objects.filter(pk=receipt.payment_id).update(
+                paid_at=datetime.datetime(2025, 9, day, 10, tzinfo=datetime.timezone.utc))
+            return receipt.pk
+
+        late, early, same_time = paid(5), paid(1), paid(5)
+        # Stand-ins for the empty numbers the migration fills.
+        for n, pk in enumerate([same_time, late, early], start=100):
+            Receipt.objects.filter(pk=pk).update(number=n)
+        token = activate(None)
+        try:
+            backfill.number_receipts(apps, None)
+        finally:
+            deactivate(token)
+        numbers = dict(Receipt.objects.values_list('pk', 'number'))
+        self.assertEqual((numbers[early], numbers[late], numbers[same_time]), (1, 2, 3))
 
     def test_fee_plan_apply_only_fills_enrollments_without_charges(self):
         student, e = self.student()
@@ -1751,8 +1816,11 @@ class PortalTests(PortalFixture):
         self.assertEqual(first['enrollment']['latest_receipt_id'], receipt_id)
         sibling = next(s for s in res.data['students'] if s['student_code'] == 'P2')
         self.assertIsNone(sibling['enrollment']['latest_receipt_id'])
+        self.assertEqual(fees.data['enrollment']['receipts'][0]['number'], 1)
         receipt = client.get(f'/api/portal/receipts/{receipt_id}/')
         self.assertEqual(receipt.status_code, 200)
+        self.assertEqual(receipt.data['number'], 1)
+        self.assertNotIn('receipt_number', receipt.data)
         self.assertNotIn('received_by', receipt.data)
 
         # Another family's student and receipt are out of reach.

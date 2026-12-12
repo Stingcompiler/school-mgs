@@ -6,13 +6,13 @@ single transaction so a failure never leaves half an operation behind.
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import F, Max, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .models import (
     AcademicYear, BookStatus, Charge, Enrollment, FeePlan, GradeLevel, Payment,
-    PaymentAllocation, Receipt, UniformStatus,
+    PaymentAllocation, Receipt, School, UniformStatus,
 )
 
 
@@ -240,6 +240,8 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
 
     totals = enrollment.totals()
     receipt = Receipt.objects.create(
+        school_id=enrollment.student.school_id,
+        number=_next_receipt_number(enrollment.student.school_id),
         student=enrollment.student,
         payment=payment,
         amount=amount,
@@ -248,6 +250,19 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     )
     unlocked = _release_uniform_and_books(enrollment)
     return payment, receipt, unlocked
+
+
+def _next_receipt_number(school_id):
+    """
+    The school's next receipt number. Locking the school row makes two
+    cashiers saving at once take turns, so neither reads the same maximum.
+    Receipts are never deleted, so the maximum only grows. The base manager
+    is used because a stage-limited cashier's scoped view would miss the
+    other stages' receipts.
+    """
+    School.objects.select_for_update().only('pk').get(pk=school_id)
+    last = Receipt._base_manager.filter(school_id=school_id).aggregate(n=Max('number'))['n']
+    return (last or 0) + 1
 
 
 @transaction.atomic
