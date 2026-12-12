@@ -31,7 +31,8 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
 ```bash
 # backend environment (from backend/): Python 3.12 like CI and the server;
 # Django 4.2 does not run on 3.14
-python3.12 -m venv venv && venv/bin/pip install -r requirements.txt -c constraints.txt
+# (uv finds or downloads 3.12 itself; plain python3.12 is often not on PATH)
+uv venv --python 3.12 venv && uv pip install --python venv/bin/python -r requirements.txt -c constraints.txt
 
 # backend tests (from backend/)
 DEBUG=true python manage.py test school
