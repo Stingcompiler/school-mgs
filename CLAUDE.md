@@ -29,6 +29,10 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
 ## Commands
 
 ```bash
+# backend environment (from backend/): Python 3.12 like CI and the server;
+# Django 4.2 does not run on 3.14
+python3.12 -m venv venv && venv/bin/pip install -r requirements.txt -c constraints.txt
+
 # backend tests (from backend/)
 DEBUG=true python manage.py test school
 DEBUG=true python manage.py makemigrations --check --dry-run
