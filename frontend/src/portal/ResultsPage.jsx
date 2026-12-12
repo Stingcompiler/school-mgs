@@ -70,7 +70,7 @@ export function PortalResults() {
             ) : data.exams.slice().reverse().map((exam) => {
                 const outcome = OUTCOME_LABELS[exam.outcome];
                 return (
-                    <section key={exam.id} className="bg-white rounded-3xl shadow-sm overflow-hidden print:shadow-none print:border print:border-gray-300 break-inside-avoid">
+                    <section key={exam.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden print:shadow-none print:border print:border-gray-300 break-inside-avoid">
                         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
                             <div className="min-w-0">
                                 <h2 className="font-bold text-gray-900">{exam.name}</h2>
@@ -78,12 +78,12 @@ export function PortalResults() {
                             </div>
                             {outcome && <span className={`shrink-0 text-sm font-extrabold ${outcome.className}`}>{outcome.label}</span>}
                         </div>
-                        <div className="mx-5 mb-4 grid grid-cols-2 gap-2 text-center">
-                            <div className="rounded-2xl p-3" style={{ background: theme.tint }}>
+                        <div className="mx-5 mb-4 grid grid-cols-2 gap-4 py-3 border-t border-gray-200">
+                            <div>
                                 <p className="text-xs text-gray-500">النسبة</p>
                                 <p className="text-2xl font-extrabold" style={{ color: theme.ink }}>{exam.percentage != null ? `${Number(exam.percentage)}%` : '—'}</p>
                             </div>
-                            <div className="rounded-2xl bg-gray-50 p-3">
+                            <div>
                                 <p className="text-xs text-gray-500">{exam.rank ? 'الترتيب' : 'المجموع'}</p>
                                 <p className="text-lg font-extrabold text-gray-800 mt-1">
                                     {exam.rank ? `${exam.rank} من ${exam.class_size}` : `${exam.total ?? '—'} / ${exam.max_total}`}

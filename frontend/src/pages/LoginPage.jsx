@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { Lock, User, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandMark from '../components/BrandMark';
-import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
+import { PLATFORM_NAME } from '../lib/brand';
 import ColorModeSwitch from '../components/ColorModeSwitch';
 
 function LoginPage() {
@@ -49,26 +49,24 @@ function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center gradient-hero p-4" dir="rtl">
-      <ColorModeSwitch tone="onDark" className="absolute top-4 left-4 z-10" />
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width=%2260%22%20height=%2260%22%20viewBox=%220%200%2060%2060%22%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg%20fill=%22none%22%20fill-rule=%22evenodd%22%3E%3Cg%20fill=%22%23ffffff%22%20fill-opacity=%220.05%22%3E%3Cpath%20d=%22M36%2034v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6%2034v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6%204V0H4v4H0v2h4v4h2V6h4V4H6z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')] opacity-50"></div>
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-16" dir="rtl">
+      <ColorModeSwitch className="absolute top-4 left-4 z-10" />
 
       <div className="w-full max-w-md relative z-10">
         {/* Back to Home */}
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-white/80 hover:text-white mb-8 transition-colors"
+          className="inline-flex items-center gap-2 text-primary-800 hover:underline mb-5 transition-colors"
         >
           <span>← العودة للرئيسية</span>
         </Link>
 
         {/* Login Card */}
-        <div className="bg-white rounded-2xl shadow-lg p-8">
+        <div className="bg-white rounded-xl border border-gray-200 p-5 sm:p-8">
           {/* Logo */}
           <div className="text-center mb-8">
-            <BrandMark className="w-20 h-20 mx-auto mb-4 drop-shadow-lg" />
+            <BrandMark className="w-14 h-14 mx-auto mb-3" />
             <h1 className="text-2xl font-bold text-gray-800">{PLATFORM_NAME}</h1>
-            <p className="text-gray-500 mt-1 text-sm">{PLATFORM_TAGLINE}</p>
             <p className="text-gray-700 mt-4 font-medium">تسجيل الدخول إلى لوحة المدرسة</p>
           </div>
 
@@ -148,7 +146,7 @@ function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 rounded-xl gradient-primary text-white font-bold hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <span className="flex items-center justify-center gap-2">

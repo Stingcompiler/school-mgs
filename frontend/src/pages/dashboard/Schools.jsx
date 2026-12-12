@@ -110,7 +110,7 @@ function Schools() {
                 </p>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="divide-y divide-gray-100">
                     {schools.map((s) => (
                         <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
@@ -147,7 +147,7 @@ function Schools() {
                 </div>
             </div>
 
-            <form onSubmit={create} className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+            <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-4">
                 <h2 className="font-bold text-gray-800">إضافة مدرسة</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <label className="text-sm text-gray-600 sm:col-span-2">اسم المدرسة
@@ -209,7 +209,7 @@ function Schools() {
                     </label>
                     </>}
                 </div>
-                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl gradient-primary text-white font-medium disabled:opacity-50">
+                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium disabled:opacity-50">
                     <Plus className="w-4 h-4" /> {saving ? 'جاري الإنشاء...' : 'إنشاء المدرسة'}
                 </button>
             </form>

@@ -10,7 +10,7 @@ export const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2 roun
 
 export function Card({ title, actions, children }) {
     return (
-        <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
             {(title || actions) && (
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                     {title && <h2 className="font-bold text-gray-800">{title}</h2>}

@@ -121,7 +121,7 @@ export function EmployeesTab({ notify }) {
                     <label className="text-sm text-gray-600">الراتب الأساسي
                         <input type="number" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className={`${btn} gradient-primary text-white`}><Plus className="w-4 h-4" /> موظف</button>
+                    <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> موظف</button>
                 </form>
             </Card>
 
@@ -145,7 +145,7 @@ export function EmployeesTab({ notify }) {
                     <label className="text-sm text-gray-600">التاريخ
                         <input type="date" required value={advance.given_on} onChange={(e) => setAdvance({ ...advance, given_on: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className={`${btn} gradient-primary text-white`}><Plus className="w-4 h-4" /> سلفة</button>
+                    <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> سلفة</button>
                 </form>
                 <div className="divide-y divide-gray-100 text-sm">
                     {advances.length === 0 && <p className="text-gray-500">لا توجد سلف.</p>}

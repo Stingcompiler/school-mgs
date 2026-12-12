@@ -360,6 +360,7 @@ class PaymentTests(Fixture):
         self.assertEqual(self.client.get(f'/api/receipts/{rid}/').data['voided_at'] is not None, True)
         stats = self.client.get('/api/dashboard/stats/').data['finance']
         self.assertEqual(stats['total_collected'], Decimal('0'))
+        self.assertEqual(stats['recent_payments'], [])
         self.assertEqual(stats['total_outstanding'], Decimal('500000'))
         self.assertEqual(self.client.get('/api/reports/arrears/').data['rows'][0]['remaining'], Decimal('500000'))
 
@@ -374,7 +375,11 @@ class PaymentTests(Fixture):
         self.assertEqual(res.data['total_students'], 1)
         self.assertEqual(res.data['finance']['total_collected'], Decimal('120000'))
         self.assertEqual(res.data['finance']['total_outstanding'], Decimal('380000'))
-        self.assertEqual(res.data['finance']['recent_payments'][0]['student_name'], 'Student S1')
+        recent = res.data['finance']['recent_payments'][0]
+        self.assertEqual(recent['student_name'], 'Student S1')
+        receipt = Receipt.objects.get(payment__enrollment=e)
+        self.assertEqual(recent['receipt_id'], receipt.pk)
+        self.assertEqual(recent['receipt_number'], str(receipt.receipt_number))
 
     def test_fee_plan_apply_only_fills_enrollments_without_charges(self):
         student, e = self.student()
@@ -1743,6 +1748,9 @@ class PortalTests(PortalFixture):
         self.assertEqual(fees.data['enrollment']['totals']['total_paid'], '150000.00')
         self.assertEqual(len(fees.data['enrollment']['charges']), 5)
         receipt_id = fees.data['enrollment']['receipts'][0]['id']
+        self.assertEqual(first['enrollment']['latest_receipt_id'], receipt_id)
+        sibling = next(s for s in res.data['students'] if s['student_code'] == 'P2')
+        self.assertIsNone(sibling['enrollment']['latest_receipt_id'])
         receipt = client.get(f'/api/portal/receipts/{receipt_id}/')
         self.assertEqual(receipt.status_code, 200)
         self.assertNotIn('received_by', receipt.data)
@@ -1751,6 +1759,20 @@ class PortalTests(PortalFixture):
         self.assertEqual(client.get(f'/api/portal/students/{self.s3.pk}/fees/').status_code, 400)
         other_receipt = Receipt.objects.get(student=self.s3)
         self.assertEqual(client.get(f'/api/portal/receipts/{other_receipt.pk}/').status_code, 404)
+
+    def test_latest_receipt_ignores_voided_payments(self):
+        guardian, _ = self.activate_portal(self.issue(self.s1))
+        original = Receipt.objects.get(student=self.s1)
+        latest = self.pay(self.e1, 50000).data
+
+        def receipt_id():
+            students = guardian.get('/api/portal/me/').data['students']
+            first = next(s for s in students if s['id'] == self.s1.pk)
+            return first['enrollment']['latest_receipt_id']
+
+        self.assertEqual(receipt_id(), latest['receipt']['id'])
+        self.client.post(f"/api/payments/{latest['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.assertEqual(receipt_id(), original.pk)
 
     def test_portal_session_never_opens_the_dashboard(self):
         client, _ = self.activate_portal(self.issue(self.s1))
@@ -1875,6 +1897,7 @@ class PortalResultsTests(ExamFixture):
         me = student.get('/api/portal/me/').data
         self.assertFalse(me['can_see_fees'])
         self.assertNotIn('remaining', me['students'][0]['enrollment'])
+        self.assertNotIn('latest_receipt_id', me['students'][0]['enrollment'])
         self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 403)
         self.assertEqual(student.get(f'/api/portal/students/{self.sci.pk}/results/').status_code, 200)
         self.assertEqual(parent.get(f'/api/portal/students/{self.sci.pk}/fees/').status_code, 200)
@@ -2426,10 +2449,14 @@ class TeacherClassesTests(StageScopeTests.__mro__[1]):
         res = self.client.post('/api/teacher-assignments/', {**body, 'subject': self.math.pk}, format='json')
         self.assertEqual(res.status_code, 201)
 
+        exam = self.client.post('/api/exams/', {'academic_year': self.p_enr.academic_year_id,
+            'grade_level': self.g6.pk, 'name': 'رصد شهري', 'kind': 'monthly'}, format='json')
+        self.assertEqual(exam.status_code, 201, exam.data)
         mine = self.t.get('/api/teacher-assignments/mine/').data
         self.assertEqual(len(mine['classes']), 1)
         cls = mine['classes'][0]
         self.assertEqual(cls['grade_name'], self.g6.name)
+        self.assertEqual(cls['open_exams'], [{'id': exam.data['id'], 'name': 'رصد شهري'}])
         self.assertEqual(cls['subjects'], ['رياضيات تجريبية'])
         self.assertEqual([s['code'] for s in cls['students']], ['P1'])
         stats = self.t.get('/api/dashboard/stats/').data

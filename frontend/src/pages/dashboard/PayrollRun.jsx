@@ -34,7 +34,7 @@ function PayrollRun() {
 
     // `first`: opening the sheet, where a failure replaces the page with a retry.
     const load = (first = false) => api.getPayrollRun(id).then((data) => { setRun(data); setLoadError(''); }).catch((err) => {
-        const message = errorText(err, 'تعذر تحميل الكشف');
+        const message = errorText(err, 'تعذر تحميل كشف الرواتب');
         if (first) setLoadError(message); else notify('error', message);
     });
     useEffect(() => {

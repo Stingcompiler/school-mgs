@@ -1,76 +1,57 @@
 /** A family's home page, fees and receipts. */
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Award, CheckCircle2, ChevronLeft, FileText, Printer, Wallet } from 'lucide-react';
+import { ArrowRight, Award, ChevronLeft, FileText, Printer } from 'lucide-react';
+import FeeSummary from '../components/common/FeeSummary';
 import portalApi from './api';
 import { formatDate, formatMoney } from '../lib/format';
-import { useTitle, Spinner, Money, ContactSchool, NotifyCard } from './shared';
+import { useTitle, Spinner, Money, ContactSchool } from './shared';
 
 export function PortalHome() {
-    const { school, theme, me, signOut } = useOutletContext();
+    const { school, me, signOut } = useOutletContext();
     useTitle(`الرئيسية · ${school.name}`);
+    const studentAccount = me.kind === 'student';
     return (
         <div className="space-y-5">
-            <h1 className="text-xl font-extrabold text-gray-900">مرحباً{me.name ? ` ${me.name}` : ''}</h1>
+            <h1 className="text-xl font-extrabold text-gray-900">{studentAccount ? 'ملفي الدراسي' : 'متابعة الأبناء'}</h1>
             {me.students.length === 0 ? (
-                <div className="bg-white rounded-3xl p-8 text-center text-gray-500">
-                    لا يوجد طلاب مرتبطون بهذا الحساب. تأكد مع المدرسة من رقم الهاتف المسجّل في ملف الطالب.
+                <p className="py-6 text-gray-600">لا يوجد طلاب مرتبطون بهذا الحساب. تحقق مع المدرسة من رقم الهاتف المسجّل في ملف الطالب.</p>
+            ) : (
+                <div className="divide-y divide-gray-200 border-y border-gray-200">
+                    {me.students.map((s) => {
+                        const e = s.enrollment;
+                        const base = `/portal/${school.slug}/students/${s.id}`;
+                        const resultLink = <Link className={studentAccount ? 'inline-block mt-3 rounded-lg bg-primary-700 px-4 py-2.5 font-bold text-white' : 'inline-block py-2 font-bold text-primary-700 underline'} to={`${base}/results`}>
+                            {studentAccount ? 'عرض نتائجي' : `نتائج ${s.name}`}
+                        </Link>;
+                        return (
+                            <section key={s.id} className="py-5">
+                                <h2 className="text-lg font-bold text-gray-900">{s.name}</h2>
+                                <p className="text-sm text-gray-600">{e ? `${e.grade} · ${e.year}` : 'لا يوجد قيد دراسي'} · <bdi>{s.student_code}</bdi></p>
+                                {studentAccount && <div>{resultLink}</div>}
+                                {me.can_see_fees && e && (
+                                    <dl className="mt-3 text-sm">
+                                        <div className="flex flex-wrap items-baseline gap-x-3">
+                                            <dt>المتبقي لهذا العام</dt>
+                                            <dd><Money value={e.remaining} className="text-xl font-bold text-gray-900" /></dd>
+                                        </div>
+                                        {Number(e.overdue) > 0 && <div className="flex gap-2 mt-1 text-red-700">
+                                            <dt>منه متأخر السداد</dt><dd><Money value={e.overdue} /></dd>
+                                        </div>}
+                                        <div className="flex gap-2 mt-1 text-gray-600"><dt>المدفوع</dt><dd><Money value={e.total_paid} /></dd></div>
+                                        {Number(e.remaining) <= 0 && Number(e.total_charges) > 0 && <div className="mt-1 text-green-700"><dt className="sr-only">حالة الرسوم</dt><dd>رسوم هذا العام مسددة بالكامل</dd></div>}
+                                    </dl>
+                                )}
+                                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                                    {me.can_see_fees && e?.latest_receipt_id && <Link to={`/portal/${school.slug}/receipts/${e.latest_receipt_id}`} className="rounded-lg bg-primary-700 px-4 py-2.5 font-bold text-white">عرض آخر إيصال</Link>}
+                                    {me.can_see_fees && <Link to={base} className="py-2 font-medium text-primary-700 underline">{e?.latest_receipt_id ? 'تفاصيل الرسوم' : 'الرسوم والإيصالات'}</Link>}
+                                    {!studentAccount && resultLink}
+                                </div>
+                            </section>
+                        );
+                    })}
                 </div>
-            ) : me.students.map((s) => {
-                const e = s.enrollment;
-                const fees = me.can_see_fees && e;
-                const overdue = fees && Number(e.overdue) > 0;
-                const base = `/portal/${school.slug}/students/${s.id}`;
-                return (
-                    <div key={s.id} className="bg-white rounded-3xl shadow-sm p-5">
-                        <div className="flex items-start gap-3">
-                            <span className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-bold shrink-0" style={{ background: theme.main }}>
-                                {s.name.trim()[0]}
-                            </span>
-                            <span className="flex-1 min-w-0">
-                                <span className="block font-bold text-gray-900">{s.name}</span>
-                                <span className="block text-sm text-gray-500">
-                                    {e ? `${e.grade} · ${e.year}` : 'لا يوجد قيد'} · <span dir="ltr">{s.student_code}</span>
-                                </span>
-                            </span>
-                        </div>
-                        {fees && (
-                            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                                <div className="rounded-2xl bg-gray-50 p-3">
-                                    <p className="text-gray-500">المدفوع</p>
-                                    <Money value={e.total_paid} className="font-bold text-gray-800" />
-                                </div>
-                                <div className="rounded-2xl bg-gray-50 p-3">
-                                    <p className="text-gray-500">المتبقي</p>
-                                    <Money value={e.remaining} className={`font-bold ${Number(e.remaining) > 0 ? 'text-gray-800' : 'text-green-700'}`} />
-                                </div>
-                            </div>
-                        )}
-                        {overdue && (
-                            <p className="mt-3 flex items-center gap-2 text-sm font-bold text-red-700 bg-red-50 rounded-2xl px-3 py-2">
-                                <AlertTriangle className="w-4 h-4 shrink-0" /> متأخر السداد: <Money value={e.overdue} />
-                            </p>
-                        )}
-                        {fees && Number(e.remaining) <= 0 && Number(e.total_charges) > 0 && (
-                            <p className="mt-3 flex items-center gap-2 text-sm font-bold text-green-700">
-                                <CheckCircle2 className="w-4 h-4" /> رسوم هذا العام مسددة بالكامل
-                            </p>
-                        )}
-                        <div className={`mt-4 grid gap-2 ${me.can_see_fees ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                            {me.can_see_fees && (
-                                <Link to={base} className="inline-flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-sm text-white" style={{ background: theme.main }}>
-                                    <Wallet className="w-4 h-4" /> الرسوم والإيصالات
-                                </Link>
-                            )}
-                            <Link to={`${base}/results`} className="inline-flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-sm ring-1 ring-gray-200 text-gray-800">
-                                <Award className="w-4 h-4" style={{ color: theme.main }} /> النتائج
-                            </Link>
-                        </div>
-                    </div>
-                );
-            })}
-
-            <NotifyCard theme={theme} />
+            )}
             <ContactSchool school={school} />
 
             <div className="text-center print:hidden">
@@ -129,18 +110,10 @@ export function PortalFees() {
                 <p className="bg-white rounded-3xl p-8 text-center text-gray-500">لا يوجد قيد دراسي لهذا الطالب بعد.</p>
             ) : (
                 <>
-                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                        {[['المطلوب', e.totals.total_charges, 'text-gray-800'], ['المدفوع', e.totals.total_paid, 'text-green-700'],
-                            ['المتبقي', e.totals.remaining, Number(e.totals.remaining) > 0 ? 'text-red-700' : 'text-green-700']].map(([label, value, cls]) => (
-                            <div key={label} className="bg-white rounded-2xl shadow-sm p-3 sm:p-4">
-                                <p className="text-xs sm:text-sm text-gray-500">{label}</p>
-                                <p className={`mt-1 font-extrabold text-sm sm:text-lg ${cls}`}>{formatMoney(value)}</p>
-                            </div>
-                        ))}
-                    </div>
-                    <p className="text-xs text-gray-500 -mt-2">المبالغ بالجنيه السوداني، العام الدراسي {e.year}.</p>
+                    <FeeSummary totals={e.totals} />
+                    <p className="text-sm text-gray-600 -mt-2">العام الدراسي <bdi>{e.year}</bdi></p>
 
-                    <section className="bg-white rounded-3xl shadow-sm overflow-hidden">
+                    <section className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                         <h2 className="px-5 pt-5 pb-3 font-bold text-gray-900">الأقساط والرسوم</h2>
                         {e.charges.length === 0 ? <p className="px-5 pb-5 text-gray-500">لا توجد رسوم مسجلة.</p> : (
                             <ul className="divide-y divide-gray-100">
@@ -170,7 +143,7 @@ export function PortalFees() {
                         )}
                     </section>
 
-                    <section className="bg-white rounded-3xl shadow-sm overflow-hidden">
+                    <section className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                         <h2 className="px-5 pt-5 pb-3 font-bold text-gray-900">الإيصالات</h2>
                         {e.receipts.length === 0 ? <p className="px-5 pb-5 text-gray-500">لا توجد إيصالات في هذا العام.</p> : (
                             <ul className="divide-y divide-gray-100">

@@ -511,11 +511,12 @@ class PaymentSerializer(serializers.ModelSerializer):
     academic_year_name = serializers.CharField(source='enrollment.academic_year.name', read_only=True)
     method_display = serializers.CharField(source='get_method_display', read_only=True)
     receipt_id = serializers.IntegerField(source='receipt.id', read_only=True)
+    receipt_number = serializers.UUIDField(source='receipt.receipt_number', read_only=True)
 
     class Meta:
         model = Payment
         fields = ['id', 'enrollment', 'student_id', 'student_name', 'academic_year_name', 'amount',
-                  'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id', 'voided_at',
+                  'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id', 'receipt_number', 'voided_at',
                   'void_reason']
         read_only_fields = fields
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Receipt, Users, Banknote, BarChart3, Layers } from 'lucide-react';
+import SectionNav from '../../components/dashboard/SectionNav';
 import { useAuth } from '../../context/AuthContext';
 import { ExpensesTab } from './expenses/ExpensesTab';
 import { EmployeesTab } from './expenses/EmployeesTab';
@@ -8,11 +8,11 @@ import { SummaryTab } from './expenses/SummaryTab';
 import { StagesTab } from './expenses/StagesTab';
 
 const TABS = [
-    { key: 'expenses', label: 'المصروفات', icon: Receipt, Component: ExpensesTab },
-    { key: 'employees', label: 'الموظفون والسلف', icon: Users, Component: EmployeesTab },
-    { key: 'payroll', label: 'الرواتب', icon: Banknote, Component: PayrollTab },
-    { key: 'summary', label: 'الملخص المالي', icon: BarChart3, Component: SummaryTab },
-    { key: 'stages', label: 'حسب المرحلة', icon: Layers, Component: StagesTab },
+    { key: 'expenses', label: 'المصروفات', Component: ExpensesTab },
+    { key: 'employees', label: 'الموظفون والسلف', Component: EmployeesTab },
+    { key: 'payroll', label: 'الرواتب', Component: PayrollTab },
+    { key: 'summary', label: 'الملخص المالي', Component: SummaryTab },
+    { key: 'stages', label: 'حسب المرحلة', Component: StagesTab },
 ];
 
 // Employees and payroll are the whole school's; staff limited to stages see their stages' money only.
@@ -39,19 +39,8 @@ function Expenses() {
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div className="print:hidden">
                 <h1 className="text-2xl font-bold text-gray-800">المصروفات والرواتب</h1>
-                <p className="text-gray-500">ما يخرج من الخزينة، والموظفون والسلف، وملخص الداخل والخارج</p>
             </div>
-            <div className="flex flex-wrap gap-2 print:hidden">
-                {tabs.map((t) => (
-                    <button
-                        key={t.key}
-                        onClick={() => choose(t.key)}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${current.key === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-                    >
-                        <t.icon className="w-4 h-4" /> {t.label}
-                    </button>
-                ))}
-            </div>
+            <SectionNav label="قسم المصروفات والرواتب" tabs={tabs} value={current.key} onChange={choose} />
             <Current notify={notify} />
         </div>
     );

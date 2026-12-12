@@ -38,7 +38,7 @@ export function PortalMessages() {
                     {data.notice || 'إرسال الرسائل متوقف حالياً. يمكنك قراءة المحادثات السابقة.'}
                 </p>
             )}
-            {data.conversations.length > 0 && <NotifyCard theme={theme} />}
+            <NotifyCard theme={theme} />
             {data.conversations.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 text-center text-gray-500">
                     <MessageSquare className="w-10 h-10 mx-auto text-gray-300" />

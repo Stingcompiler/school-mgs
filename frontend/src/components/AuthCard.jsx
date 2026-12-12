@@ -8,14 +8,14 @@ import { PLATFORM_NAME } from '../lib/brand';
 export default function AuthCard({ title, subtitle, error, success, children }) {
     useEffect(() => { document.title = `${title} · ${PLATFORM_NAME}`; }, [title]);
     return (
-        <div className="min-h-screen flex items-center justify-center gradient-hero p-4" dir="rtl">
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-16" dir="rtl">
             <div className="w-full max-w-md relative z-10">
-                <Link to="/login" className="inline-flex items-center gap-2 text-white/80 hover:text-white mb-8 transition-colors">
+                <Link to="/login" className="inline-flex items-center gap-2 text-primary-800 hover:underline mb-5 transition-colors">
                     <span>← العودة لتسجيل الدخول</span>
                 </Link>
-                <div className="bg-white rounded-2xl shadow-lg p-8">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 sm:p-8">
                     <div className="text-center mb-8">
-                        <BrandMark className="w-16 h-16 mx-auto mb-2 drop-shadow-lg" />
+                        <BrandMark className="w-14 h-14 mx-auto mb-3" />
                         <p className="text-sm font-bold text-primary-700 mb-4">{PLATFORM_NAME}</p>
                         <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
                         {subtitle && <p className="text-gray-500 mt-2">{subtitle}</p>}
@@ -42,7 +42,7 @@ export default function AuthCard({ title, subtitle, error, success, children }) 
 export const authInputClass =
     'w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all';
 export const authButtonClass =
-    'w-full py-3.5 rounded-xl gradient-primary text-white font-bold hover:opacity-90 transition-opacity shadow-lg shadow-primary-500/30 disabled:opacity-50 disabled:cursor-not-allowed';
+    'w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed';
 
 export function resetErrorText(err, fallback) {
     const message = err?.message || '';

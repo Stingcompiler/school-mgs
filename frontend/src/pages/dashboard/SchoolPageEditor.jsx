@@ -11,7 +11,7 @@ const TEXT_FIELDS = ['tagline', 'about', 'admissions_note', 'phone', 'whatsapp',
 
 function Section({ title, hint, children }) {
     return (
-        <section className="bg-white rounded-2xl shadow-lg p-6">
+        <section className="bg-white rounded-xl border border-gray-200 p-6">
             <h2 className="font-bold text-gray-800">{title}</h2>
             {hint && <p className="text-sm text-gray-500 mt-1">{hint}</p>}
             <div className="mt-5 space-y-4">{children}</div>
@@ -189,7 +189,7 @@ export default function SchoolPageEditor() {
                     )}
                 </div>
             ) : (
-                <div className={`rounded-2xl p-5 flex flex-col sm:flex-row gap-4 sm:items-center justify-between ${page.live ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-white shadow-lg'}`}>
+                <div className={`rounded-2xl p-5 flex flex-col sm:flex-row gap-4 sm:items-center justify-between ${page.live ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-white border border-gray-200'}`}>
                     <div className="flex gap-3 min-w-0">
                         <Globe className={`w-6 h-6 shrink-0 ${page.live ? 'text-primary-600' : 'text-gray-400'}`} />
                         <div className="min-w-0">
@@ -240,7 +240,7 @@ export default function SchoolPageEditor() {
                         {Object.entries(SCHOOL_THEMES).map(([key, t]) => (
                             <button key={key} type="button" onClick={() => setFlag('theme')(key)} title={t.label}
                                 className={`w-10 h-10 rounded-full ring-offset-2 transition-all ${form.theme === key ? 'ring-2 ring-gray-800 scale-110' : ''}`}
-                                style={{ background: `linear-gradient(135deg, ${t.dark}, ${t.main})` }} aria-label={t.label} />
+                                style={{ background: t.main }} aria-label={t.label} />
                         ))}
                     </div>
                 </div>
@@ -299,7 +299,7 @@ export default function SchoolPageEditor() {
             </Section>
 
             <div className="fixed bottom-0 left-0 right-0 lg:right-72 bg-white/95 backdrop-blur border-t border-gray-100 p-4 flex justify-end gap-3 print:hidden z-30">
-                <button type="submit" disabled={saving} className="px-6 py-2.5 rounded-xl gradient-primary text-white font-bold disabled:opacity-60 flex items-center gap-2">
+                <button type="submit" disabled={saving} className="px-6 py-2.5 rounded-xl bg-primary-700 text-white font-bold disabled:opacity-60 flex items-center gap-2">
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />} حفظ الصفحة
                 </button>
             </div>

@@ -37,7 +37,7 @@ function SubmitButton({ loading, children }) {
         <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl gradient-primary text-white font-bold hover:opacity-90 disabled:opacity-50"
+            className="w-full py-3 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 disabled:opacity-50"
         >
             {loading ? 'جاري الحفظ...' : children}
         </button>

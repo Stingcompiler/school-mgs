@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarCheck, Clock, Gift, Headphones, Loader2, MonitorPlay } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { btnPrimary, ContactChannels, PageHero, usePageTitle } from './SiteLayout';
 import { usePublicPlans } from './Pricing';
@@ -19,25 +18,25 @@ const TIMES = ['صباحاً (8 – 12)', 'ظهراً (12 – 3)', 'مساءً (
 
 const KINDS = {
     trial: {
-        title: `احجز تجربتك المجانية`,
+        title: 'اطلب تجربة مجانية',
         eyebrow: `${TRIAL_DAYS} يوماً مجاناً · بلا التزام`,
-        intro: 'أخبرنا عن مدرستك، ونجهّز لك نسخة كاملة من المنصة بصفوف مدرستك، ونرسل لك بيانات الدخول خلال يوم عمل.',
-        submit: 'احجز التجربة المجانية',
-        done: 'تم حجز تجربتك!',
+        intro: 'نجهّز صفوف مدرستك ونرسل بيانات الدخول خلال يوم عمل.',
+        submit: 'إرسال طلب التجربة',
+        done: 'استلمنا طلب التجربة.',
     },
     demo: {
         title: 'اطلب عرضاً توضيحياً',
         eyebrow: 'جولة مباشرة مع فريقنا',
         intro: 'نعرض لك المنصة في جلسة قصيرة (هاتفياً أو حضورياً أو عبر الإنترنت) ونجيب عن أسئلتك حول مدرستك.',
         submit: 'اطلب العرض',
-        done: 'استلمنا طلب العرض!',
+        done: 'استلمنا طلب العرض.',
     },
     quote: {
         title: 'اطلب تسعيرة',
         eyebrow: 'السعر المناسب لمدرستك · خلال يوم عمل',
         intro: 'اختر الباقة وأخبرنا بعدد طلابك تقريباً، ونرسل لك السعر على هاتفك (واتساب إن وُجد) خلال يوم عمل، بلا التزام.',
         submit: 'اطلب التسعيرة',
-        done: 'استلمنا طلب التسعيرة!',
+        done: 'استلمنا طلب التسعيرة.',
     },
 };
 const TABS = [['trial', 'تجربة مجانية'], ['demo', 'عرض توضيحي'], ['quote', 'تسعيرة']];
@@ -123,29 +122,12 @@ export default function TrialRequest() {
         }
     };
 
-    const perks = kind === 'trial'
-        ? [
-            { icon: Gift, title: `${TRIAL_DAYS} يوماً مجاناً`, text: 'كل مزايا إدارة المدرسة مفتوحة بلا بطاقة دفع ولا التزام؛ الصفحة التعريفية والبوابة حسب الباقة التي تختارها.' },
-            { icon: Clock, title: 'خلال يوم عمل', text: 'نجهّز مدرستك بمراحلها وصفوفها ونرسل لك الدخول.' },
-            { icon: Headphones, title: 'نرافقك في البداية', text: 'نشرح النظام لفريقك ونساعدك في إدخال بياناتك.' },
-        ]
-        : kind === 'quote' ? [
-            { icon: Clock, title: 'خلال يوم عمل', text: 'نرسل لك السعر المناسب لعدد طلابك ومراحلك.' },
-            { icon: Gift, title: `جرّب قبل أن تدفع`, text: `كل باقة تبدأ بتجربة مجانية ${TRIAL_DAYS} يوماً، بلا بطاقة دفع.` },
-            { icon: Headphones, title: 'أسئلتك أولاً', text: 'نوضح لك ما تشمله كل باقة وما يناسب مدرستك.' },
-        ]
-        : [
-            { icon: MonitorPlay, title: 'جولة على مدرستك', text: 'نعرض كيف تسير يومياتك: التسجيل والرسوم والنتائج.' },
-            { icon: CalendarCheck, title: 'في الوقت الذي يناسبك', text: 'اختر الفترة المناسبة ونحدد الموعد معك.' },
-            { icon: Headphones, title: 'أسئلتك أولاً', text: 'نجيب عن احتياجات مدرستك تحديداً.' },
-        ];
-
     return (
         <SiteLayout>
             <PageHero eyebrow={copy.eyebrow} title={copy.title}>{copy.intro}</PageHero>
 
-            <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20 grid lg:grid-cols-3 gap-8 items-start">
-                <div className="lg:col-span-2 rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm p-6 sm:p-8 relative">
+            <section className="max-w-3xl mx-auto px-4 sm:px-6 pb-16">
+                <div className="border-t border-gray-200 pt-5 relative">
                     {code ? (
                         <SubmittedCard code={code} title={copy.done}>
                             سيتواصل معك فريقنا على الرقم <span dir="ltr" className="font-bold">{form.phone}</span> خلال يوم عمل
@@ -193,7 +175,7 @@ export default function TrialRequest() {
                             <div className="mt-6 rounded-xl ring-1 ring-gray-200">
                                 <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more}
                                     className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-gray-700">
-                                    تفاصيل اختيارية (المدينة، عدد الطلاب، البريد، أنسب وقت…)
+                                    تفاصيل اختيارية عن المدرسة والتواصل
                                     <ChevronDown className={`w-4 h-4 transition-transform ${more ? 'rotate-180' : ''}`} />
                                 </button>
                                 {more && (
@@ -250,18 +232,7 @@ export default function TrialRequest() {
                     )}
                 </div>
 
-                <aside className="space-y-4 lg:sticky lg:top-24">
-                    {perks.map(({ icon: Icon, title, text }) => (
-                        <div key={title} className="flex gap-4 rounded-2xl border border-dashed border-gray-300 bg-white p-5">
-                            <Icon className="w-7 h-7 text-primary-600 shrink-0" />
-                            <div>
-                                <h3 className="font-bold text-gray-900">{title}</h3>
-                                <p className="text-sm text-gray-600 leading-6 mt-1">{text}</p>
-                            </div>
-                        </div>
-                    ))}
-                    <ContactChannels className="px-2 text-sm text-gray-600" />
-                </aside>
+                <ContactChannels className="mt-6 text-sm text-gray-600" />
             </section>
         </SiteLayout>
     );

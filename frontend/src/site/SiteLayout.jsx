@@ -7,8 +7,8 @@ import ColorModeSwitch from '../components/ColorModeSwitch';
 
 const LINKS = [
     { to: '/#features', label: 'المزايا' },
-    { to: '/pricing', label: 'الأسعار' },
-    { to: '/schools', label: 'المدارس' },
+    { to: '/pricing', label: 'باقات المدارس' },
+    { to: '/schools', label: 'دليل المدارس' },
     { to: '/track', label: 'تتبع طلبك' },
     { to: '/contact', label: 'تواصل معنا' },
 ];
@@ -61,11 +61,11 @@ function Header() {
                 </nav>
 
                 <div className="hidden xl:flex items-center gap-2 whitespace-nowrap">
-                    <ColorModeSwitch labelClass="hidden 2xl:inline" />
+                    <ColorModeSwitch />
                     <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
                     <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
                     <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
-                        جرّب مجاناً
+                        اطلب تجربة
                     </Link>
                 </div>
 
@@ -87,7 +87,7 @@ function Header() {
                     <div className="grid grid-cols-2 gap-2 pt-4">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
                         <Link to="/portal" className={btnGhost}>دخول ولي الأمر</Link>
-                        <Link to="/trial" className={`${btnPrimary} col-span-2`}>جرّب مجاناً</Link>
+                        <Link to="/trial" className={`${btnPrimary} col-span-2`}>اطلب تجربة</Link>
                     </div>
                 </div>
             )}
@@ -133,7 +133,7 @@ function Footer() {
                 <div>
                     <h4 className="text-white font-bold mb-3">ابدأ معنا</h4>
                     <ul className="space-y-2 text-sm">
-                        <li><Link to="/trial" className="hover:text-white">احجز تجربة مجانية</Link></li>
+                        <li><Link to="/trial" className="hover:text-white">اطلب تجربة مجانية</Link></li>
                         <li><Link to="/trial?type=demo" className="hover:text-white">اطلب عرضاً توضيحياً</Link></li>
                         <li><Link to="/track" className="hover:text-white">تتبع طلبك</Link></li>
                         <li><Link to="/portal" className="hover:text-white">بوابة أولياء الأمور</Link></li>

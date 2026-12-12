@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api, { OWNER_SCHOOL_KEY, STAGE_KEY } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatMoney, smallInputClass } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
-import { Users, Shirt, CreditCard, Mail, MailOpen, AlertTriangle, FileText, ClipboardCheck, Wallet, BookOpen, Building2 } from 'lucide-react';
+import { BookOpen, Building2 } from 'lucide-react';
 
 /** A teacher's classes this year: the subjects they teach in each and its students. */
 function MyClasses() {
@@ -16,9 +16,8 @@ function MyClasses() {
     if (failed) return <LoadError message="تعذر تحميل صفوفك" onRetry={load} />;
     if (!data) return null;
     return (
-        <div className="bg-white rounded-2xl p-6 shadow-lg">
+        <div className="bg-white rounded-xl p-4 sm:p-6 border border-gray-200">
             <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary-600" /> صفوفي</h2>
-            <p className="text-sm text-gray-500 mb-4">الصفوف والمواد المكلّف بها{data.year ? ` في العام ${data.year}` : ''}. ترصد درجاتها من «الامتحانات والنتائج».</p>
             {data.classes.length === 0 ? (
                 <p className="text-gray-500 text-sm py-4 text-center">لم تُكلَّف بصفوف بعد. يكلّفك المالك أو مدير المرحلة من صفحة الامتحانات.</p>
             ) : (
@@ -34,6 +33,9 @@ function MyClasses() {
                                 </span>
                                 <span className="text-sm text-gray-500">{c.students.length} طالب {open === c.grade ? '▴' : '▾'}</span>
                             </button>
+                            {c.open_exams?.map((exam) => <Link key={exam.id} to={`/dashboard/exams/${exam.id}`}
+                                className="block py-2 text-sm font-bold text-primary-700 underline">فتح كشف الدرجات · {exam.name}</Link>)}
+                            <Link to={`/dashboard/exams?grade=${c.grade}`} className="inline-block py-2 text-sm font-bold text-primary-700 hover:underline">امتحانات {c.grade_name}</Link>
                             {open === c.grade && (
                                 <ol className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm list-decimal list-inside text-gray-700">
                                     {c.students.map((s) => (
@@ -93,7 +95,7 @@ function RequestSchool({ onDone }) {
             </label>
             {state?.error && <p className="sm:col-span-2 text-sm text-red-600">{state.error}</p>}
             <div className="sm:col-span-2 flex gap-2">
-                <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium disabled:opacity-50">
+                <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
                     {state === 'sending' ? 'جاري الإرسال...' : 'إرسال الطلب'}
                 </button>
                 <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl bg-white text-gray-600 text-sm">إلغاء</button>
@@ -164,23 +166,23 @@ function MySchools({ currentId, multiSchool }) {
     const money = (v) => (v === undefined ? '—' : <span dir="ltr">{formatMoney(v)}</span>);
     const total = (k) => rows.reduce((sum, r) => sum + Number(r[k] || 0), 0);
     return (
-        <div className="bg-white rounded-2xl p-6 shadow-lg">
+        <div className="bg-white rounded-xl p-4 sm:p-6 border border-gray-200">
             <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
                 <div>
                     <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
-                    <p className="text-sm text-gray-500">أرقام العام الدراسي الحالي لكل مدرسة تديرها{rows.length > 1 ? '. اختر مدرسة لتعمل فيها.' : '.'}</p>
+                    {rows.length > 1 && <p className="text-sm text-gray-500">اختر المدرسة التي تريد فتحها.</p>}
                 </div>
                 {!asking && (multiSchool ? (
                     <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl bg-primary-50 text-primary-700 text-sm font-medium hover:bg-primary-100">
                         + طلب مدرسة أخرى
                     </button>
                 ) : (
-                    <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl bg-violet-50 text-violet-700 text-sm font-medium hover:bg-violet-100">
-                        أكثر من مدرسة؟ الترقية إلى Enterprise
+                    <button onClick={() => setAsking(true)} className="px-3 py-2 rounded-xl text-primary-700 text-sm font-medium hover:underline">
+                        طلب ترقية لإدارة عدة مدارس
                     </button>
                 ))}
             </div>
-            <div className="overflow-x-auto">
+            {rows.length > 1 && <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead>
                         <tr className="text-gray-500 border-b border-gray-100">
@@ -224,13 +226,44 @@ function MySchools({ currentId, multiSchool }) {
                         </tr>
                     </tfoot>}
                 </table>
-            </div>
+            </div>}
             {asking && (multiSchool ? <RequestSchool onDone={() => setAsking(false)} /> : <RequestUpgrade onDone={() => setAsking(false)} />)}
         </div>
     );
 }
 
+function RecentPayments({ finance }) {
+    return (
+        <div className="bg-white rounded-xl p-4 sm:p-6 border border-gray-200">
+            <h2 className="font-bold text-gray-800 mb-4">آخر المدفوعات</h2>
+            {finance.recent_payments.length > 0 ? (
+                <div className="divide-y divide-gray-200">
+                    {finance.recent_payments.map((payment) => (
+                        <Link
+                            key={payment.id}
+                            to={payment.receipt_id ? `/dashboard/receipts/${payment.receipt_id}` : `/dashboard/students/${payment.student_id}`}
+                            className="flex items-center justify-between py-3 gap-4 hover:bg-gray-50"
+                        >
+                            <div>
+                                <p className="font-medium text-gray-800">{payment.student_name}</p>
+                                <p className="text-sm text-gray-500">
+                                    {payment.method_display} · {new Date(payment.paid_at).toLocaleDateString('ar-SD')}
+                                </p>
+                                {payment.receipt_id && <p className="mt-1 text-sm text-primary-700 underline">عرض الإيصال {payment.receipt_number && <bdi className="font-mono text-xs" title={payment.receipt_number}>…{payment.receipt_number.slice(-8)}</bdi>}</p>}
+                            </div>
+                            <p className="font-bold text-gray-900">{formatMoney(payment.amount)} ج.س</p>
+                        </Link>
+                    ))}
+                </div>
+            ) : (
+                <div className="text-center py-8 text-gray-500">لم تُسجّل دفعات لهذا العام بعد</div>
+            )}
+        </div>
+    );
+}
+
 function DashboardHome() {
+    const navigate = useNavigate();
     const { schoolName, hasRole, isOwner, user } = useAuth();
     const isTeacher = hasRole('teacher');
     const [stats, setStats] = useState(null);
@@ -261,62 +294,59 @@ function DashboardHome() {
     const showMessages = stats?.unread_messages !== null && stats?.unread_messages !== undefined;
     const finance = stats?.finance;
 
-    const statCards = [
+    const selectedStage = localStorage.getItem(STAGE_KEY);
+    const stageNames = user?.stages?.filter((stage) => !selectedStage || String(stage.id) === selectedStage)
+        .map((stage) => stage.name).join('، ');
+    const metrics = [
         {
             title: isTeacher ? 'طلاب صفوفي' : 'الطلاب المقيدون',
             value: stats?.total_students || 0,
-            icon: Users,
-            color: 'bg-primary-600',
         },
-        !isTeacher && {
-            title: 'الزي المسلم',
+        hasRole('admin', 'registrar') && {
+            title: 'الزيّ المُسلّم',
             value: stats?.total_uniforms_delivered || 0,
-            icon: Shirt,
-            color: 'bg-accent-600',
         },
         finance && {
-            title: 'المحصّل هذا العام (ج.س)',
-            value: formatMoney(finance.total_collected),
-            icon: CreditCard,
-            color: 'bg-amber-600',
+            title: 'المحصّل هذا العام',
+            value: `${formatMoney(finance.total_collected)} ج.س`,
         },
         finance && {
-            title: 'المتبقي على الطلاب (ج.س)',
-            value: formatMoney(finance.total_outstanding),
-            icon: AlertTriangle,
-            color: 'bg-red-600',
+            title: 'الرصيد المتبقي لهذا العام',
+            value: `${formatMoney(finance.total_outstanding)} ج.س`,
             link: '/dashboard/finance',
         },
         stats?.exams && {
             title: 'امتحانات قيد الرصد',
             value: stats.exams.draft,
-            icon: FileText,
-            color: 'bg-sky-600',
-            link: '/dashboard/exams',
+            link: '/dashboard/exams?status=draft',
         },
         stats?.exams && {
             title: 'بانتظار الاعتماد',
             value: stats.exams.submitted,
-            icon: ClipboardCheck,
-            color: 'bg-violet-600',
             link: '/dashboard/exams?status=submitted',
         },
         finance && finance.month_expenses != null && {
-            title: 'مصروفات هذا الشهر (ج.س)',
-            value: formatMoney(finance.month_expenses),
-            icon: Wallet,
-            color: 'bg-slate-600',
+            title: 'مصروفات هذا الشهر',
+            value: `${formatMoney(finance.month_expenses)} ج.س`,
             link: '/dashboard/expenses',
         },
         showMessages && {
             title: 'رسائل غير مقروءة',
             value: stats.unread_messages,
-            icon: Mail,
-            color: 'bg-rose-600',
             link: '/dashboard/messages',
         },
     ].filter(Boolean);
 
+    const isFinance = hasRole('finance');
+    const isAcademic = hasRole('academic', 'stage_manager');
+    const pageTitle = {
+        finance: 'تحصيل الرسوم',
+        teacher: 'التدريس',
+        academic: 'متابعة الصفوف والنتائج',
+        stage_manager: 'متابعة الصفوف والنتائج',
+        admin: 'متابعة المدرسة',
+        registrar: 'شؤون الطلاب',
+    }[user?.role] || 'لوحة التحكم';
     const gradeRows = stats?.students_by_grade || [];
 
     const formatDate = (dateString) =>
@@ -327,57 +357,71 @@ function DashboardHome() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-2xl font-bold text-gray-800">لوحة التحكم</h1>
+                <h1 className="text-2xl font-bold text-gray-800">{pageTitle}</h1>
                 <p className="text-gray-500">
-                    مرحباً بك في نظام إدارة {schoolName}
-                    {stats?.academic_year ? ` — العام الدراسي ${stats.academic_year.name}` : ''}
+                    <span className="hidden lg:inline">{schoolName}{(stageNames || stats?.academic_year) && ' · '}</span>
+                    {stageNames}{stageNames && stats?.academic_year && ' · '}
+                    {stats?.academic_year && <>العام الدراسي <bdi>{stats.academic_year.name}</bdi></>}
                 </p>
                 {stats && !stats.academic_year && (
                     <p className="mt-2 p-3 rounded-xl bg-amber-50 text-amber-800 text-sm">
-                        لا يوجد عام دراسي حالي. أنشئه من صفحة الإعدادات.
+                        لم يُحدّد العام الدراسي الحالي.{isOwner && <Link className="ms-2 underline" to="/dashboard/settings">إعدادات الأعوام</Link>}
                     </p>
                 )}
             </div>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-6">
-                {statCards.map((card) => {
-                    const CardWrapper = card.link ? Link : 'div';
-                    return (
-                        <CardWrapper
-                            key={card.title}
-                            to={card.link}
-                            className={`bg-white rounded-2xl p-6 shadow-sm ring-1 ring-gray-100 ${card.link ? 'cursor-pointer' : ''}`}
-                        >
-                            <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                    <p className="text-gray-500 font-medium mb-1 text-sm">{card.title}</p>
-                                    <p className="text-2xl font-bold text-gray-800 break-words">{card.value}</p>
-                                </div>
-                                <div className={`w-12 h-12 shrink-0 rounded-xl ${card.color} flex items-center justify-center`}>
-                                    <card.icon className="w-6 h-6 text-white" />
-                                </div>
-                            </div>
-                        </CardWrapper>
-                    );
-                })}
-            </div>
-
-            {isOwner && <MySchools currentId={user?.school?.id} multiSchool={!!user?.multi_school} />}
             {isTeacher && <MyClasses />}
+            {(isAcademic || (isOwner && stats?.exams?.submitted > 0)) && (
+                <section>
+                    <h2 className="font-bold text-gray-800">امتحانات بانتظار الاعتماد</h2>
+                    {stats?.exams?.awaiting_review?.map((exam) => <Link key={exam.id} to={`/dashboard/exams/${exam.id}`}
+                        className="block py-2 border-b border-gray-200 text-gray-800 hover:underline">{exam.name} · {exam.grade_level__name}</Link>)}
+                    {stats?.exams?.submitted === 0 && <p className="mt-1 text-sm text-gray-600">لا توجد امتحانات بانتظار الاعتماد.</p>}
+                    <Link to="/dashboard/exams?status=submitted" className="inline-flex py-2 text-sm font-bold text-primary-700 underline">عرض الامتحانات بانتظار الاعتماد</Link>
+                </section>
+            )}
+            {hasRole('admin', 'finance', 'registrar') && (
+                <section>
+                    <h2 className="mb-2 font-bold text-gray-800">{isFinance && user?.subscription?.status !== 'expired' ? 'اختر طالباً لتسجيل دفعة' : 'ابحث في سجل الطلاب'}</h2>
+                    <form role="search" className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+                        event.preventDefault();
+                        const search = new FormData(event.currentTarget).get('student').trim();
+                        navigate('/dashboard/students', { state: { search } });
+                    }}>
+                        <input name="student" aria-label="بحث في سجل الطلاب" placeholder="اسم الطالب أو كوده أو هاتف ولي الأمر"
+                            className="min-w-0 max-w-md flex-1 basis-48 rounded-lg bg-white border border-gray-300 px-3 py-2.5 text-sm placeholder:text-gray-600" />
+                        <button type="submit" className="rounded-lg bg-primary-700 text-white px-4 py-2.5 font-bold">بحث</button>
+                        {hasRole('admin', 'registrar') && <Link data-write to="/dashboard/students/new" className="px-2 py-2 font-bold text-primary-700 underline">إضافة طالب</Link>}
+                    </form>
+                </section>
+            )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Students by grade */}
-                <div className="bg-white rounded-2xl p-6 shadow-lg">
+            {isFinance && finance && <RecentPayments finance={finance} />}
+            <section className="border-y border-gray-200 py-4">
+                <h2 className="mb-2 font-bold text-gray-800">{isTeacher ? 'ملخص صفوفي' : stageNames ? 'ملخص المراحل المحددة' : 'ملخص العام الدراسي'}</h2>
+                <dl className="grid sm:grid-cols-2 gap-x-8">
+                    {metrics.map(({ title, value, link }) => (
+                        <div key={title} className="flex justify-between items-baseline gap-3 border-b border-gray-100 py-2">
+                            <dt className="text-sm text-gray-700">{link ? <Link to={link} className="text-primary-700 hover:underline">{title}</Link> : title}</dt>
+                            <dd className="font-bold text-gray-900">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </section>
+            {!isFinance && finance && <RecentPayments finance={finance} />}
+            {isOwner && <MySchools currentId={user?.school?.id} multiSchool={!!user?.multi_school} />}
+
+            {!isTeacher && (
+                <div className="bg-white rounded-xl p-4 sm:p-6 border border-gray-200">
                     <h2 className="font-bold text-gray-800 mb-4">الطلاب حسب الصف</h2>
                     <div className="space-y-4">
                         {gradeRows.length === 0 && <p className="text-gray-500 text-center py-4">لا يوجد طلاب مقيدون</p>}
                         {gradeRows.map((grade) => (
                             <div key={grade.id} className="flex items-center gap-4">
-                                <div className="w-36 text-gray-600 font-medium text-sm">{grade.name}</div>
-                                <div className="flex-1 h-4 bg-gray-100 rounded-full overflow-hidden">
+                                <div className="w-28 text-gray-600 font-medium text-sm">{grade.name}</div>
+                                <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
                                     <div
-                                        className="h-full gradient-primary rounded-full transition-all duration-500"
+                                        className="h-full bg-primary-700 rounded-full transition-all duration-500"
                                         style={{ width: `${(grade.count / Math.max(stats?.total_students || 1, 1)) * 100}%` }}
                                     />
                                 </div>
@@ -386,56 +430,25 @@ function DashboardHome() {
                         ))}
                     </div>
                 </div>
-
-                {/* Recent Payments */}
-                {finance && (
-                    <div className="bg-white rounded-2xl p-6 shadow-lg">
-                        <h2 className="font-bold text-gray-800 mb-4">آخر المدفوعات</h2>
-                        {finance.recent_payments.length > 0 ? (
-                            <div className="space-y-3">
-                                {finance.recent_payments.map((payment) => (
-                                    <Link
-                                        key={payment.id}
-                                        to={`/dashboard/students/${payment.student_id}`}
-                                        className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-gray-100"
-                                    >
-                                        <div>
-                                            <p className="font-medium text-gray-800">{payment.student_name}</p>
-                                            <p className="text-sm text-gray-500">
-                                                {payment.method_display} · {new Date(payment.paid_at).toLocaleDateString('ar-SD')}
-                                            </p>
-                                        </div>
-                                        <p className="font-bold text-primary-600">{formatMoney(payment.amount)} ج.س</p>
-                                    </Link>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="text-center py-8 text-gray-500">لا توجد مدفوعات حتى الآن</div>
-                        )}
-                    </div>
-                )}
-            </div>
+            )}
 
             {/* Recent Messages */}
             {showMessages && (
-                <div className="bg-white rounded-2xl p-6 shadow-lg">
+                <div className="bg-white rounded-xl p-4 sm:p-6 border border-gray-200">
                     <div className="flex items-center justify-between mb-4">
                         <h2 className="font-bold text-gray-800">آخر الرسائل</h2>
                         <Link to="/dashboard/messages" className="text-primary-600 hover:text-primary-700 text-sm font-medium">
-                            عرض الكل ←
+                            عرض رسائل الزوار
                         </Link>
                     </div>
                     {stats.recent_messages.length > 0 ? (
-                        <div className="space-y-3">
+                        <div className="divide-y divide-gray-200">
                             {stats.recent_messages.map((message) => (
                                 <Link
                                     key={message.id}
                                     to="/dashboard/messages"
-                                    className={`flex items-center gap-4 p-4 rounded-xl transition-colors ${message.is_read ? 'bg-gray-50 hover:bg-gray-100' : 'bg-primary-50 hover:bg-primary-100'}`}
+                                    className="flex items-center gap-3 py-3 hover:bg-gray-50"
                                 >
-                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${message.is_read ? 'bg-gray-200 text-gray-500' : 'gradient-primary text-white'}`}>
-                                        {message.is_read ? <MailOpen className="w-5 h-5" /> : <Mail className="w-5 h-5" />}
-                                    </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">
                                             <p className={`font-medium truncate ${!message.is_read ? 'text-gray-900' : 'text-gray-700'}`}>
@@ -445,7 +458,7 @@ function DashboardHome() {
                                         </div>
                                         <p className="text-sm text-gray-500 truncate">{message.subject}</p>
                                     </div>
-                                    <span className="text-xs text-gray-400 flex-shrink-0">{formatDate(message.created_at)}</span>
+                                    <span className="text-xs text-gray-600 flex-shrink-0">{formatDate(message.created_at)}</span>
                                 </Link>
                             ))}
                         </div>

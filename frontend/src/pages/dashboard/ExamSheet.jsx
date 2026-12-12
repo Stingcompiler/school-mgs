@@ -238,7 +238,7 @@ function ExamSheet() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {editing && (
-                        <button data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-medium disabled:opacity-50">
+                        <button data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
                             <Save className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : `حفظ${dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}`}
                         </button>
                     )}
@@ -317,7 +317,7 @@ function ExamSheet() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-lg overflow-x-auto print:shadow-none">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto print:shadow-none">
                 {rows.length === 0 ? (
                     <p className="p-10 text-center text-gray-500">لا يوجد طلاب مقيدون في هذا الصف لهذا العام.</p>
                 ) : (

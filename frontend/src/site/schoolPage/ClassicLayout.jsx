@@ -1,25 +1,22 @@
-/** Classic: the school's colour behind the name and cover, facts as cards. */
+/** Classic: the school's colour behind the name and cover, compact school facts. */
 import { Link } from 'react-router-dom';
 import { CheckCircle2, KeyRound, MessageCircle, Sparkles } from 'lucide-react';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
 
-const FACT_COLUMNS = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
-
 export default function ClassicLayout({ page, theme, wa, facts }) {
     const contact = hasContact(page, wa);
     return (
         <>
-            <header className="relative overflow-hidden text-white" style={{ background: `linear-gradient(135deg, ${theme.dark}, ${theme.main})` }}>
+            <header className="relative overflow-hidden text-white" style={{ background: theme.dark }}>
                 {page.cover && <img src={page.cover} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" />}
-                <div className="absolute inset-0" style={{ background: `linear-gradient(to top, ${theme.dark}ee, ${theme.dark}55)` }} />
-                <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-16">
+                <div className="relative max-w-5xl mx-auto px-4 sm:px-6 py-7">
                     <div className="flex items-center justify-between text-sm text-white/80">
                         <Link to="/schools" className="hover:text-white">← مدارس {PLATFORM_NAME}</Link>
                         {page.admissions_open && <span className="rounded-full bg-white/15 px-3 py-1 font-bold text-white">التسجيل مفتوح</span>}
                     </div>
-                    <div className="mt-14 flex flex-col sm:flex-row sm:items-end gap-6">
-                        <Logo page={page} theme={theme} className="w-28 h-28 shadow-lg ring-4 ring-white/30" />
+                    <div className={`${page.cover ? 'mt-14' : 'mt-6'} flex flex-col sm:flex-row sm:items-end gap-4`}>
+                        <Logo page={page} theme={theme} className="w-20 h-20 ring-1 ring-white/30" />
                         <div>
                             <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight">{page.name}</h1>
                             {page.tagline && <p className="mt-2 text-lg text-white/85">{page.tagline}</p>}
@@ -44,20 +41,15 @@ export default function ClassicLayout({ page, theme, wa, facts }) {
             </header>
 
             {facts.length > 0 && (
-                <section className="max-w-5xl mx-auto px-4 sm:px-6 -mt-8 relative">
-                    <div className={`grid gap-4 ${FACT_COLUMNS[facts.length] || ''}`}>
-                        {facts.map(({ icon: Icon, label, value }) => (
-                            <div key={label} className="bg-white rounded-2xl shadow-sm ring-1 ring-gray-200 p-5 flex items-center gap-4">
-                                <span className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: theme.tint, color: theme.main }}>
-                                    <Icon className="w-6 h-6" />
-                                </span>
-                                <div>
-                                    <p className="text-xs text-gray-600">{label}</p>
-                                    <p className="font-extrabold text-gray-900">{value}</p>
-                                </div>
+                <section className="max-w-5xl mx-auto px-4 sm:px-6">
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-gray-200 py-5 md:flex md:flex-wrap md:gap-x-12">
+                        {facts.map(({ label, value }) => (
+                            <div key={label}>
+                                <dt className="text-sm text-gray-600">{label}</dt>
+                                <dd className="font-bold text-gray-900">{value}</dd>
                             </div>
                         ))}
-                    </div>
+                    </dl>
                 </section>
             )}
 
