@@ -6,6 +6,7 @@ import {
 import SiteLayout, { btnPrimary, usePageTitle } from './SiteLayout';
 import { PricingSection, SchoolsSection } from './HomeSections';
 import { PLATFORM_NAME, TRIAL_DAYS } from '../lib/brand';
+import { LOCALE } from '../lib/format';
 
 // Every screen on this page is a drawing of the real screen, filled with made-up data.
 const SAMPLE_NOTE = 'مثال توضيحي ببيانات افتراضية';
@@ -69,7 +70,7 @@ function TrialAction({ center = false }) {
         <div className={`flex flex-col gap-3 ${center ? 'items-center' : 'items-start'}`}>
             <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${center ? 'justify-center' : ''}`}>
                 <Link to="/trial" className={btnPrimary}>
-                    اطلب تجربة {TRIAL_DAYS.toLocaleString('ar-EG')} يوماً <ArrowLeft className="w-4 h-4" aria-hidden />
+                    اطلب تجربة {TRIAL_DAYS.toLocaleString(LOCALE)} يوماً <ArrowLeft className="w-4 h-4" aria-hidden />
                 </Link>
                 <span className="text-sm text-gray-700">نجهّز صفوف مدرستك خلال يوم عمل</span>
             </div>

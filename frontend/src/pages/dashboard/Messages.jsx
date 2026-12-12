@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Mail, MailOpen, Trash2, Phone, Calendar, User, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import api from '../../api';
+import { LOCALE } from '../../lib/format';
 
 function Messages() {
     const [messages, setMessages] = useState([]);
@@ -68,7 +69,7 @@ function Messages() {
     };
 
     const formatDate = (dateString) => {
-        return new Date(dateString).toLocaleDateString('ar-SD', {
+        return new Date(dateString).toLocaleDateString(LOCALE, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',

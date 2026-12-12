@@ -42,7 +42,7 @@ export function FamilyMessages() {
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">رسائل الطلاب وأولياء الأمور</h1>
                 {hasRole('admin') && summary?.avg_first_reply_hours != null && (
-                    <p className="text-sm text-gray-600">متوسط زمن أول رد خلال ٣٠ يوماً · {summary.avg_first_reply_hours} ساعة</p>
+                    <p className="text-sm text-gray-600">متوسط زمن أول رد خلال 30 يوماً · {summary.avg_first_reply_hours} ساعة</p>
                 )}
             </div>
             <SectionNav label="حالة الرسالة" value={tab} onChange={setTab}

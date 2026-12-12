@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, KeyRound, MessageCircle } from 'lucide-react';
 import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, countWord, hasContact } from './parts';
+import { LOCALE } from '../../lib/format';
 
 function Title({ kicker, children, theme }) {
     return (
@@ -18,11 +19,11 @@ export default function CorporateLayout({ page, theme, wa }) {
     // Only figures the school entered or set up in the dashboard.
     const figures = [
         page.founded_year && { label: 'سنة التأسيس', value: page.founded_year },
-        page.students > 0 && { label: 'طالب وطالبة', value: page.students.toLocaleString('ar-SD') },
-        page.stages.length > 0 && { label: countWord(page.stages.length, ['مرحلة دراسية', 'مرحلتان', 'مراحل دراسية', 'مرحلة دراسية']), value: page.stages.length.toLocaleString('ar-SD') },
-        grades > 0 && { label: countWord(grades, ['صف دراسي', 'صفّان', 'صفوف دراسية', 'صفاً دراسياً']), value: grades.toLocaleString('ar-SD') },
+        page.students > 0 && { label: 'طالب وطالبة', value: page.students.toLocaleString(LOCALE) },
+        page.stages.length > 0 && { label: countWord(page.stages.length, ['مرحلة دراسية', 'مرحلتان', 'مراحل دراسية', 'مرحلة دراسية']), value: page.stages.length.toLocaleString(LOCALE) },
+        grades > 0 && { label: countWord(grades, ['صف دراسي', 'صفّان', 'صفوف دراسية', 'صفاً دراسياً']), value: grades.toLocaleString(LOCALE) },
         page.plan && { label: 'الباقة', value: page.plan },
-        page.group.length > 0 && { label: 'مدارس أخرى في المجموعة', value: page.group.length.toLocaleString('ar-SD') },
+        page.group.length > 0 && { label: 'مدارس أخرى في المجموعة', value: page.group.length.toLocaleString(LOCALE) },
     ].filter(Boolean);
     const links = [
         page.about && { href: '#about', label: 'عن المدرسة' },

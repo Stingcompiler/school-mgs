@@ -3,10 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { AlertTriangle, Inbox, Plus } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import {
-    PLATFORM_EVENT_LABELS, SUBSCRIPTION_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel,
-    smallInputClass,
-} from '../../lib/format';
+import { LOCALE, PLATFORM_EVENT_LABELS, SUBSCRIPTION_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, smallInputClass } from '../../lib/format';
 
 const TABS = [
     { key: 'overview', label: 'نظرة عامة' },
@@ -355,7 +352,7 @@ export function Events({ events }) {
                         {e.school_name && <span className="text-gray-500"> · {e.school_name}</span>}
                         {e.details && <p className="text-xs text-gray-500 mt-0.5">{e.details}</p>}
                     </div>
-                    <span className="text-xs text-gray-400">{e.user_name} · {new Date(e.created_at).toLocaleString('ar-SD')}</span>
+                    <span className="text-xs text-gray-400">{e.user_name} · {new Date(e.created_at).toLocaleString(LOCALE)}</span>
                 </div>
             ))}
         </div>

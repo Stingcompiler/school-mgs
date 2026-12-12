@@ -8,7 +8,7 @@ import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
-import { errorText, formatDate, formatMoney } from '../../lib/format';
+import { LOCALE, errorText, formatDate, formatMoney } from '../../lib/format';
 import {
     ArrowRight, Edit, Phone, MapPin, User, BookOpen,
     CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
@@ -136,7 +136,7 @@ function StudentDetail() {
                 <h1 className="text-2xl font-bold mb-2">{schoolName}</h1>
                 <h2 className="text-xl font-bold mb-2">تقرير بيانات الطالب</h2>
                 <div className="flex justify-between mt-2 text-sm text-gray-600 px-4">
-                    <p>التاريخ: {new Date().toLocaleDateString('ar-SD')}</p>
+                    <p>التاريخ: {new Date().toLocaleDateString(LOCALE)}</p>
                     <p>العام الدراسي: {shown?.academic_year_name || '-'}</p>
                 </div>
             </div>

@@ -8,6 +8,7 @@ import api from '../../api';
 import BrandMark from '../../components/BrandMark';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { Field, fieldClass, Honeypot, readErrors } from '../forms';
+import { LOCALE, countWord } from '../../lib/format';
 
 export function NotFound() {
     return (
@@ -24,7 +25,7 @@ export function NotFound() {
 export function pageFacts(page) {
     return [
         page.founded_year && { icon: CalendarDays, label: 'تأسست', value: page.founded_year },
-        page.students !== null && page.students > 0 && { icon: Users, label: 'طالب وطالبة', value: page.students.toLocaleString('ar-SD') },
+        page.students !== null && page.students > 0 && { icon: Users, label: 'طالب وطالبة', value: page.students.toLocaleString(LOCALE) },
         page.stages.length > 0 && { icon: GraduationCap, label: 'المراحل', value: page.stages.map((s) => s.label).join(' · ') },
         page.plan && { icon: BadgeCheck, label: 'الباقة', value: page.plan },
     ].filter(Boolean);
@@ -133,13 +134,9 @@ export function PlatformFooter({ className = 'border-t border-gray-100 text-gray
 }
 
 /** The Arabic word for a count: [one, two, three to ten, eleven and up]. */
-export function countWord(n, [one, two, few, many]) {
-    if (n === 1) return one;
-    if (n === 2) return two;
-    return n <= 10 ? few : many;
-}
+export { countWord };
 
-/** «صف واحد»، «صفّان»، «٣ صفوف»، «١١ صفاً». */
+/** «صف واحد»، «صفّان»، «3 صفوف»، «11 صفاً». */
 export function gradeCount(n) {
     return n <= 2 ? countWord(n, ['صف واحد', 'صفّان']) : `${n} ${countWord(n, [, , 'صفوف', 'صفاً'])}`;
 }

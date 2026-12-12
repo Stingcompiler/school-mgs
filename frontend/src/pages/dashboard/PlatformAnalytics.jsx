@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Laptop, Smartphone, Tablet } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { formatMoney } from '../../lib/format';
+import { LOCALE, formatMoney } from '../../lib/format';
 
 const PERIODS = [
     { days: 1, label: 'اليوم' },
@@ -263,7 +263,7 @@ function DailyChart({ daily }) {
                         <div className="w-full rounded-t bg-primary-500 group-hover:bg-primary-700"
                             style={{ height: `${(d.visitors / max) * 100}%`, minHeight: d.visitors ? 3 : 1 }} />
                         <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap bg-gray-800 text-white text-xs rounded px-2 py-1 z-10" dir="rtl">
-                            {new Date(d.date).toLocaleDateString('ar-SD')}: {d.visitors} زائر، {d.views} مشاهدة
+                            {new Date(d.date).toLocaleDateString(LOCALE)}: {d.visitors} زائر، {d.views} مشاهدة
                         </div>
                     </div>
                 ))}

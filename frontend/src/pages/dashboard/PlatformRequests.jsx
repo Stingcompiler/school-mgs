@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { Building2, Inbox, Loader2, MessageCircle, Phone, Search } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { errorText, smallInputClass } from '../../lib/format';
+import { LOCALE, errorText, smallInputClass } from '../../lib/format';
 
 const KIND_LABELS = { trial: 'تجربة مجانية', demo: 'عرض توضيحي', question: 'استفسار', upgrade: 'ترقية الباقة' };
 const KIND_STYLES = {
@@ -21,7 +21,7 @@ const STAGES = [
     { value: 'secondary', label: 'الثانوي' },
 ];
 
-const when = (value) => new Date(value).toLocaleString('ar-SD', {
+const when = (value) => new Date(value).toLocaleString(LOCALE, {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 });
 

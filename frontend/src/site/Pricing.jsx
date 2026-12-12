@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, Loader2 } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
-import { formatMoney } from '../lib/format';
+import { LOCALE, formatMoney } from '../lib/format';
 import { TRIAL_DAYS } from '../lib/brand';
 
 const INCLUDED = [
@@ -29,7 +29,7 @@ export function usePublicPlans() {
     return { plans: data?.plans || [], states: data?.states || [], loading: !data && !error, error };
 }
 
-const limit = (value, unit) => (value ? `حتى ${value.toLocaleString('ar-SD')} ${unit}` : `${unit} بلا حد`);
+const limit = (value, unit, unlimited) => (value ? `حتى ${value.toLocaleString(LOCALE)} ${unit}` : unlimited);
 
 function PlanComparison() {
     const { plans, loading, error } = usePublicPlans();
@@ -45,8 +45,8 @@ function PlanComparison() {
 
     const columns = [
         ['السعر الشهري', (p) => Number(p.monthly_price) > 0 ? `${formatMoney(p.monthly_price)} ج.س` : 'حسب الطلب'],
-        ['عدد الطلاب', (p) => limit(p.max_students, 'طالب')],
-        ['حسابات الموظفين', (p) => limit(p.max_staff, 'حساب موظف')],
+        ['عدد الطلاب', (p) => limit(p.max_students, 'طالب', 'عدد الطلاب غير محدود')],
+        ['حسابات الموظفين', (p) => limit(p.max_staff, 'حساب موظف', 'حسابات الموظفين غير محدودة')],
         ['صفحة المدرسة', (p) => p.includes_page ? 'مشمولة' : 'إضافة اختيارية'],
         ['بوابة أولياء الأمور', (p) => p.includes_portal ? 'مشمولة' : 'إضافة اختيارية'],
         ['إدارة عدة مدارس', (p) => p.includes_multi_school ? 'مشمولة' : 'غير مشمولة'],
@@ -100,7 +100,7 @@ export default function Pricing() {
     return (
         <SiteLayout>
             <PageHero title="باقات المدارس">
-                قارن عدد الطلاب وحسابات الموظفين والخدمات المشمولة. تبدأ كل باقة بتجربة مجانية لمدة {TRIAL_DAYS.toLocaleString('ar-EG')} يوماً.
+                قارن عدد الطلاب وحسابات الموظفين والخدمات المشمولة. تبدأ كل باقة بتجربة مجانية لمدة {TRIAL_DAYS.toLocaleString(LOCALE)} يوماً.
             </PageHero>
             <section className="px-4 sm:px-6 pb-16 pt-6">
                 <PlanComparison />
