@@ -25,6 +25,9 @@ export function usePageTitle(title) {
     }, [title]);
 }
 
+// The phone menu's sign-in buttons: smaller than btnGhost so two fit side by side on 320 px.
+const menuBtn = 'inline-flex items-center justify-center rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-bold text-gray-800 whitespace-nowrap';
+
 function Header() {
     const [open, setOpen] = useState(false);
     const { pathname, hash } = useLocation();
@@ -87,7 +90,7 @@ function Header() {
                     <Link to="/trial" className="px-3 sm:px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
                         اطلب تجربة
                     </Link>
-                    <button ref={menuButton} className="xl:hidden p-2 -ml-2 text-gray-800" onClick={() => setOpen(true)}
+                    <button ref={menuButton} className="xl:hidden p-2 -ml-1 text-gray-800" onClick={() => setOpen(true)}
                         aria-label="فتح القائمة" aria-expanded={open} aria-controls="site-menu">
                         <Menu className="w-6 h-6" />
                     </button>
@@ -96,7 +99,7 @@ function Header() {
 
             {open && (
                 <div id="site-menu" role="dialog" aria-modal="true" aria-label="القائمة"
-                    className="xl:hidden fixed inset-0 z-50 flex flex-col bg-white backdrop-in">
+                    className="xl:hidden fixed inset-0 h-[100dvh] z-50 flex flex-col bg-white backdrop-in">
                     <div className="h-16 shrink-0 px-4 sm:px-6 flex items-center justify-between border-b border-gray-200">
                         {brand}
                         <button ref={closeButton} className="p-2 -ml-2 text-gray-800" onClick={() => setOpen(false)} aria-label="إغلاق القائمة">
@@ -118,10 +121,11 @@ function Header() {
                             <ColorModeSwitch className="mt-2 flex-wrap" />
                         </div>
                     </nav>
-                    <div className="shrink-0 grid grid-cols-2 gap-2 px-4 sm:px-6 py-4 border-t border-gray-200">
-                        <Link to="/login" className={btnGhost}>دخول المدارس</Link>
-                        <Link to="/portal" className={btnGhost}>ولي الأمر</Link>
-                        <Link to="/trial" className={`${btnPrimary} col-span-2`}>اطلب تجربة مجانية</Link>
+                    {/* Compact enough not to wrap on a 320 px phone. */}
+                    <div className="shrink-0 grid grid-cols-2 gap-2 px-4 sm:px-6 py-3 border-t border-gray-200 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                        <Link to="/login" className={menuBtn}>دخول المدارس</Link>
+                        <Link to="/portal" className={menuBtn}>ولي الأمر</Link>
+                        <Link to="/trial" className="col-span-2 inline-flex items-center justify-center rounded-xl bg-primary-700 px-4 py-3 font-bold text-white">اطلب تجربة مجانية</Link>
                     </div>
                 </div>
             )}

@@ -127,13 +127,16 @@ function DashboardLayout() {
 
             {/* Sidebar */}
             <aside id="dashboard-nav" aria-label="القائمة الرئيسية" className={`
-        fixed top-0 right-0 h-full w-72 bg-white shadow-lg z-50 transform transition-[transform,visibility] duration-300
+        fixed inset-y-0 right-0 h-[100dvh] w-72 max-w-[85vw] bg-white shadow-lg z-50 transform transition-[transform,visibility] duration-300
         lg:sticky lg:h-screen lg:translate-x-0 lg:visible lg:shadow-none lg:border-l lg:border-gray-200
         ${sidebarOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'}
         print:hidden
       `}>
 
-                <div className="flex flex-col h-full">
+                {/* On a phone the whole panel scrolls as one column, so the sections
+                    never get squeezed by the colours and sign-out below them; on a
+                    desktop the sections scroll and the footer stays put. */}
+                <div className="flex flex-col h-full overflow-y-auto overscroll-contain lg:overflow-hidden">
                     {/* Logo */}
                     <div className="p-6 border-b border-gray-100">
                         <div className="flex items-center gap-3">
@@ -162,7 +165,7 @@ function DashboardLayout() {
                     </div>
 
                     {/* Navigation */}
-                    <nav className="flex-1 min-h-0 overflow-y-auto p-4 space-y-1">
+                    <nav className="p-4 space-y-1 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
                         {navSections.map((section) => (
                         <div key={section.title || 'main'} className="space-y-1">
                         {section.title && (
@@ -195,7 +198,7 @@ function DashboardLayout() {
                     </nav>
 
                     {/* User Info & Logout */}
-                    <div className="p-4 border-t border-gray-100">
+                    <div className="mt-auto p-4 border-t border-gray-100">
                         {/* On phones the header has no room for the colour switch. */}
                         <div className="sm:hidden px-4 mb-4">
                             <p className="text-sm text-gray-600">ألوان الواجهة</p>
