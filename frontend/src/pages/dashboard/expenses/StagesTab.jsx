@@ -55,7 +55,7 @@ export function StagesTab() {
                     {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
                 </select>
                 <button onClick={() => window.print()} className={`${btn} bg-gray-100 text-gray-700 print:hidden`}>طباعة</button>
-                <p className="text-xs text-gray-500 basis-full">
+                <p className="text-xs text-gray-600 basis-full">
                     الرسوم عن طلاب العام الدراسي، والمصروفات والرواتب والسلف خلال مدته. ما سُجّل «عاماً للمدرسة» يظهر في سطر وحده ولا يُوزَّع على المراحل.
                 </p>
             </div>
@@ -66,7 +66,7 @@ export function StagesTab() {
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="text-gray-500 border-b border-gray-100">
+                                <tr className="text-gray-600 border-b border-gray-100">
                                     <th className="text-right font-medium py-2">المرحلة</th>
                                     {cols.map(([k, l]) => <th key={k} className="text-right font-medium py-2">{l}</th>)}
                                 </tr>
@@ -94,7 +94,7 @@ export function StagesTab() {
                         </table>
                     </div>
                     {isOwner && !general && (
-                        <p className="text-xs text-gray-500 mt-3">تعرض مرحلة واحدة؛ اختر «كل المراحل» أعلى الصفحة لترى إجمالي المدرسة.</p>
+                        <p className="text-xs text-gray-600 mt-3">تعرض مرحلة واحدة؛ اختر «كل المراحل» أعلى الصفحة لترى إجمالي المدرسة.</p>
                     )}
                 </Card>
             )}

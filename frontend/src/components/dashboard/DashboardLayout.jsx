@@ -11,7 +11,7 @@ import SchoolSwitch from './SchoolSwitch';
 import OfflineBanner from './OfflineBanner';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
-import { formatDate } from '../../lib/format';
+import { countOf, formatDate } from '../../lib/format';
 
 function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited, readOnly } = useAuth();
@@ -20,6 +20,7 @@ function DashboardLayout() {
     const menuButton = useRef(null);
     const closeButton = useRef(null);
     const wasOpen = useRef(false);
+    const content = useRef(null);
     const location = useLocation();
     // The operator runs the platform and never opens a school's own pages
     // (the server refuses them too, see operator_auth.py). Two-step sign-in
@@ -49,10 +50,16 @@ function DashboardLayout() {
             const timer = setTimeout(() => closeButton.current?.focus(), 30);
             const onKey = (e) => e.key === 'Escape' && setSidebarOpen(false);
             document.addEventListener('keydown', onKey);
+            // The page behind the open menu can be neither tabbed into nor scrolled.
+            if (content.current) content.current.inert = true;
+            const overflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
             wasOpen.current = true;
             return () => {
                 clearTimeout(timer);
                 document.removeEventListener('keydown', onKey);
+                if (content.current) content.current.inert = false;
+                document.body.style.overflow = overflow;
             };
         }
         if (wasOpen.current) menuButton.current?.focus();
@@ -120,8 +127,8 @@ function DashboardLayout() {
 
             {/* Sidebar */}
             <aside id="dashboard-nav" aria-label="القائمة الرئيسية" className={`
-        fixed top-0 right-0 h-full w-72 bg-white shadow-xl z-50 transform transition-[transform,visibility] duration-300
-        lg:sticky lg:h-screen lg:translate-x-0 lg:visible
+        fixed top-0 right-0 h-full w-72 bg-white shadow-lg z-50 transform transition-[transform,visibility] duration-300
+        lg:sticky lg:h-screen lg:translate-x-0 lg:visible lg:shadow-none lg:border-l lg:border-gray-200
         ${sidebarOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'}
         print:hidden
       `}>
@@ -147,7 +154,7 @@ function DashboardLayout() {
                                 type="button"
                                 onClick={() => setSidebarOpen(false)}
                                 aria-label="إغلاق القائمة"
-                                className="lg:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+                                className="lg:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -159,7 +166,7 @@ function DashboardLayout() {
                         {navSections.map((section) => (
                         <div key={section.title || 'main'} className="space-y-1">
                         {section.title && (
-                            <p className="px-4 pt-3 pb-1 text-xs font-bold text-gray-400 truncate">{section.title}</p>
+                            <p className="px-4 pt-3 pb-1 text-xs font-bold text-gray-600 truncate">{section.title}</p>
                         )}
                         {section.items.map((item) => (
                             <NavLink
@@ -202,7 +209,7 @@ function DashboardLayout() {
                             </div>
                             <div>
                                 <p className="font-medium text-gray-800">{user?.username || 'Admin'}</p>
-                                <p className="text-sm text-gray-500">{isPlatformAdmin ? 'مشغّل المنصة' : (user?.role_display || 'مسؤول النظام')}
+                                <p className="text-sm text-gray-600">{isPlatformAdmin ? 'مشغّل المنصة' : (user?.role_display || 'مسؤول النظام')}
                                     {user?.stages?.length > 0 && ` · ${user.stages.map((s) => s.name).join('، ')}`}</p>
                             </div>
                         </div>
@@ -218,7 +225,7 @@ function DashboardLayout() {
             </aside>
 
             {/* Main Content */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+            <div ref={content} className="flex-1 min-w-0 flex flex-col min-h-screen">
                 {/* Top Bar */}
                 <header className="bg-white border-b border-gray-200 sticky top-0 z-30 print:hidden">
                     <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 sm:py-3">
@@ -243,7 +250,7 @@ function DashboardLayout() {
                             {!isPlatformAdmin && <SchoolSwitch />}
                             {!isPlatformAdmin && <StageSwitch />}
                             <ColorModeSwitch className="hidden sm:inline-flex" />
-                            <span className="hidden sm:inline text-sm text-gray-500">
+                            <span className="hidden sm:inline text-sm text-gray-600">
                                 {user?.username}
                             </span>
                         </div>
@@ -294,8 +301,8 @@ function SubscriptionBanner({ subscription, isAdmin }) {
     } else if ((status === 'trial' || status === 'active') && daysLeft !== null && daysLeft <= 7) {
         tone = 'bg-blue-50 text-blue-800 border-blue-200';
         text = status === 'trial'
-            ? `تنتهي الفترة التجريبية بعد ${daysLeft} يوم.`
-            : `ينتهي الاشتراك بعد ${daysLeft} يوم.`;
+            ? `تنتهي الفترة التجريبية بعد ${countOf(daysLeft, ['يوم واحد', 'يومين', 'أيام', 'يوماً'])}.`
+            : `ينتهي الاشتراك بعد ${countOf(daysLeft, ['يوم واحد', 'يومين', 'أيام', 'يوماً'])}.`;
     } else if (plan?.max_students && usage.students >= plan.max_students * 0.9) {
         tone = 'bg-amber-50 text-amber-800 border-amber-200';
         text = `اقتربتم من حد الباقة: ${usage.students} من ${plan.max_students} طالب.`;

@@ -153,7 +153,7 @@ function StudentDetail() {
                     </Link>
                     <div>
                         <h1 className="text-2xl font-bold text-gray-800">{student.name}</h1>
-                        <p className="text-gray-500 font-mono">{student.student_code}</p>
+                        <p className="text-gray-600 font-mono">{student.student_code}</p>
                         {canSeeFinance && shown && (
                             <p className="mt-1 text-sm text-gray-700 print:hidden">
                                 المتبقي لعام <bdi>{shown.academic_year_name}</bdi> <strong>{formatMoney(shown.totals.remaining)} ج.س</strong>
@@ -195,7 +195,7 @@ function StudentDetail() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
                 <div className="lg:col-span-2 space-y-6 print:w-full">
                     {/* Personal Info Card */}
-                    <div className="bg-white rounded-xl p-6 border border-gray-200 print:shadow-none print:border print:border-gray-300 print:p-4">
+                    <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:shadow-none print:border print:border-gray-300 print:p-4">
                         <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
                             <User className="w-5 h-5 text-primary-600 print:hidden" />
                             البيانات الأساسية
@@ -203,40 +203,40 @@ function StudentDetail() {
                         <div className="hidden print:flex gap-4 mb-4 pb-4 border-b border-gray-200">
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الزي</p>
-                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}</p>
+                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم' : 'لم يتم التسليم'}</p>
                             </div>
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الكتب</p>
-                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم ✓' : 'لم يتم التسليم'}</p>
+                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم' : 'لم يتم التسليم'}</p>
                             </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <p className="text-sm text-gray-500">العنوان</p>
+                                <p className="text-sm text-gray-600">العنوان</p>
                                 <p className="font-medium text-gray-800 flex items-center gap-2">
-                                    <MapPin className="w-4 h-4 text-gray-400 print:hidden" />
+                                    <MapPin className="w-4 h-4 text-gray-600 print:hidden" />
                                     {student.address || '-'}
                                 </p>
                             </div>
                             <div>
-                                <p className="text-sm text-gray-500">ولي الأمر</p>
+                                <p className="text-sm text-gray-600">ولي الأمر</p>
                                 <p className="font-medium text-gray-800">{student.parent_name}</p>
                             </div>
                             <div>
-                                <p className="text-sm text-gray-500">هاتف ولي الأمر</p>
+                                <p className="text-sm text-gray-600">هاتف ولي الأمر</p>
                                 <div className="font-medium text-gray-800 flex items-center gap-2">
-                                    <Phone className="w-4 h-4 text-gray-400 print:hidden" />
+                                    <Phone className="w-4 h-4 text-gray-600 print:hidden" />
                                     <a href={whatsappLink(student.parent_phone) || `tel:${student.parent_phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors">
                                         {student.parent_phone}
                                     </a>
                                 </div>
                             </div>
                             <div className="print:hidden">
-                                <p className="text-sm text-gray-500">هاتف الطالب</p>
+                                <p className="text-sm text-gray-600">هاتف الطالب</p>
                                 <div className="font-medium text-gray-800">
                                     {student.phone ? (
                                         <a href={whatsappLink(student.phone) || `tel:${student.phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors flex items-center gap-2">
-                                            <Phone className="w-4 h-4 text-gray-400" />
+                                            <Phone className="w-4 h-4 text-gray-600" />
                                             {student.phone}
                                         </a>
                                     ) : '-'}
@@ -246,7 +246,7 @@ function StudentDetail() {
                     </div>
 
                     {/* Academic Info Card */}
-                    <div className="bg-white rounded-xl p-6 border border-gray-200 print:shadow-none print:border print:border-gray-300 print:p-4">
+                    <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:shadow-none print:border print:border-gray-300 print:p-4">
                         <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
                             <BookOpen className="w-5 h-5 text-accent-600 print:hidden" />
                             البيانات الأكاديمية
@@ -292,7 +292,7 @@ function StudentDetail() {
 
                     {/* Enrollments by year, with their charges */}
                     {enrollments.map((enrollment) => (
-                        <div key={enrollment.id} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 print:shadow-none print:border print:border-gray-300 print:p-4 print:break-inside-avoid">
+                        <div key={enrollment.id} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 print:shadow-none print:border print:border-gray-300 print:p-4 print:break-inside-avoid">
                             <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                                 <div>
                                     <h2 className="font-bold text-gray-800 flex items-center gap-2 print:text-lg">
@@ -302,7 +302,7 @@ function StudentDetail() {
                                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[enrollment.status] || ''}`}>
                                         {enrollment.status_display}
                                     </span>
-                                    {enrollment.notes && <p className="text-sm text-gray-500 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
+                                    {enrollment.notes && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
                                 </div>
                                 <div className="flex flex-wrap gap-2 print:hidden">
                                     {canPay && Number(enrollment.totals.remaining) > 0 && (
@@ -336,14 +336,14 @@ function StudentDetail() {
                                     )}
 
                                     {enrollment.charges.length === 0 ? (
-                                        <p className="text-center text-gray-500 py-4 text-sm">
+                                        <p className="text-center text-gray-600 py-4 text-sm">
                                             لا توجد مطالبات. أضف خطة رسوم لهذا الصف من الإعدادات ثم طبّقها، أو أضف مطالبة يدوياً.
                                         </p>
                                     ) : (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-sm">
                                                 <thead>
-                                                    <tr className="text-gray-500 border-b border-gray-100">
+                                                    <tr className="text-gray-600 border-b border-gray-100">
                                                         <th className="py-2 text-right font-medium">البند</th>
                                                         <th className="py-2 text-right font-medium hidden sm:table-cell">الاستحقاق</th>
                                                         <th className="py-2 text-right font-medium">الصافي</th>
@@ -364,18 +364,18 @@ function StudentDetail() {
                                                                         <p className="text-xs text-accent-700">خصم {formatMoney(c.discount)} — {c.discount_reason}</p>
                                                                     )}
                                                                 </td>
-                                                                <td className={`py-2 hidden sm:table-cell ${overdue ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
+                                                                <td className={`py-2 hidden sm:table-cell ${overdue ? 'text-red-600 font-medium' : 'text-gray-600'}`}>
                                                                     {c.due_date ? formatDate(c.due_date) : '-'}
                                                                 </td>
                                                                 <td className="py-2">{formatMoney(c.net_amount)}</td>
                                                                 <td className="py-2 text-primary-700">{formatMoney(c.paid)}</td>
                                                                 <td className={`py-2 font-bold ${overdue ? 'text-red-700' : 'text-gray-800'}`}>
-                                                                    {left > 0 ? formatMoney(left) : '✓'}
+                                                                    {left > 0 ? formatMoney(left) : 'مسدد'}
                                                                 </td>
                                                                 {isAdmin && (
                                                                     <td className="py-2 print:hidden">
                                                                         <div className="flex gap-1 justify-end">
-                                                                            <button data-write title="خصم أو إعفاء" aria-label="خصم أو إعفاء" onClick={() => setModal({ type: 'discount', charge: c })} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
+                                                                            <button data-write title="خصم أو إعفاء" aria-label="خصم أو إعفاء" onClick={() => setModal({ type: 'discount', charge: c })} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600">
                                                                                 <Percent className="w-4 h-4" />
                                                                             </button>
                                                                             {Number(c.paid) === 0 && (
@@ -416,7 +416,7 @@ function StudentDetail() {
                     </section>
 
                     {canSeeFinance && (
-                        <div className="bg-white rounded-xl p-6 border border-gray-200">
+                        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                             <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
                                 <FileText className="w-5 h-5" />
                                 الإيصالات
@@ -426,8 +426,8 @@ function StudentDetail() {
                                     {student.receipts.map((receipt) => (
                                         <div key={receipt.id} className="py-3 text-sm flex items-center justify-between gap-2">
                                             <div className="min-w-0">
-                                                <p className={`font-bold ${receipt.voided_at ? 'text-gray-400 line-through' : 'text-primary-600'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-600 no-underline inline-block">ملغى</span>}</p>
-                                                <p className="text-gray-500 truncate">
+                                                <p className={`font-bold ${receipt.voided_at ? 'text-gray-600 line-through' : 'text-primary-600'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-600 no-underline inline-block">ملغى</span>}</p>
+                                                <p className="text-gray-600 truncate">
                                                     {receipt.academic_year_name} · {receipt.method_display} · {formatDate(receipt.paid_at)}
                                                 </p>
                                             </div>
@@ -440,7 +440,7 @@ function StudentDetail() {
                                     ))}
                                 </div>
                             ) : (
-                                <p className="text-center text-gray-500 py-4">لا توجد إيصالات</p>
+                                <p className="text-center text-gray-600 py-4">لا توجد إيصالات</p>
                             )}
                         </div>
                     )}

@@ -9,7 +9,7 @@ import { PLATFORM_NAME } from '../lib/brand';
 import { themeOf } from '../lib/schoolThemes';
 import { disablePush, registerWorker, setSchoolManifest } from './push';
 import { field, useTitle, Spinner, Footer, SchoolLogo, SchoolHeading } from './shared';
-import { normalizeArabic, toLatinDigits } from '../lib/format';
+import { countOf, normalizeArabic, toLatinDigits } from '../lib/format';
 
 // ------------------------------------------------------------- choose a school
 
@@ -28,16 +28,16 @@ export function PortalSchools() {
                 <div className="text-center">
                     <BrandMark className="w-14 h-14 mx-auto" />
                     <h1 className="mt-4 text-2xl font-extrabold text-gray-900">بوابة أولياء الأمور والطلاب</h1>
-                    <p className="mt-2 text-gray-500">اختر مدرستك لتسجيل الدخول ومتابعة الرسوم والإيصالات.</p>
+                    <p className="mt-2 text-gray-600">اختر مدرستك لتسجيل الدخول ومتابعة الرسوم والإيصالات.</p>
                 </div>
                 <label className="relative block mt-8">
-                    <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                    <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث باسم المدرسة"
                         aria-label="ابحث باسم المدرسة" className={`${field} pr-12 placeholder:text-gray-600`} />
                 </label>
                 {failed ? <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
                     : schools === null ? <Spinner /> : shown.length === 0 ? (
-                    <p className="text-center text-gray-500 py-16">لا توجد مدرسة بهذا الاسم مفعّلة فيها البوابة.</p>
+                    <p className="text-center text-gray-600 py-16">لا توجد مدرسة بهذا الاسم مفعّلة فيها البوابة.</p>
                 ) : (
                     <ul className="mt-4 space-y-2">
                         {shown.map((s) => (
@@ -45,7 +45,7 @@ export function PortalSchools() {
                                 <Link to={`/portal/${s.slug}`} className="flex items-center gap-3 p-4 rounded-2xl bg-white shadow-sm hover:shadow-md transition-shadow">
                                     <SchoolLogo school={s} className="w-12 h-12" />
                                     <span className="flex-1 font-bold text-gray-800">{s.name}</span>
-                                    <ChevronLeft className="w-5 h-5 text-gray-400" />
+                                    <ChevronLeft className="w-5 h-5 text-gray-600" />
                                 </Link>
                             </li>
                         ))}
@@ -74,7 +74,7 @@ export function PortalFrame() {
             <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 text-center" dir="rtl">
                 <AlertTriangle className="w-10 h-10 text-amber-500" />
                 <p className="mt-4 font-bold text-gray-800">{error || 'بوابة أولياء الأمور غير متاحة لهذه المدرسة حالياً.'}</p>
-                <p className="mt-2 text-sm text-gray-500">للاستفسار تواصل مع المدرسة مباشرة.</p>
+                <p className="mt-2 text-sm text-gray-600">للاستفسار تواصل مع المدرسة مباشرة.</p>
                 <Link to="/portal" className="mt-6 text-sm font-bold text-gray-600 underline">اختيار مدرسة أخرى</Link>
             </div>
         );
@@ -119,7 +119,7 @@ function IdentifierField({ kind, value, onChange }) {
             <span className="block text-sm font-bold text-gray-700 mb-1.5">رقم هاتف ولي الأمر</span>
             <input value={value} onChange={(e) => onChange(e.target.value)} required inputMode="tel" autoComplete="username"
                 dir="ltr" placeholder="0912345678" className={`${field} text-left`} />
-            <span className="block text-xs text-gray-400 mt-1">الرقم المسجّل لدى المدرسة في ملف الطالب.</span>
+            <span className="block text-xs text-gray-600 mt-1">الرقم المسجّل لدى المدرسة في ملف الطالب.</span>
         </label>
     ) : (
         <label className="block">
@@ -233,13 +233,13 @@ export function PortalActivate() {
                     <input value={code} onChange={(e) => setCode(toLatinDigits(e.target.value).replace(/\D/g, '').slice(0, 6))} required
                         inputMode="numeric" autoComplete="one-time-code" dir="ltr" placeholder="••••••"
                         className={`${field} text-center tracking-[0.5em] text-lg font-bold`} />
-                    <span className="block text-xs text-gray-400 mt-1">6 أرقام تعطيك إياها المدرسة، صالحة 7 أيام ولمرة واحدة.</span>
+                    <span className="block text-xs text-gray-600 mt-1">6 أرقام تعطيك إياها المدرسة، صالحة {countOf(school.code_valid_days || 7, ['يوماً واحداً', 'يومين', 'أيام', 'يوماً'])} ولمرة واحدة.</span>
                 </label>
                 <label className="block">
                     <span className="block text-sm font-bold text-gray-700 mb-1.5">كلمة مرور جديدة</span>
                     <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8}
                         autoComplete="new-password" dir="ltr" className={`${field} text-left`} />
-                    <span className="block text-xs text-gray-400 mt-1">8 أحرف على الأقل، ولا تكون أرقاماً فقط.</span>
+                    <span className="block text-xs text-gray-600 mt-1">8 أحرف على الأقل، ولا تكون أرقاماً فقط.</span>
                 </label>
                 <label className="block">
                     <span className="block text-sm font-bold text-gray-700 mb-1.5">أعد كتابة كلمة المرور</span>

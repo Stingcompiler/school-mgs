@@ -58,7 +58,7 @@ function Owners() {
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
                 <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><UserCog className="w-7 h-7 text-primary-600" /> حسابات الملاك</h1>
-                <p className="text-gray-500">
+                <p className="text-gray-600">
                     مالك المدرسة (المدير العام) وما يديره من مدارس. تُضاف المدرسة إلى حساب مالك عند إنشائها فقط: يطلبها المالك
                     من لوحته فتُضاف لحسابه حين تُنشأ، أو تختاره عند إنشاء المدرسة. لا تظهر هنا أي بيانات من داخل المدارس.
                 </p>
@@ -77,22 +77,22 @@ function Owners() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-sm p-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم الحساب أو المدرسة"
                     aria-label="بحث في حسابات الملاك"
                     className="w-full sm:w-80 px-3 py-2 rounded-lg border border-gray-200 text-sm mb-4 placeholder:text-gray-600" />
                 {owners === null && failed ? <LoadError message={failed} onRetry={retry} /> : owners === null ? (
                     <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
-                ) : shown.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد حسابات.</p> : (
+                ) : shown.length === 0 ? <p className="text-center text-gray-600 py-8">لا توجد حسابات.</p> : (
                     <div className="divide-y divide-gray-100">
                         {shown.map((o) => {
                             return (
                                 <div key={o.id} className="py-4 flex flex-wrap items-start justify-between gap-4">
                                     <div className="min-w-0">
-                                        <p className={`font-medium ${o.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
+                                        <p className={`font-medium ${o.is_active ? 'text-gray-800' : 'text-gray-600 line-through'}`}>
                                             {o.name || o.username} <span className="text-sm text-gray-600 font-mono" dir="ltr">@{o.username}</span>
                                         </p>
-                                        <p className="text-xs text-gray-500 mt-0.5">
+                                        <p className="text-xs text-gray-600 mt-0.5">
                                             {o.email ? <span dir="ltr">{o.email}</span> : <span className="text-amber-600">بلا بريد</span>}
                                             {' · '}
                                             {!o.activated ? <span className="text-amber-600">لم يعيّن كلمة مروره بعد</span>

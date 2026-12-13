@@ -25,7 +25,7 @@ function ForgotPassword() {
     return (
         <AuthCard title="نسيت كلمة المرور؟" subtitle="سنرسل رابط تعيين كلمة مرور جديدة إلى بريدك المسجل." error={error} success={sent}>
             {sent ? (
-                <p className="text-sm text-gray-500 text-center">
+                <p className="text-sm text-gray-600 text-center">
                     لم تصلك الرسالة؟ تحقق من مجلد الرسائل غير المرغوبة، أو اطلب من مدير المدرسة إضافة بريدك إلى حسابك.
                 </p>
             ) : (

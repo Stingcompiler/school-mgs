@@ -244,6 +244,7 @@ def _school_info(school):
         'phone': (page.phone if page and page.phone else school.phone) or '',
         'whatsapp': page.whatsapp if page else '',
         'address': (page.address if page and page.address else school.address) or '',
+        'code_valid_days': CODE_LIFETIME.days,
     }
 
 
@@ -684,6 +685,7 @@ class StudentPortalView(views.APIView):
         return Response({
             **self._payload(request, student),
             'code': code,  # shown once; only its hash is stored
+            'valid_days': CODE_LIFETIME.days,
             'code_kind': kind,
             'identifier': student.parent_phone if kind == PortalAccount.KIND_GUARDIAN else student.student_code,
         }, status=status.HTTP_201_CREATED)

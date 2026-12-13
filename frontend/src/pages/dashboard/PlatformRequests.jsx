@@ -13,7 +13,7 @@ const KIND_STYLES = {
 };
 const STATUS_STYLES = {
     new: 'bg-red-100 text-red-700', contacted: 'bg-amber-100 text-amber-800', scheduled: 'bg-sky-100 text-sky-800',
-    trial: 'bg-primary-100 text-primary-800', done: 'bg-gray-100 text-gray-700', closed: 'bg-gray-100 text-gray-500',
+    trial: 'bg-primary-100 text-primary-800', done: 'bg-gray-100 text-gray-700', closed: 'bg-gray-100 text-gray-600',
 };
 const STAGES = [
     { value: 'kg', label: 'رياض الأطفال' },
@@ -35,7 +35,7 @@ function Info({ label, children }) {
     if (!children && children !== 0) return null;
     return (
         <div>
-            <p className="text-xs text-gray-500">{label}</p>
+            <p className="text-xs text-gray-600">{label}</p>
             <p className="text-sm text-gray-800 font-medium mt-0.5">{children}</p>
         </div>
     );
@@ -176,7 +176,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                     </div>
                 </div>
             </div>
-            {lead.email && !owner && <p className="text-xs text-gray-500">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
+            {lead.email && !owner && <p className="text-xs text-gray-600">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
             <div className="flex gap-2">
                 <button disabled={saving} className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold disabled:opacity-60">
                     {saving ? 'جارٍ الإنشاء…' : 'إنشاء المدرسة'}
@@ -190,7 +190,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
 function Detail({ lead, statuses, plans, onSaved, notify }) {
     const wa = whatsappLink(lead.phone);
     return (
-        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <div className="flex items-center gap-2">
@@ -198,7 +198,7 @@ function Detail({ lead, statuses, plans, onSaved, notify }) {
                         <Badge className={STATUS_STYLES[lead.status]}>{lead.status_display}</Badge>
                     </div>
                     <h2 className="text-xl font-bold text-gray-800 mt-2">{lead.school_name || lead.contact_name}</h2>
-                    <p className="text-xs text-gray-400 mt-1" dir="ltr">{lead.code}</p>
+                    <p className="text-xs text-gray-600 mt-1" dir="ltr">{lead.code}</p>
                 </div>
                 <div className="flex gap-2">
                     <a href={`tel:${lead.phone}`} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-100 text-gray-700 text-sm font-bold hover:bg-gray-200">
@@ -238,7 +238,7 @@ function Detail({ lead, statuses, plans, onSaved, notify }) {
                             <Badge className={STATUS_STYLES[u.status]}>{u.status_display}</Badge>
                             <div className="flex-1">
                                 {u.note && <p className="text-gray-700">{u.note}</p>}
-                                <p className="text-xs text-gray-400">{when(u.created_at)}{u.user_name && ` · ${u.user_name}`}</p>
+                                <p className="text-xs text-gray-600">{when(u.created_at)}{u.user_name && ` · ${u.user_name}`}</p>
                             </div>
                         </li>
                     ))}
@@ -297,7 +297,7 @@ export default function PlatformRequests() {
 
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">طلبات العملاء</h1>
-                <p className="text-gray-500 mt-1">طلبات التجربة والعروض والاستفسارات من موقع المنصة. كل تحديث بملاحظة يظهر للعميل في صفحة التتبع.</p>
+                <p className="text-gray-600 mt-1">طلبات التجربة والعروض والاستفسارات من موقع المنصة. كل تحديث بملاحظة يظهر للعميل في صفحة التتبع.</p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -310,10 +310,10 @@ export default function PlatformRequests() {
             </div>
 
             <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6 items-start">
-                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                     <div className="p-3 border-b border-gray-100 flex gap-2">
                         <div className="relative flex-1">
-                            <Search className="w-4 h-4 text-gray-500 absolute right-3 top-1/2 -translate-y-1/2" />
+                            <Search className="w-4 h-4 text-gray-600 absolute right-3 top-1/2 -translate-y-1/2" />
                             <input className={`${smallInputClass} pr-9 placeholder:text-gray-600`} aria-label="بحث في الطلبات" placeholder="بحث بالاسم أو الهاتف أو الرقم" value={filter.q}
                                 onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} />
                         </div>
@@ -325,7 +325,7 @@ export default function PlatformRequests() {
                     {!data ? (
                         <div className="flex justify-center p-10"><Loader2 className="w-6 h-6 animate-spin text-primary-600" /></div>
                     ) : data.results.length === 0 ? (
-                        <div className="text-center text-gray-400 p-10">
+                        <div className="text-center text-gray-600 p-10">
                             <Inbox className="w-10 h-10 mx-auto mb-2" />
                             لا توجد طلبات هنا
                         </div>
@@ -339,7 +339,7 @@ export default function PlatformRequests() {
                                             <span className="font-bold text-gray-800 truncate">{r.school_name || r.contact_name}</span>
                                             <Badge className={STATUS_STYLES[r.status]}>{r.status_display}</Badge>
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1.5 text-xs text-gray-500">
+                                        <div className="flex items-center gap-2 mt-1.5 text-xs text-gray-600">
                                             <Badge className={KIND_STYLES[r.kind]}>{r.kind_display}</Badge>
                                             <span>{r.city}</span>
                                             <span className="mr-auto">{when(r.created_at)}</span>
@@ -354,7 +354,7 @@ export default function PlatformRequests() {
                 {selected ? (
                     <Detail lead={selected} statuses={data.statuses} plans={plans} onSaved={onSaved} notify={notify} />
                 ) : data && data.results.length > 0 ? null : (
-                    <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-400">
+                    <div className="hidden lg:block bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-10 text-center text-gray-600">
                         تصل الطلبات من صفحات «احجز تجربة» و«تواصل معنا» في موقع المنصة.
                     </div>
                 )}

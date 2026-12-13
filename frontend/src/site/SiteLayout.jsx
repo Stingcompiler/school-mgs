@@ -69,10 +69,14 @@ function Header() {
                     </Link>
                 </div>
 
-                <button ref={menuButton} className="xl:hidden p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)}
-                    aria-label="القائمة" aria-expanded={open} aria-controls="site-menu">
-                    {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-                </button>
+                {/* On phones and tablets the main action stays in view, not only inside the menu. */}
+                <div className="xl:hidden flex items-center gap-1">
+                    <Link to="/trial" className="px-3 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold whitespace-nowrap">اطلب تجربة</Link>
+                    <button ref={menuButton} className="p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)}
+                        aria-label="القائمة" aria-expanded={open} aria-controls="site-menu">
+                        {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                    </button>
+                </div>
             </div>
 
             {open && (

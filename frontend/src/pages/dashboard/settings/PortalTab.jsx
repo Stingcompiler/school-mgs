@@ -23,14 +23,14 @@ export function PortalTab({ notify }) {
     };
 
     if (data === null) return null;
-    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-500">تعذر التحميل.</p></Card>;
+    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-600">تعذر التحميل.</p></Card>;
     const link = `${window.location.origin}/portal/${data.slug}`;
     const Option = ({ field, title, hint }) => (
         <label className="flex items-start gap-3 p-4 rounded-xl bg-gray-50 cursor-pointer">
             <input type="checkbox" data-write checked={data[field]} onChange={() => toggle(field)} className="mt-1 w-5 h-5 accent-primary-600" />
             <span>
                 <span className="block font-medium text-gray-800">{title}</span>
-                <span className="block text-sm text-gray-500">{hint}</span>
+                <span className="block text-sm text-gray-600">{hint}</span>
             </span>
         </label>
     );
@@ -44,7 +44,7 @@ export function PortalTab({ notify }) {
             <p className="text-sm text-gray-600 mb-1">
                 رابط البوابة لمدرستكم: <a href={link} target="_blank" rel="noreferrer" dir="ltr" className="font-medium text-primary-700 underline break-all">{link}</a>
             </p>
-            <p className="text-sm text-gray-500 mb-4">الحسابات المفعّلة: {data.accounts}. تُصدر رموز الدخول من ملف كل طالب.</p>
+            <p className="text-sm text-gray-600 mb-4">الحسابات المفعّلة: {data.accounts}. تُصدر رموز الدخول من ملف كل طالب.</p>
             <div className="space-y-3">
                 <Option field="portal_student_fees" title="يرى الطالب الرسوم والإيصالات"
                     hint="عند إلغائها يرى الطالب نتائجه فقط، وتبقى الرسوم لولي الأمر." />
@@ -106,14 +106,14 @@ function CannedReplies({ notify }) {
     return (
         <div className="mt-6 pt-6 border-t border-gray-100">
             <h3 className="font-bold text-gray-800">ردود جاهزة</h3>
-            <p className="text-sm text-gray-500 mb-3">يختارها الموظف عند الرد على رسائل أولياء الأمور.</p>
+            <p className="text-sm text-gray-600 mb-3">يختارها الموظف عند الرد على رسائل أولياء الأمور.</p>
             {rows.length > 0 && (
                 <ul className="space-y-2 mb-4">
                     {rows.map((r) => (
                         <li key={r.id} className="flex items-start gap-3 p-3 rounded-xl bg-gray-50 text-sm">
                             <span className="flex-1 min-w-0">
                                 <span className="block font-medium text-gray-800">{r.title}</span>
-                                <span className="block text-gray-500 whitespace-pre-line break-words">{r.body}</span>
+                                <span className="block text-gray-600 whitespace-pre-line break-words">{r.body}</span>
                             </span>
                             <Button variant="danger" onClick={() => remove(r.id)} aria-label={`حذف ${r.title}`}><Trash2 className="w-4 h-4" /></Button>
                         </li>

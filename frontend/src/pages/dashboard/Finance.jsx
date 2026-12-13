@@ -56,7 +56,7 @@ function Finance() {
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
-                    <p className="text-gray-500">الإيصالات والمتأخرات حسب العام الدراسي</p>
+                    <p className="text-gray-600">الإيصالات والمتأخرات حسب العام الدراسي</p>
                 </div>
                 <select
                     value={yearId}
@@ -87,13 +87,13 @@ function Finance() {
             </div>
 
             {tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
                     </div>
                 ) : !yearId ? (
-                    <p className="text-center text-gray-500 py-16">لا يوجد عام دراسي. أنشئه من الإعدادات.</p>
+                    <p className="text-center text-gray-600 py-16">لا يوجد عام دراسي. أنشئه من الإعدادات.</p>
                 ) : (
                     <>
                         <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
@@ -117,17 +117,17 @@ function Finance() {
                         {arrears?.rows.length > 0 && byFamily ? (
                             <ArrearsFamilies families={arrears.families} schoolName={schoolName} year={arrears.year} />
                         ) : !arrears?.rows.length ? (
-                            <p className="text-center text-gray-500 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف' : 'لا توجد مبالغ مستحقة في هذا العام'}</p>
+                            <p className="text-center text-gray-600 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف' : 'لا توجد مبالغ مستحقة في هذا العام'}</p>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full">
                                     <thead className="bg-gray-50 border-b border-gray-100">
                                         <tr>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>
-                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">الصف</th>
-                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">هاتف ولي الأمر</th>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">المتبقي</th>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">منه متأخر</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-600">الطالب</th>
+                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-600">الصف</th>
+                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-600">هاتف ولي الأمر</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-600">المتبقي</th>
+                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-600">منه متأخر</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
@@ -142,7 +142,7 @@ function Finance() {
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.grade_level_name}</td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>
                                                 <td className="px-4 py-3 font-bold text-red-600">{formatMoney(row.remaining)}</td>
-                                                <td className={`px-4 py-3 font-medium ${Number(row.overdue) > 0 ? 'text-red-700' : 'text-gray-400'}`}>
+                                                <td className={`px-4 py-3 font-medium ${Number(row.overdue) > 0 ? 'text-red-700' : 'text-gray-600'}`}>
                                                     {Number(row.overdue) > 0 ? formatMoney(row.overdue) : '-'}
                                                 </td>
                                             </tr>

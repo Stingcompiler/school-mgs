@@ -149,11 +149,11 @@ export function ExpensesTab({ notify }) {
                         className="px-3 py-2 rounded-lg border border-gray-200 text-sm flex-1 min-w-[180px] placeholder:text-gray-600"
                     />
                 </div>
-                {expensesError ? <LoadError message={expensesError} onRetry={load} /> : !expenses ? null : expenses.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد مصروفات.</p> : (
+                {expensesError ? <LoadError message={expensesError} onRetry={load} /> : !expenses ? null : expenses.length === 0 ? <p className="text-center text-gray-600 py-8">لا توجد مصروفات.</p> : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="text-gray-500 border-b border-gray-100">
+                                <tr className="text-gray-600 border-b border-gray-100">
                                     <th className="text-right font-medium py-2">التاريخ</th>
                                     <th className="text-right font-medium py-2">البند</th>
                                     <th className="text-right font-medium py-2">البيان</th>
@@ -165,14 +165,14 @@ export function ExpensesTab({ notify }) {
                             </thead>
                             <tbody className="divide-y divide-gray-50">
                                 {expenses.map((x) => (
-                                    <tr key={x.id} className={x.is_void ? 'text-gray-400' : ''}>
+                                    <tr key={x.id} className={x.is_void ? 'text-gray-600' : ''}>
                                         <td className="py-2">{formatDate(x.spent_on)}</td>
                                         <td className="py-2">{x.category_name}
-                                            <div className="text-xs text-gray-400">{x.stage_name || 'عام للمدرسة'}</div>
+                                            <div className="text-xs text-gray-600">{x.stage_name || 'عام للمدرسة'}</div>
                                         </td>
                                         <td className="py-2">
                                             <span className={x.is_void ? 'line-through' : ''}>{x.description}</span>
-                                            {x.payee && <span className="text-gray-400"> — {x.payee}</span>}
+                                            {x.payee && <span className="text-gray-600"> — {x.payee}</span>}
                                             {x.is_void && <div className="text-xs text-red-500">ملغى: {x.void_reason} ({x.voided_by_name})</div>}
                                         </td>
                                         <td className="py-2 hidden md:table-cell">{x.method_display}{x.reference && ` (${x.reference})`}</td>
@@ -219,7 +219,7 @@ function CategoriesCard({ categories, reload, notify }) {
                         key={c.id}
                         onClick={() => save({ id: c.id, is_active: !c.is_active })}
                         title={c.is_active ? 'اضغط لإيقاف البند' : 'اضغط لتفعيل البند'}
-                        className={`px-3 py-1.5 rounded-full text-sm ${c.is_active ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-400 line-through'}`}
+                        className={`px-3 py-1.5 rounded-full text-sm ${c.is_active ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-600 line-through'}`}
                     >
                         {c.name}
                     </button>

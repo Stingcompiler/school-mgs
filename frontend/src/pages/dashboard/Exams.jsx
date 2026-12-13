@@ -86,7 +86,7 @@ function ExamList({ notify }) {
     };
 
     return (
-        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
                 <select value={year} onChange={(e) => setFilter('year', e.target.value)} aria-label="العام الدراسي" className="px-3 py-2 rounded-lg border border-gray-200 text-sm">
                     {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
@@ -129,7 +129,7 @@ function ExamList({ notify }) {
                         <input type="date" value={form.exam_date} onChange={(e) => setForm({ ...form, exam_date: e.target.value })} className={smallInputClass} />
                     </label>
                     <button type="submit" className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">إنشاء</button>
-                    <p className="sm:col-span-5 text-xs text-gray-500">
+                    <p className="sm:col-span-5 text-xs text-gray-600">
                         تُنسخ مواد الصف ودرجاتها إلى الامتحان عند إنشائه؛ تعديل مواد الصف لاحقاً لا يغيّر امتحاناً قائماً.
                     </p>
                 </form>
@@ -147,7 +147,7 @@ function ExamList({ notify }) {
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-gray-500 border-b border-gray-100">
+                            <tr className="text-gray-600 border-b border-gray-100">
                                 <th className="text-right font-medium py-3">الامتحان</th>
                                 <th className="text-right font-medium py-3">الصف</th>
                                 <th className="text-right font-medium py-3 hidden sm:table-cell">النوع</th>
@@ -160,11 +160,11 @@ function ExamList({ notify }) {
                                 <tr key={exam.id} className="hover:bg-gray-50">
                                     <td className="py-3">
                                         <Link to={`/dashboard/exams/${exam.id}`} className="font-medium text-primary-700 hover:underline">{exam.name}</Link>
-                                        <span className="text-xs text-gray-400 mr-2">{exam.subjects_count} مواد</span>
+                                        <span className="text-xs text-gray-600 mr-2">{exam.subjects_count} مواد</span>
                                     </td>
                                     <td className="py-3 text-gray-700">{exam.grade_name}</td>
-                                    <td className="py-3 text-gray-500 hidden sm:table-cell">{exam.kind_display}</td>
-                                    <td className="py-3 text-gray-500 hidden md:table-cell">{formatDate(exam.exam_date)}</td>
+                                    <td className="py-3 text-gray-600 hidden sm:table-cell">{exam.kind_display}</td>
+                                    <td className="py-3 text-gray-600 hidden md:table-cell">{formatDate(exam.exam_date)}</td>
                                     <td className="py-3">
                                         <span className={`px-3 py-1 rounded-full text-xs font-medium ${EXAM_STATUS_STYLES[exam.status]}`}>{exam.status_display}</span>
                                     </td>
@@ -279,9 +279,9 @@ function Curriculum({ notify }) {
 
     return (
         <div className="space-y-6">
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <h2 className="font-bold text-gray-800 mb-1">مواد كل صف</h2>
-                <p className="text-sm text-gray-500 mb-4">
+                <p className="text-sm text-gray-600 mb-4">
                     حدد المواد التي يدرسها كل صف ودرجتها الكاملة ودرجة النجاح. في الصفوف ذات التخصصات
                     يمكن قصر المادة على تخصص واحد.
                 </p>
@@ -291,7 +291,7 @@ function Curriculum({ notify }) {
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm min-w-[520px]">
                         <thead>
-                            <tr className="text-gray-500 border-b border-gray-100">
+                            <tr className="text-gray-600 border-b border-gray-100">
                                 <th className="text-right font-medium py-2">المادة</th>
                                 {grade?.has_specialization && <th className="text-right font-medium py-2">التخصص</th>}
                                 <th className="text-right font-medium py-2 w-28">الدرجة الكاملة</th>
@@ -354,13 +354,13 @@ function Curriculum({ notify }) {
                 </form>
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <h2 className="font-bold text-gray-800 mb-1">تكليف المعلمين</h2>
-                <p className="text-sm text-gray-500 mb-4">
+                <p className="text-sm text-gray-600 mb-4">
                     المعلم حساب واحد لكل المراحل: يرى صفوفه وطلابها في لوحته، وامتحانات صفوفه فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حسابات المعلمين من الإعدادات ← المستخدمون.
                 </p>
                 <div className="divide-y divide-gray-100">
-                    {assignments.length === 0 && <p className="text-gray-500 py-2 text-sm">لا توجد تكليفات.</p>}
+                    {assignments.length === 0 && <p className="text-gray-600 py-2 text-sm">لا توجد تكليفات.</p>}
                     {byTeacher.map((t) => (
                         <div key={t.user} className="py-3 text-sm">
                             <p className="font-medium text-gray-800 mb-1">{t.name}</p>
@@ -407,7 +407,7 @@ function Curriculum({ notify }) {
                 </form>
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <h2 className="font-bold text-gray-800 mb-4">قائمة المواد</h2>
                 <div className="flex flex-wrap gap-2">
                     {subjects.map((s) => (
@@ -417,7 +417,7 @@ function Curriculum({ notify }) {
                                 if (await run(() => api.saveSubject({ id: s.id, is_active: !s.is_active }))) loadSubjects();
                             }}
                             title={s.is_active ? 'اضغط لإيقاف المادة' : 'اضغط لتفعيل المادة'}
-                            className={`px-3 py-1.5 rounded-full text-sm ${s.is_active ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-400 line-through'}`}
+                            className={`px-3 py-1.5 rounded-full text-sm ${s.is_active ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-600 line-through'}`}
                         >
                             {s.name}
                         </button>
@@ -447,7 +447,7 @@ function Exams() {
             <Toast toast={toast} />
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">الامتحانات والنتائج</h1>
-                <p className="text-gray-500">رصد الدرجات ثم المراجعة والاعتماد والنشر</p>
+                <p className="text-gray-600">رصد الدرجات ثم المراجعة والاعتماد والنشر</p>
             </div>
             {canManage && (
                 <div className="flex flex-wrap gap-2">

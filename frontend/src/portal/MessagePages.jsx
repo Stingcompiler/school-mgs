@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format';
 import { openBlob } from '../lib/openBlob';
 import { field, useTitle, Spinner, NotifyCard, AttachInput } from './shared';
 
-const STATUS_CLS = { open: 'bg-amber-50 text-amber-700', answered: 'bg-green-50 text-green-700', closed: 'bg-gray-100 text-gray-500' };
+const STATUS_CLS = { open: 'bg-amber-50 text-amber-700', answered: 'bg-green-50 text-green-700', closed: 'bg-gray-100 text-gray-600' };
 
 const FAMILY_STATUS = { open: 'بانتظار رد المدرسة', answered: 'ردّت المدرسة', closed: 'مغلقة' };
 
@@ -45,7 +45,7 @@ export function PortalMessages() {
             )}
             <NotifyCard theme={theme} />
             {data.conversations.length === 0 ? (
-                <div className="bg-white rounded-3xl p-8 text-center text-gray-500">
+                <div className="bg-white rounded-3xl p-8 text-center text-gray-600">
                     <MessageSquare className="w-10 h-10 mx-auto text-gray-300" />
                     <p className="mt-3">لا توجد رسائل بعد. اسأل المدرسة عن الرسوم أو النتائج أو التسجيل، ويصل سؤالك إلى القسم المختص.</p>
                 </div>
@@ -56,7 +56,7 @@ export function PortalMessages() {
                             <Link to={`/portal/${school.slug}/messages/${c.id}`} className="flex items-start gap-3 px-5 py-4 hover:bg-gray-50">
                                 <span className="flex-1 min-w-0">
                                     <span className={`block truncate ${c.unread ? 'font-extrabold text-gray-900' : 'font-bold text-gray-800'}`}>{c.subject}</span>
-                                    <span className="block text-xs text-gray-500 mt-0.5">{c.student.name} · {c.topic_display} · {formatDate(c.last_message_at)}</span>
+                                    <span className="block text-xs text-gray-600 mt-0.5">{c.student.name} · {c.topic_display} · {formatDate(c.last_message_at)}</span>
                                 </span>
                                 <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${c.unread ? 'bg-red-500 text-white' : STATUS_CLS[c.status]}`}>
                                     {c.unread ? 'رد جديد' : FAMILY_STATUS[c.status]}
@@ -127,7 +127,7 @@ export function PortalNewMessage() {
                             </button>
                         ))}
                     </div>
-                    {office && <p className="text-xs text-gray-500 mt-1.5">تصل رسالتك إلى: {office}</p>}
+                    {office && <p className="text-xs text-gray-600 mt-1.5">تصل رسالتك إلى: {office}</p>}
                 </fieldset>
                 <label className="block">
                     <span className="block text-sm font-bold text-gray-700 mb-1.5">العنوان</span>
@@ -158,7 +158,7 @@ export function MessageBubble({ m, mineSide, schoolColor }) {
         <div className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
             <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-white ring-1 ring-gray-200' : `text-white shadow-sm ${schoolColor ? '' : 'bg-primary-700'}`}`}
                 style={!mine && schoolColor ? { background: schoolColor } : undefined}>
-                <p className={`text-xs mb-1 ${mine ? 'text-gray-500' : 'text-white/70'}`}>
+                <p className={`text-xs mb-1 ${mine ? 'text-gray-600' : 'text-white/70'}`}>
                     {m.sender}{m.staff_name ? ` · ${m.staff_name}` : ''} · {formatDate(m.created_at)}
                 </p>
                 <p className="whitespace-pre-line break-words text-sm leading-relaxed">{m.body}</p>
@@ -216,7 +216,7 @@ export function PortalConversation() {
             </Link>
             <div>
                 <h1 className="text-xl font-extrabold text-gray-900 break-words">{c.subject}</h1>
-                <p className="text-sm text-gray-500">{c.student.name} · {c.topic_display} · يرد عليها: {c.office}</p>
+                <p className="text-sm text-gray-600">{c.student.name} · {c.topic_display} · يرد عليها: {c.office}</p>
             </div>
             <div className="space-y-3">
                 {c.messages.map((m) => (

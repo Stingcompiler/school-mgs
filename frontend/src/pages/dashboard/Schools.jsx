@@ -123,32 +123,32 @@ function Schools() {
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">المدارس</h1>
-                <p className="text-gray-500">
+                <p className="text-gray-600">
                     كل مدرسة منفصلة ببياناتها وموظفيها. هنا الاشتراك والأعداد فقط؛ بيانات الطلاب والرسوم والرسائل تخص المدرسة ولا تُفتح من المنصة.
                 </p>
             </div>
 
             {schools === null && failed ? <LoadError message={failed} onRetry={retry} /> : schools === null ? (
-                <div className="p-10 text-center text-gray-500">جاري التحميل...</div>
+                <div className="p-10 text-center text-gray-600">جاري التحميل...</div>
             ) : (
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <div className="divide-y divide-gray-100">
                     {schools.map((s) => (
                         <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.is_active ? 'bg-primary-50 text-primary-600' : 'bg-gray-100 text-gray-400'}`}>
+                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.is_active ? 'bg-primary-50 text-primary-600' : 'bg-gray-100 text-gray-600'}`}>
                                     <Building2 className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <p className={`font-bold ${s.is_active ? 'text-gray-800' : 'text-gray-400'}`}>
+                                    <p className={`font-bold ${s.is_active ? 'text-gray-800' : 'text-gray-600'}`}>
                                         {s.name}
                                         {!s.is_active && <span className="mr-2 text-xs font-normal">(موقوفة)</span>}
                                     </p>
-                                    <p className="text-xs text-gray-500">
+                                    <p className="text-xs text-gray-600">
                                         <span className="font-mono">{s.slug}</span> · {s.students_count} طالب · {s.staff_count} موظف · منذ {formatDate(s.created_at)}
                                     </p>
                                     {s.subscription && (
-                                        <p className="text-xs text-gray-500 mt-1 flex items-center gap-2">
+                                        <p className="text-xs text-gray-600 mt-1 flex items-center gap-2">
                                             <StatusBadge status={s.subscription.status} label={s.subscription.status_display} />
                                             {s.subscription.plan.name}
                                             {!s.subscription.complimentary && <span>· حتى {formatDate(s.subscription.period_end)}</span>}
@@ -170,7 +170,7 @@ function Schools() {
             )}
 
             {optionsFailed ? <LoadError message={optionsFailed} onRetry={loadOptions} /> : (
-            <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-4">
+            <form onSubmit={create} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 space-y-4">
                 <h2 className="font-bold text-gray-800">إضافة مدرسة</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <label className="text-sm text-gray-600 sm:col-span-2">اسم المدرسة
@@ -215,7 +215,7 @@ function Schools() {
                                 </option>
                             ))}
                         </select>
-                        <span className="block text-xs text-gray-400 mt-1">
+                        <span className="block text-xs text-gray-600 mt-1">
                             تُربط المدرسة بالمالك عند إنشائها فقط، ولمالك على باقة المؤسسات (Enterprise): يديرها من حسابه نفسه ويتنقّل بين مدارسه من أعلى لوحته.
                         </span>
                     </label>

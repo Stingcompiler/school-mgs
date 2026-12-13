@@ -226,11 +226,11 @@ function ExamSheet() {
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
                 <div>
-                    <Link to="/dashboard/exams" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-primary-600 mb-2">
+                    <Link to="/dashboard/exams" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-600 mb-2">
                         <ArrowRight className="w-4 h-4" /> الامتحانات
                     </Link>
                     <h1 className="text-2xl font-bold text-gray-800">{exam.name}</h1>
-                    <p className="text-gray-500">
+                    <p className="text-gray-600">
                         {exam.grade_name} · {exam.year_name} · {exam.kind_display}
                         {exam.exam_date && ` · ${formatDate(exam.exam_date)}`}
                     </p>
@@ -311,17 +311,17 @@ function ExamSheet() {
             )}
 
             {missing.total_missing > 0 && (
-                <div className="p-4 rounded-xl bg-white shadow text-sm print:hidden">
+                <div className="p-4 bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm text-sm print:hidden">
                     <p className="font-medium text-gray-800 mb-1">لم يُرصد بعد: {missing.total_missing} درجة</p>
-                    <p className="text-gray-500">
+                    <p className="text-gray-600">
                         {missing.subjects.filter((m) => m.missing).map((m) => `${m.subject_name} (${m.missing})`).join('، ')}
                     </p>
                 </div>
             )}
 
-            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto print:overflow-visible print:shadow-none">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-x-auto print:overflow-visible print:shadow-none">
                 {rows.length === 0 ? (
-                    <p className="p-10 text-center text-gray-500">لا يوجد طلاب مقيدون في هذا الصف لهذا العام.</p>
+                    <p className="p-10 text-center text-gray-600">لا يوجد طلاب مقيدون في هذا الصف لهذا العام.</p>
                 ) : (
                     <table className="w-full text-sm border-collapse">
                         <thead>
@@ -335,7 +335,7 @@ function ExamSheet() {
                                         title={isStaff && exam.status === 'draft' ? 'اضغط لتعديل الدرجة الكاملة ودرجة النجاح' : undefined}
                                     >
                                         <div>{s.name}</div>
-                                        <div className="text-xs text-gray-400 font-normal">
+                                        <div className="text-xs text-gray-600 font-normal">
                                             {s.max_score} / نجاح {s.pass_score}
                                             {s.specialization && ` · ${SPEC_LABELS[s.specialization]}`}
                                         </div>
@@ -356,7 +356,7 @@ function ExamSheet() {
                                 <tr key={row.enrollment} className="hover:bg-gray-50/50">
                                     <td className="sticky right-0 bg-white p-3">
                                         <div className="font-medium text-gray-800">{row.student_name}</div>
-                                        <div className="text-xs text-gray-400 font-mono">{row.student_code}</div>
+                                        <div className="text-xs text-gray-600 font-mono">{row.student_code}</div>
                                     </td>
                                     {row.cells.map((cell, colIndex) => {
                                         if (!cell.applies) {
@@ -392,7 +392,7 @@ function ExamSheet() {
                                     })}
                                     {showResults && (
                                         <>
-                                            <td className="p-3 text-center text-gray-700">{formatMark(row.total)}<span className="text-gray-400 text-xs"> / {formatMark(row.max_total)}</span></td>
+                                            <td className="p-3 text-center text-gray-700">{formatMark(row.total)}<span className="text-gray-600 text-xs"> / {formatMark(row.max_total)}</span></td>
                                             <td className="p-3 text-center font-medium">{row.percentage ? `${formatMark(row.percentage)}%` : '-'}</td>
                                             <td className={`p-3 text-center font-medium ${OUTCOME_LABELS[row.outcome].className}`} title={row.failed_subjects.join('، ')}>
                                                 {OUTCOME_LABELS[row.outcome].label}

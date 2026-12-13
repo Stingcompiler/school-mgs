@@ -29,14 +29,14 @@ export function parseCell(text, maxScore) {
 /** Scores changed after they were first entered. */
 export function ScoreChanges({ changes }) {
     return (
-        <div className="bg-white rounded-2xl shadow-sm ring-1 ring-gray-200 p-6 print:hidden">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:hidden">
             <h2 className="font-bold text-gray-800 mb-3">سجل تعديل الدرجات</h2>
-            {changes.length === 0 ? <p className="text-sm text-gray-500">لم تُعدَّل أي درجة بعد رصدها.</p> : (
+            {changes.length === 0 ? <p className="text-sm text-gray-600">لم تُعدَّل أي درجة بعد رصدها.</p> : (
                 <div className="divide-y divide-gray-100 text-sm">
                     {changes.map((c, i) => (
                         <div key={i} className="py-2">
                             <span className="font-medium">{c.student_name}</span> — {c.subject_name}: {c.old ?? '-'} ← {c.new ?? '-'}
-                            <span className="text-gray-500"> · {c.user} · {formatDate(c.changed_at)}{c.reason && ` · ${c.reason}`}</span>
+                            <span className="text-gray-600"> · {c.user} · {formatDate(c.changed_at)}{c.reason && ` · ${c.reason}`}</span>
                         </div>
                     ))}
                 </div>
@@ -49,13 +49,13 @@ export function ScoreChanges({ changes }) {
 export function ExamEvents({ events }) {
     if (!events.length) return null;
     return (
-        <div className="bg-white rounded-2xl shadow-sm ring-1 ring-gray-200 p-6 print:hidden">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:hidden">
             <h2 className="font-bold text-gray-800 mb-3">مراحل الامتحان</h2>
             <div className="divide-y divide-gray-100 text-sm">
                 {events.map((e, i) => (
                     <div key={i} className="py-2">
                         <span className="font-medium">{e.action_display}</span>
-                        <span className="text-gray-500"> · {e.user || '-'} · {formatDate(e.created_at)}</span>
+                        <span className="text-gray-600"> · {e.user || '-'} · {formatDate(e.created_at)}</span>
                         {e.reason && <span className="text-gray-700"> — {e.reason}</span>}
                     </div>
                 ))}

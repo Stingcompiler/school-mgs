@@ -66,7 +66,7 @@ function ResetPassword() {
                         <input type="password" required minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)}
                             className={`${authInputClass} mt-2`} autoComplete="new-password" />
                     </label>
-                    <p className="text-xs text-gray-500">8 أحرف على الأقل، ولا تكون أرقاماً فقط أو كلمة شائعة.</p>
+                    <p className="text-xs text-gray-600">8 أحرف على الأقل، ولا تكون أرقاماً فقط أو كلمة شائعة.</p>
                     <button type="submit" disabled={loading} className={authButtonClass}>
                         {loading ? 'جاري الحفظ...' : 'حفظ كلمة المرور'}
                     </button>

@@ -97,7 +97,7 @@ function Messages() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">الرسائل</h1>
-                    <p className="text-gray-500">
+                    <p className="text-gray-600">
                         رسائل التواصل من الزوار
                         {unreadCount > 0 && (
                             <span className="mr-2 px-2 py-0.5 rounded-full bg-red-100 text-red-600 text-sm font-medium">
@@ -140,7 +140,7 @@ function Messages() {
             </div>
 
             {/* Messages List */}
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
@@ -150,9 +150,9 @@ function Messages() {
                 ) : messages.length === 0 ? (
                     <div className="text-center py-16">
                         <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
-                            <Mail className="w-8 h-8 text-gray-400" />
+                            <Mail className="w-8 h-8 text-gray-600" />
                         </div>
-                        <p className="text-gray-500">لا توجد رسائل</p>
+                        <p className="text-gray-600">لا توجد رسائل</p>
                     </div>
                 ) : (
                     <div className="divide-y divide-gray-100">
@@ -166,7 +166,7 @@ function Messages() {
                                 >
                                     {/* Icon */}
                                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${message.is_read
-                                            ? 'bg-gray-100 text-gray-500'
+                                            ? 'bg-gray-100 text-gray-600'
                                             : 'bg-primary-700 text-white'
                                         }`}>
                                         {message.is_read ? (
@@ -191,19 +191,19 @@ function Messages() {
 
                                     {/* Date & Actions */}
                                     <div className="flex items-center gap-4">
-                                        <span className="text-sm text-gray-400 hidden sm:block">
+                                        <span className="text-sm text-gray-600 hidden sm:block">
                                             {formatDate(message.created_at)}
                                         </span>
                                         <button data-write
                                             onClick={(e) => { e.stopPropagation(); deleteMessage(message.id); }}
-                                            className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
+                                            className="p-2 rounded-lg text-gray-600 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
                                         >
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                         {expandedId === message.id ? (
-                                            <ChevronUp className="w-5 h-5 text-gray-400" />
+                                            <ChevronUp className="w-5 h-5 text-gray-600" />
                                         ) : (
-                                            <ChevronDown className="w-5 h-5 text-gray-400" />
+                                            <ChevronDown className="w-5 h-5 text-gray-600" />
                                         )}
                                     </div>
                                 </div>
@@ -211,16 +211,16 @@ function Messages() {
                                 {/* Expanded Content */}
                                 {expandedId === message.id && (
                                     <div className="px-4 pb-4 bg-gray-50">
-                                        <div className="bg-white rounded-xl p-6 border border-gray-100">
+                                        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                                             {/* Contact Info */}
                                             <div className="flex flex-wrap gap-6 mb-6 pb-6 border-b border-gray-100">
                                                 <div className="flex items-center gap-2 text-gray-600">
-                                                    <User className="w-4 h-4 text-gray-400" />
+                                                    <User className="w-4 h-4 text-gray-600" />
                                                     <span>{message.name}</span>
                                                 </div>
                                                 {message.email && (
                                                     <div className="flex items-center gap-2 text-gray-600">
-                                                        <Mail className="w-4 h-4 text-gray-400" />
+                                                        <Mail className="w-4 h-4 text-gray-600" />
                                                         <a href={`mailto:${message.email}`} className="text-primary-600 hover:underline">
                                                             {message.email}
                                                         </a>
@@ -228,21 +228,21 @@ function Messages() {
                                                 )}
                                                 {message.phone && (
                                                     <div className="flex items-center gap-2 text-gray-600">
-                                                        <Phone className="w-4 h-4 text-gray-400" />
+                                                        <Phone className="w-4 h-4 text-gray-600" />
                                                         <a href={`tel:${message.phone}`} className="text-primary-600 hover:underline">
                                                             {message.phone}
                                                         </a>
                                                     </div>
                                                 )}
-                                                <div className="flex items-center gap-2 text-gray-500 text-sm">
-                                                    <Calendar className="w-4 h-4 text-gray-400" />
+                                                <div className="flex items-center gap-2 text-gray-600 text-sm">
+                                                    <Calendar className="w-4 h-4 text-gray-600" />
                                                     <span>{formatDate(message.created_at)}</span>
                                                 </div>
                                             </div>
 
                                             {/* Subject */}
                                             <div className="mb-4">
-                                                <div className="flex items-center gap-2 text-gray-500 text-sm mb-1">
+                                                <div className="flex items-center gap-2 text-gray-600 text-sm mb-1">
                                                     <MessageSquare className="w-4 h-4" />
                                                     <span>الموضوع</span>
                                                 </div>

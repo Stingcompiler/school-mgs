@@ -19,14 +19,14 @@ export function useTitle(title) {
 export function Spinner() {
     return (
         <div className="flex items-center justify-center py-24">
-            <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+            <Loader2 className="w-8 h-8 animate-spin text-gray-600" />
         </div>
     );
 }
 
 export function Footer() {
     return (
-        <footer className="py-8 flex flex-col items-center gap-3 text-xs text-gray-400 print:hidden">
+        <footer className="py-8 flex flex-col items-center gap-3 text-xs text-gray-600 print:hidden">
             <ColorModeSwitch />
             <Link to="/" className="inline-flex items-center gap-1.5 hover:text-gray-600">
                 <BrandMark className="w-4 h-4" /> تعمل على {PLATFORM_NAME}
@@ -51,7 +51,7 @@ export function SchoolHeading({ school, theme, subtitle }) {
         <div className="text-center">
             <SchoolLogo school={school} className="w-16 h-16 mx-auto shadow-sm" />
             <h1 className="mt-4 text-xl font-extrabold" style={{ color: theme.ink }}>{school.name}</h1>
-            <p className="mt-1 text-gray-500">{subtitle}</p>
+            <p className="mt-1 text-gray-600">{subtitle}</p>
         </div>
     );
 }
@@ -101,19 +101,19 @@ export function NotifyCard({ theme }) {
         return (
             <p className="flex items-center gap-2 text-sm text-gray-600 px-1">
                 <Bell className="w-4 h-4" style={{ color: theme.main }} /> إشعارات ردود المدرسة مفعّلة على هذا الجهاز.
-                <button onClick={turnOff} disabled={busy} className="underline text-gray-500">إيقاف</button>
+                <button onClick={turnOff} disabled={busy} className="underline text-gray-600">إيقاف</button>
             </p>
         );
     }
     if (state === 'denied') {
         return (
-            <p className="flex gap-2 text-sm text-gray-500 bg-white/70 rounded-2xl p-4">
+            <p className="flex gap-2 text-sm text-gray-600 bg-white/70 rounded-2xl p-4">
                 <BellOff className="w-4 h-4 mt-0.5 shrink-0" /> الإشعارات محظورة في هذا المتصفح. اسمح بها من إعدادات الموقع إن أردتها.
             </p>
         );
     }
     return (
-        <div className="flex items-center gap-3 bg-white rounded-2xl shadow-sm p-4">
+        <div className="flex items-center gap-3 bg-white rounded-3xl shadow-sm p-4">
             <Bell className="w-5 h-5 shrink-0" style={{ color: theme.main }} />
             <p className="flex-1 text-sm text-gray-700">اعرف فور رد المدرسة على رسائلك.</p>
             <button onClick={turnOn} disabled={busy} className="shrink-0 px-4 py-2 rounded-xl text-white text-sm font-bold disabled:opacity-60" style={{ background: theme.main }}>

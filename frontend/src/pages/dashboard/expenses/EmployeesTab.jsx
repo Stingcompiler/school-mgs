@@ -82,12 +82,12 @@ export function EmployeesTab({ notify }) {
     return (
         <div className="space-y-6">
             <Card title="الموظفون">
-                <p className="text-sm text-gray-500 mb-4">كل من يتقاضى راتباً من المدرسة. الموظف المغادر يُوقف ولا يُحذف حفاظاً على سجل رواتبه.</p>
+                <p className="text-sm text-gray-600 mb-4">كل من يتقاضى راتباً من المدرسة. الموظف المغادر يُوقف ولا يُحذف حفاظاً على سجل رواتبه.</p>
                 {employeesError ? <LoadError message={employeesError} onRetry={loadEmployees} /> : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-gray-500 border-b border-gray-100">
+                            <tr className="text-gray-600 border-b border-gray-100">
                                 <th className="text-right font-medium py-2">الاسم</th>
                                 <th className="text-right font-medium py-2 hidden sm:table-cell">الوظيفة</th>
                                 <th className="text-right font-medium py-2">الراتب الأساسي</th>
@@ -97,12 +97,12 @@ export function EmployeesTab({ notify }) {
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                             {employees.map((emp) => (
-                                <tr key={emp.id} className={emp.is_active ? '' : 'text-gray-400'}>
+                                <tr key={emp.id} className={emp.is_active ? '' : 'text-gray-600'}>
                                     <td className="py-2 font-medium">{emp.name}{!emp.is_active && ' (موقوف)'}</td>
                                                     <td className="py-2 hidden sm:table-cell">{emp.job_title || '-'}
                                         <div>
                                             <StageSelect value={emp.stage ? String(emp.stage) : ''} stages={stages} aria-label={`مرحلة ${emp.name}`}
-                                                className="text-xs text-gray-500 bg-transparent"
+                                                className="text-xs text-gray-600 bg-transparent"
                                                 onChange={(v) => run(() => api.saveEmployee({ id: emp.id, stage: v ? Number(v) : null }), 'حُفظت المرحلة')} />
                                         </div>
                                     </td>
@@ -145,7 +145,7 @@ export function EmployeesTab({ notify }) {
             </Card>
 
             <Card title="السلف">
-                <p className="text-sm text-gray-500 mb-4">
+                <p className="text-sm text-gray-600 mb-4">
                     تُخصم السلفة من الرواتب القادمة بالقسط الشهري المحدد، ويمكن تعديل الخصم في كشف الشهر قبل اعتماده.
                 </p>
                 <form onSubmit={addAdvance} className="grid grid-cols-2 lg:grid-cols-6 gap-3 items-end mb-4">
@@ -168,12 +168,12 @@ export function EmployeesTab({ notify }) {
                 </form>
                 {advancesError ? <LoadError message={advancesError} onRetry={loadAdvances} /> : advances && (
                 <div className="divide-y divide-gray-100 text-sm">
-                    {advances.length === 0 && <p className="text-gray-500">لا توجد سلف.</p>}
+                    {advances.length === 0 && <p className="text-gray-600">لا توجد سلف.</p>}
                     {advances.map((a) => (
                         <div key={a.id} className="py-2 flex items-center justify-between gap-3">
                             <span>
                                 <b>{a.employee_name}</b> — {formatMoney(a.amount)} ج.س، قسط {formatMoney(a.monthly_deduction)}
-                                <span className="text-gray-500"> · {formatDate(a.given_on)} · {a.method_display} · {a.created_by_name}</span>
+                                <span className="text-gray-600"> · {formatDate(a.given_on)} · {a.method_display} · {a.created_by_name}</span>
                             </span>
                             {hasRole('admin') && (
                                 <button data-write

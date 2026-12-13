@@ -9,24 +9,12 @@
 }
 
 body {
-  font-family: 'Cairo', 'Tajawal', 'Noto Kufi Arabic', sans-serif;
+  /* One family, four weights (400 500 700 800): every extra one is another download on mobile data. */
+  font-family: 'Cairo', sans-serif;
   background-color: rgb(var(--page));
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Arabic Font Utilities */
-.font-cairo {
-  font-family: 'Cairo', sans-serif;
-}
-
-.font-tajawal {
-  font-family: 'Tajawal', sans-serif;
-}
-
-.font-kufi {
-  font-family: 'Noto Kufi Arabic', sans-serif;
 }
 
 /* RTL Support */
