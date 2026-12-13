@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
-import { FileText, AlertTriangle, Printer } from 'lucide-react';
-import { errorText, formatDate, formatMoney } from '../../lib/format';
+import { AlertTriangle } from 'lucide-react';
+import { errorText, formatMoney } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
+import ReceiptsTab from './finance/ReceiptsTab';
 
 function Finance() {
     const [tab, setTab] = useState('receipts');
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
-    const [receipts, setReceipts] = useState([]);
     const [arrears, setArrears] = useState(null);
     const [grades, setGrades] = useState([]);
     const [gradeId, setGradeId] = useState('');
@@ -33,19 +33,16 @@ function Finance() {
     }, [attempt]);
 
     useEffect(() => {
-        if (!yearId) return;
+        // The receipts tab loads its own (by day, method and search).
+        if (!yearId || tab !== 'arrears') return;
         setLoading(true);
         setError('');
-        const load = tab === 'receipts'
-            ? api.getReceipts({ year: yearId }).then(setReceipts)
-            : api.getArrears({ year: yearId, ...(gradeId ? { grade: gradeId } : {}) }).then(setArrears);
-        // Totals and "nothing owed" are drawn only from data that loaded.
-        load.catch((err) => setError(errorText(err, tab === 'receipts' ? 'تعذر تحميل الإيصالات' : 'تعذر تحميل المتأخرات')))
+        // "Nothing owed" is drawn only from data that loaded.
+        api.getArrears({ year: yearId, ...(gradeId ? { grade: gradeId } : {}) }).then(setArrears)
+            .catch((err) => setError(errorText(err, 'تعذر تحميل المتأخرات')))
             .finally(() => setLoading(false));
     }, [tab, yearId, gradeId, attempt]);
 
-    // Voided receipts stay listed but are not money collected.
-    const collected = receipts.reduce((sum, r) => sum + (r.voided_at ? 0 : Number(r.amount)), 0);
 
     const tabClass = (name) =>
         `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
@@ -85,7 +82,7 @@ function Finance() {
                 )}
             </div>
 
-            {error ? <LoadError message={error} onRetry={retry} /> : (
+            {tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
@@ -93,73 +90,6 @@ function Finance() {
                     </div>
                 ) : !yearId ? (
                     <p className="text-center text-gray-500 py-16">لا يوجد عام دراسي. أنشئه من الإعدادات.</p>
-                ) : tab === 'receipts' ? (
-                    <>
-                        <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="font-bold text-gray-800 flex items-center gap-2">
-                                <FileText className="w-5 h-5 text-amber-600" />
-                                الإيصالات ({receipts.length})
-                            </h2>
-                            <p className="text-sm text-gray-600">المجموع: <span className="font-bold text-primary-700">{formatMoney(collected)} ج.س</span></p>
-                        </div>
-                        {receipts.length === 0 ? (
-                            <p className="text-center text-gray-500 py-16">لا توجد إيصالات في هذا العام</p>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <ul className="divide-y divide-gray-200 md:hidden">
-                                    {receipts.map((r) => <li key={r.id} className="px-4 py-3">
-                                        <Link to={`/dashboard/receipts/${r.id}`} className="flex items-baseline justify-between gap-3 text-sm text-primary-700">
-                                            <span className="min-w-0">إيصال رقم <bdi dir="ltr">{r.number}</bdi></span>
-                                            <strong className="shrink-0">{formatMoney(r.amount)} ج.س</strong>
-                                        </Link>
-                                        <div className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600">
-                                            <Link to={`/dashboard/students/${r.student}`} className="underline">{r.student_name}</Link>
-                                            <span>{r.method_display} · {formatDate(r.paid_at)}</span>
-                                            {r.voided_at && <strong className="text-red-700">ملغى</strong>}
-                                        </div>
-                                    </li>)}
-                                </ul>
-                                <table className="hidden md:table w-full">
-                                    <thead className="bg-gray-50 border-b border-gray-100">
-                                        <tr>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">رقم الإيصال</th>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">الطالب</th>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">مبلغ الدفعة</th>
-                                            <th className="hidden md:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">الطريقة</th>
-                                            <th className="hidden lg:table-cell px-4 py-3 text-right text-sm font-medium text-gray-500">المتبقي بعدها</th>
-                                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-500">التاريخ</th>
-                                            <th className="px-4 py-3"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        {receipts.map((r) => (
-                                            <tr key={r.id} className={r.voided_at ? 'bg-red-50/40' : 'hover:bg-gray-50'}>
-                                                <td className="px-4 py-3 font-bold text-gray-900"><bdi dir="ltr">{r.number}</bdi></td>
-                                                <td className="px-4 py-3">
-                                                    <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-600">{r.student_name}</Link>
-                                                    <p className="text-xs text-gray-500 font-mono">{r.student_code}</p>
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <span className={`font-bold ${r.voided_at ? 'text-gray-400 line-through' : 'text-primary-600'}`}>{formatMoney(r.amount)}</span>
-                                                    {r.voided_at && <span className="mr-2 text-xs font-bold text-red-600">ملغى</span>}
-                                                </td>
-                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">
-                                                    {r.method_display}{r.reference ? ` · ${r.reference}` : ''}
-                                                </td>
-                                                <td className="hidden lg:table-cell px-4 py-3 text-sm text-gray-600">{formatMoney(r.remaining_amount)}</td>
-                                                <td className="px-4 py-3 text-sm text-gray-500">{formatDate(r.paid_at)}</td>
-                                                <td className="px-4 py-3">
-                                                    <Link to={`/dashboard/receipts/${r.id}`} aria-label="عرض الإيصال" className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 inline-flex">
-                                                        <Printer className="w-4 h-4" />
-                                                    </Link>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </>
                 ) : (
                     <>
                         <div className="p-6 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">

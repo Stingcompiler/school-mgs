@@ -447,6 +447,30 @@ class PaymentTests(Fixture):
         numbers = sorted(r['number'] for r in self.client.get('/api/receipts/').data)
         self.assertEqual(numbers, [1, 2, 3])
 
+    def test_receipts_filter_and_daily_summary(self):
+        _, e1 = self.student('D1')
+        _, e2 = self.student('D2')
+        cash = self.pay(e1, 60000).data
+        self.pay(e2, 40000)  # two cash receipts must add up, not replace each other
+        bankak = self.pay(e2, 50000, method='bankak', reference='٩٨٧٦').data
+        voided = self.pay(e1, 20000).data
+        self.client.post(f"/api/payments/{voided['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        today = timezone.localdate().isoformat()
+        summary = self.client.get('/api/receipts/summary/', {'from': today, 'to': today}).data
+        by_method = {m['method']: (m['count'], m['amount']) for m in summary['methods']}
+        self.assertEqual(by_method, {'cash': (2, Decimal('100000')), 'bankak': (1, Decimal('50000'))})
+        self.assertEqual((summary['count'], summary['total'], summary['voided']), (3, Decimal('150000'), 1))
+        # Nothing yesterday; search by receipt number or transfer number.
+        yesterday = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+        self.assertEqual(self.client.get('/api/receipts/summary/', {'from': yesterday, 'to': yesterday}).data['count'], 0)
+        number = cash['receipt']['number']
+        self.assertEqual([r['number'] for r in self.client.get('/api/receipts/', {'q': str(number)}).data], [number])
+        self.assertEqual([r['id'] for r in self.client.get('/api/receipts/', {'q': '9876'}).data], [bankak['receipt']['id']])
+        self.assertEqual(self.client.get('/api/receipts/', {'from': 'x'}).status_code, 400)
+        receipt = self.client.get(f"/api/receipts/{cash['receipt']['id']}/").data
+        self.assertIn('school_contact', receipt)
+        self.assertEqual(receipt['parent_phone'], '0912345678')
+
     def test_reused_bankak_reference_needs_confirmation(self):
         _, e1 = self.student('R1')
         _, e2 = self.student('R2')

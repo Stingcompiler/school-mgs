@@ -477,6 +477,8 @@ class ReceiptSerializer(serializers.ModelSerializer):
     voided_at = serializers.DateTimeField(source='payment.voided_at', read_only=True)
     void_reason = serializers.CharField(source='payment.void_reason', read_only=True)
     voided_by = serializers.SerializerMethodField()
+    parent_phone = serializers.CharField(source='student.parent_phone', read_only=True)
+    school_contact = serializers.SerializerMethodField()
 
     class Meta:
         model = Receipt
@@ -485,8 +487,21 @@ class ReceiptSerializer(serializers.ModelSerializer):
             'academic_year_name', 'grade_level_name', 'amount', 'total_paid',
             'remaining_amount', 'method', 'method_display', 'reference', 'paid_at',
             'received_by', 'allocations', 'created_at', 'voided_at', 'void_reason', 'voided_by',
+            'parent_phone', 'school_contact',
         ]
         read_only_fields = fields
+
+    def get_school_contact(self, obj):
+        """Printed under the school's name: what the school set on its page, else its record."""
+        school = obj.school
+        page = getattr(school, 'page', None) if school else None
+        from .subscriptions import portal_enabled
+        return {
+            'phone': (page.phone if page and page.phone else school.phone) if school else '',
+            'address': (page.address if page and page.address else school.address) if school else '',
+            # Where the family can see this receipt, when the school has the portal.
+            'portal_path': f'/portal/{school.slug}' if school and portal_enabled(school) else '',
+        }
 
     def get_received_by(self, obj):
         user = obj.payment.received_by

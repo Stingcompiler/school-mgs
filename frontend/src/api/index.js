@@ -274,6 +274,12 @@ class ApiService {
         return this.request(`/receipts/${query ? `?${query}` : ''}`);
     }
 
+    /** Totals by payment method for the same filters as getReceipts. */
+    getReceiptSummary(params = {}) {
+        const query = new URLSearchParams(params).toString();
+        return this.request(`/receipts/summary/${query ? `?${query}` : ''}`);
+    }
+
     getReceipt(id) {
         return this.request(`/receipts/${id}/`);
     }
