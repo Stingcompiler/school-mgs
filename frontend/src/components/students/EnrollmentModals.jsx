@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../common/LoadError';
 import { CLOSE_DECISIONS, FEE_KINDS, SPEC_LABELS, errorText, formatMoney, inputClass } from '../../lib/format';
 
 export function Modal({ title, subtitle, onClose, children }) {
@@ -44,20 +45,24 @@ function SubmitButton({ loading, children }) {
     );
 }
 
+// Without the years, "the student is enrolled in every year" would be false.
 function useYearsAndGrades() {
     const [years, setYears] = useState([]);
     const [grades, setGrades] = useState([]);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
+        setFailed(false);
         Promise.all([api.getAcademicYears(), api.getGradeLevels(true)])
             .then(([y, g]) => { setYears(y); setGrades(g); })
-            .catch(() => {});
-    }, []);
-    return { years, grades };
+            .catch(() => setFailed(true));
+    }, [attempt]);
+    return { years, grades, failed, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** End-of-year decision for an enrollment: promote, repeat, graduate, transfer, withdraw. */
 export function CloseEnrollmentModal({ enrollment, onClose, onDone }) {
-    const { years, grades } = useYearsAndGrades();
+    const { years, grades, failed, retry } = useYearsAndGrades();
     const laterYears = years.filter((y) => y.start_date > (years.find((x) => x.id === enrollment.academic_year)?.start_date || ''));
     const [decision, setDecision] = useState('promoted');
     const [nextYear, setNextYear] = useState('');
@@ -89,6 +94,14 @@ export function CloseEnrollmentModal({ enrollment, onClose, onDone }) {
             setLoading(false);
         }
     };
+
+    if (failed) {
+        return (
+            <Modal title="قرار نهاية العام" subtitle={`${enrollment.academic_year_name} — ${enrollment.grade_level_name}`} onClose={onClose}>
+                <LoadError message="تعذر تحميل الأعوام والصفوف" onRetry={retry} />
+            </Modal>
+        );
+    }
 
     return (
         <Modal title="قرار نهاية العام" subtitle={`${enrollment.academic_year_name} — ${enrollment.grade_level_name}`} onClose={onClose}>
@@ -138,7 +151,7 @@ export function CloseEnrollmentModal({ enrollment, onClose, onDone }) {
 
 /** Enroll a student who has no enrollment in a year (e.g. returning after a gap). */
 export function NewEnrollmentModal({ student, onClose, onDone }) {
-    const { years, grades } = useYearsAndGrades();
+    const { years, grades, failed, retry } = useYearsAndGrades();
     const [year, setYear] = useState('');
     const [grade, setGrade] = useState('');
     const [spec, setSpec] = useState('Gen');
@@ -171,6 +184,14 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
             setLoading(false);
         }
     };
+
+    if (failed) {
+        return (
+            <Modal title="قيد في عام دراسي" subtitle={student.name} onClose={onClose}>
+                <LoadError message="تعذر تحميل الأعوام والصفوف" onRetry={retry} />
+            </Modal>
+        );
+    }
 
     return (
         <Modal title="قيد في عام دراسي" subtitle={student.name} onClose={onClose}>

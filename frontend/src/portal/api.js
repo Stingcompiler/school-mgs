@@ -34,14 +34,33 @@ function errorFrom(data, status) {
     return error;
 }
 
+// No connection, or the server could not be reached: said in Arabic, and
+// marked so pages show a retry instead of treating it as a sign-out.
+const OFFLINE = 'تعذر الاتصال بالمدرسة. تحقق من الإنترنت ثم أعد المحاولة.';
+
+function offlineError() {
+    const error = new Error(OFFLINE);
+    error.offline = true;
+    return error;
+}
+
+/** Only these mean "not signed in"; anything else is worth a retry. */
+export const isSignedOut = (error) => error?.status === 401 || error?.status === 403;
+
 async function request(path, { method = 'GET', body, retry = true, blob = false } = {}) {
     const form = body instanceof FormData;
-    const response = await fetch(`${BASE}${path}`, {
-        method,
-        credentials: 'include',
-        headers: body && !form ? { 'Content-Type': 'application/json' } : {},
-        body: form ? body : body ? JSON.stringify(body) : undefined,
-    });
+    let response;
+    try {
+        response = await fetch(`${BASE}${path}`, {
+            method,
+            credentials: 'include',
+            headers: body && !form ? { 'Content-Type': 'application/json' } : {},
+            body: form ? body : body ? JSON.stringify(body) : undefined,
+        });
+    } catch {
+        throw offlineError();
+    }
+    if (response.status >= 502 && response.status <= 504) throw offlineError();
     if (response.status === 401 && retry && !path.startsWith('/login') && !path.startsWith('/activate')) {
         if (await refresh()) return request(path, { method, body, retry: false, blob });
     }

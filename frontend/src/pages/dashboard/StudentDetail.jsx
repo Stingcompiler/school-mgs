@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import FeeSummary from '../../components/common/FeeSummary';
+import LoadError from '../../components/common/LoadError';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import {
@@ -54,12 +55,18 @@ function StudentDetail() {
         loadStudent();
     }, [id]);
 
+    const [loadError, setLoadError] = useState('');
+    // Only a student that does not exist (or is outside this account's stages)
+    // goes back to the list; a dropped connection keeps the page with a retry.
     const loadStudent = async () => {
+        setLoadError('');
         try {
             const data = await api.getStudent(id);
             setStudent(data);
         } catch (error) {
-            navigate('/dashboard/students');
+            if (error.status === 404) navigate('/dashboard/students');
+            else if (!student) setLoadError(errorText(error, 'تعذر تحميل ملف الطالب'));
+            else showToast('error', errorText(error, 'تعذر تحديث ملف الطالب'));
         } finally {
             setLoading(false);
         }
@@ -115,6 +122,7 @@ function StudentDetail() {
         );
     }
 
+    if (loadError) return <LoadError message={loadError} onRetry={() => { setLoading(true); loadStudent(); }} />;
     if (!student) return null;
 
     const enrollments = student.enrollments || [];

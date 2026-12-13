@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { AlertTriangle, ChevronLeft, GraduationCap, KeyRound, LogOut, MessageSquare, Search, UserRound } from 'lucide-react';
-import portalApi from './api';
+import portalApi, { isSignedOut } from './api';
 import BrandMark from '../components/BrandMark';
 import LoadError from '../components/common/LoadError';
 import { PLATFORM_NAME } from '../lib/brand';
@@ -264,11 +264,18 @@ export function PortalSession() {
     const navigate = useNavigate();
     const [me, setMe] = useState(null);
     const [lost, setLost] = useState(false);
+    const [failed, setFailed] = useState('');
 
-    const load = useCallback(() => portalApi.me().then(setMe).catch(() => setLost(true)), []);
+    // Only a real sign-out goes back to the sign-in page: on a weak
+    // connection the parent keeps the session and gets a retry.
+    const load = useCallback(() => {
+        setFailed('');
+        return portalApi.me().then(setMe).catch((err) => (isSignedOut(err) ? setLost(true) : setFailed(err.message)));
+    }, []);
     useEffect(() => { load(); }, [load]);
 
     if (lost) return <Navigate to={`/portal/${school.slug}`} replace />;
+    if (failed && !me) return <main className="max-w-3xl mx-auto px-4"><LoadError message={failed} onRetry={load} /></main>;
     if (!me) return <Spinner />;
     if (me.school.slug !== school.slug) return <Navigate to={`/portal/${me.school.slug}/home`} replace />;
 

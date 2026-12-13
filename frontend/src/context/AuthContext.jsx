@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import api, { OWNER_SCHOOL_KEY, SCHOOL_KEY, STAGE_KEY } from '../api';
+import api, { OWNER_SCHOOL_KEY, SCHOOL_KEY, STAGE_KEY, isSignedOut } from '../api';
+import { errorText } from '../lib/format';
 import { forgetData, startOffline } from '../lib/offline';
 
 const AuthContext = createContext(null);
@@ -8,6 +9,9 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [sessionExpired, setSessionExpired] = useState(false);
+    // "Who am I" failed for a reason other than being signed out (no
+    // connection, server down): the guard offers a retry, not the sign-in page.
+    const [authError, setAuthError] = useState('');
 
     useEffect(() => {
         api.onSessionExpired = () => {
@@ -33,12 +37,15 @@ export function AuthProvider({ children }) {
     }, [sessionExpired]);
 
     const checkAuth = async () => {
+        setLoading(true);
+        setAuthError('');
         try {
             // Left over from when the operator could switch into schools.
             localStorage.removeItem(SCHOOL_KEY);
             setUser(await api.getMe());
-        } catch {
+        } catch (err) {
             setUser(null);
+            if (!isSignedOut(err)) setAuthError(errorText(err, 'تعذر الوصول إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.'));
         } finally {
             setLoading(false);
         }
@@ -86,6 +93,8 @@ export function AuthProvider({ children }) {
     const value = {
         user,
         loading,
+        authError,
+        retryAuth: checkAuth,
         login,
         loginOtp,
         refreshUser,
@@ -96,6 +105,8 @@ export function AuthProvider({ children }) {
         isPlatformAdmin: !!user?.is_platform_admin,
         schoolName: user?.school?.name || '',
         isAuthenticated: !!user,
+        // Expired subscription: the school can read and print, not change.
+        readOnly: user?.subscription?.status === 'expired',
     };
 
     return (

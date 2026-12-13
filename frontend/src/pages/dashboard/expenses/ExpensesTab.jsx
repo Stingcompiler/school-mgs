@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Ban } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
 import { PAYMENT_METHODS, errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
 import { today, btn, Card, useStageOptions, StageSelect } from './ui';
@@ -16,13 +17,23 @@ export function ExpensesTab({ notify }) {
     const { hasRole, isOwner } = useAuth();
     const stages = useStageOptions();
     const [categories, setCategories] = useState([]);
-    const [expenses, setExpenses] = useState([]);
+    // null until loaded, so a pending or failed load never shows a zero total.
+    const [expenses, setExpenses] = useState(null);
+    const [categoriesError, setCategoriesError] = useState('');
+    const [expensesError, setExpensesError] = useState('');
     const [filters, setFilters] = useState({ from: '', to: '', category: '', search: '' });
     const [form, setForm] = useState(emptyExpense());
     const [saving, setSaving] = useState(false);
 
-    useEffect(() => { api.getExpenseCategories().then(setCategories).catch(() => {}); }, []);
-    const load = () => api.getExpenses(filters).then(setExpenses).catch(() => notify('error', 'تعذر تحميل المصروفات'));
+    const loadCategories = () => {
+        setCategoriesError('');
+        api.getExpenseCategories().then(setCategories).catch((err) => setCategoriesError(errorText(err, 'تعذر تحميل بنود المصروفات')));
+    };
+    useEffect(loadCategories, []);
+    const load = () => {
+        setExpensesError('');
+        api.getExpenses(filters).then(setExpenses).catch((err) => setExpensesError(errorText(err, 'تعذر تحميل المصروفات')));
+    };
     useEffect(() => { load(); }, [filters.from, filters.to, filters.category]);
 
     const submit = async (e) => {
@@ -54,12 +65,13 @@ export function ExpensesTab({ notify }) {
         }
     };
 
-    const total = expenses.filter((x) => !x.is_void).reduce((sum, x) => sum + Number(x.amount), 0);
+    const total = (expenses || []).filter((x) => !x.is_void).reduce((sum, x) => sum + Number(x.amount), 0);
     const active = categories.filter((c) => c.is_active);
 
     return (
         <div className="space-y-6">
             <Card title="تسجيل مصروف">
+                {categoriesError ? <LoadError message={categoriesError} onRetry={loadCategories} /> : (
                 <form onSubmit={submit} className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                     <label className="text-sm text-gray-600">البند
                         <select required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={smallInputClass}>
@@ -94,11 +106,12 @@ export function ExpensesTab({ notify }) {
                         <Plus className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : 'تسجيل'}
                     </button>
                 </form>
+                )}
             </Card>
 
             <Card
                 title="سجل المصروفات"
-                actions={<p className="text-sm text-gray-600">الإجمالي (دون الملغى): <b>{formatMoney(total)} ج.س</b></p>}
+                actions={expenses && !expensesError && <p className="text-sm text-gray-600">الإجمالي (دون الملغى): <b>{formatMoney(total)} ج.س</b></p>}
             >
                 <div className="flex flex-wrap gap-3 mb-4">
                     <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="من تاريخ" className="px-3 py-2 rounded-lg border border-gray-200 text-sm" />
@@ -116,7 +129,7 @@ export function ExpensesTab({ notify }) {
                         className="px-3 py-2 rounded-lg border border-gray-200 text-sm flex-1 min-w-[180px] placeholder:text-gray-600"
                     />
                 </div>
-                {expenses.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد مصروفات.</p> : (
+                {expensesError ? <LoadError message={expensesError} onRetry={load} /> : !expenses ? null : expenses.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد مصروفات.</p> : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
@@ -147,7 +160,7 @@ export function ExpensesTab({ notify }) {
                                         <td className="py-2 hidden lg:table-cell">{x.created_by_name}</td>
                                         <td className="py-2">
                                             {hasRole('admin') && !x.is_void && (
-                                                <button onClick={() => voidExpense(x)} title="إلغاء المصروف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
+                                                <button data-write onClick={() => voidExpense(x)} title="إلغاء المصروف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">
                                                     <Ban className="w-4 h-4" />
                                                 </button>
                                             )}
@@ -160,7 +173,7 @@ export function ExpensesTab({ notify }) {
                 )}
             </Card>
 
-            {isOwner && <CategoriesCard categories={categories} reload={() => api.getExpenseCategories().then(setCategories)} notify={notify} />}
+            {isOwner && !categoriesError && <CategoriesCard categories={categories} reload={() => api.getExpenseCategories().then(setCategories)} notify={notify} />}
         </div>
     );
 }
@@ -182,7 +195,7 @@ function CategoriesCard({ categories, reload, notify }) {
         <Card title="بنود المصروفات">
             <div className="flex flex-wrap gap-2">
                 {categories.map((c) => (
-                    <button
+                    <button data-write
                         key={c.id}
                         onClick={() => save({ id: c.id, is_active: !c.is_active })}
                         title={c.is_active ? 'اضغط لإيقاف البند' : 'اضغط لتفعيل البند'}

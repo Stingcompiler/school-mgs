@@ -1,6 +1,7 @@
 /** Spending per stage. */
 import { useEffect, useState } from 'react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
 import { errorText, formatMoney } from '../../../lib/format';
 import { btn, Card } from './ui';
@@ -9,24 +10,30 @@ import { btn, Card } from './ui';
 
 // ------------------------------------------------------------ by stage
 
-export function StagesTab({ notify }) {
+export function StagesTab() {
     const { isOwner } = useAuth();
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
     const [data, setData] = useState(null);
+    const [yearsError, setYearsError] = useState('');
+    const [dataError, setDataError] = useState('');
+    const [attempt, setAttempt] = useState(0);
 
-    useEffect(() => {
+    const loadYears = () => {
+        setYearsError('');
         api.getAcademicYears().then((y) => {
             setYears(y);
             const current = y.find((x) => x.is_current) || y[0];
             if (current) setYearId(String(current.id));
-        }).catch(() => {});
-    }, []);
+        }).catch((err) => setYearsError(errorText(err, 'تعذر تحميل الأعوام الدراسية')));
+    };
+    useEffect(loadYears, []);
     useEffect(() => {
         if (!yearId) return;
         setData(null);
-        api.getStageReport({ year: yearId }).then(setData).catch((err) => notify('error', errorText(err, 'تعذر تحميل التقرير')));
-    }, [yearId]);
+        setDataError('');
+        api.getStageReport({ year: yearId }).then(setData).catch((err) => setDataError(errorText(err, 'تعذر تحميل التقرير')));
+    }, [yearId, attempt]);
 
     const cols = [
         ['students', 'الطلاب'], ['billed', 'المستحق'], ['collected', 'المحصّل'], ['outstanding', 'المتبقي'],
@@ -39,6 +46,8 @@ export function StagesTab({ notify }) {
     };
     const general = data?.general;
 
+    if (yearsError) return <LoadError message={yearsError} onRetry={loadYears} />;
+
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-3">
@@ -50,7 +59,7 @@ export function StagesTab({ notify }) {
                     الرسوم عن طلاب العام الدراسي، والمصروفات والرواتب والسلف خلال مدته. ما سُجّل «عاماً للمدرسة» يظهر في سطر وحده ولا يُوزَّع على المراحل.
                 </p>
             </div>
-            {!data ? (
+            {dataError ? <LoadError message={dataError} onRetry={() => setAttempt((n) => n + 1)} /> : !data ? (
                 <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
             ) : (
                 <Card title={`حسب المرحلة · ${data.year}`}>

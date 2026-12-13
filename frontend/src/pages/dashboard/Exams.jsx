@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FileText, BookOpen, Plus, Trash2 } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
 import {
     EXAM_KINDS, EXAM_STATUS_STYLES, SPEC_LABELS, errorText, formatDate, formatMark, smallInputClass,
@@ -31,6 +32,8 @@ function ExamList({ notify }) {
     const [grades, setGrades] = useState([]);
     const [exams, setExams] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     const [form, setForm] = useState({ grade_level: '', name: '', kind: 'monthly', exam_date: '' });
     const [showForm, setShowForm] = useState(false);
 
@@ -45,6 +48,7 @@ function ExamList({ notify }) {
     };
 
     useEffect(() => {
+        setLoadError('');
         Promise.all([api.getAcademicYears(), api.getGradeLevels(true)]).then(([y, g]) => {
             setYears(y);
             setGrades(g);
@@ -52,18 +56,21 @@ function ExamList({ notify }) {
                 const current = y.find((x) => x.is_current) || y[0];
                 if (current) setFilter('year', String(current.id));
             }
-        }).catch(() => notify('error', 'تعذر التحميل'));
-    }, []);
+        }).catch((err) => { setLoadError(errorText(err, 'تعذر تحميل الأعوام والصفوف')); setLoading(false); });
+    }, [attempt]);
 
-    const load = () => {
+    // `first`: a failed list load replaces the list with a retry; after an
+    // action a failed reload only notifies.
+    const load = (first = true) => {
         if (!year) return;
         setLoading(true);
+        setLoadError('');
         api.getExams({ year, grade, status })
             .then(setExams)
-            .catch(() => notify('error', 'تعذر تحميل الامتحانات'))
+            .catch((err) => (first ? setLoadError(errorText(err, 'تعذر تحميل الامتحانات')) : notify('error', 'تعذر تحميل الامتحانات')))
             .finally(() => setLoading(false));
     };
-    useEffect(load, [year, grade, status]);
+    useEffect(() => { load(); }, [year, grade, status, attempt]);
 
     const create = async (e) => {
         e.preventDefault();
@@ -72,7 +79,7 @@ function ExamList({ notify }) {
             notify('success', 'تم إنشاء الامتحان، ويمكن رصد الدرجات الآن');
             setForm({ grade_level: form.grade_level, name: '', kind: form.kind, exam_date: '' });
             setShowForm(false);
-            load();
+            load(false);
         } catch (err) {
             notify('error', errorText(err, 'تعذر إنشاء الامتحان'));
         }
@@ -132,8 +139,10 @@ function ExamList({ notify }) {
                 <div className="flex justify-center py-10">
                     <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" />
                 </div>
+            ) : loadError ? (
+                <LoadError message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
             ) : exams.length === 0 ? (
-                <p className="text-center text-gray-500 py-10">لا توجد امتحانات بهذه الشروط.</p>
+                <p className="text-center text-gray-600 py-10">لا توجد امتحانات بهذه الشروط.</p>
             ) : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -172,6 +181,7 @@ function ExamList({ notify }) {
 // ------------------------------------------------------------ curriculum
 
 function Curriculum({ notify }) {
+    const { readOnly } = useAuth();
     const [subjects, setSubjects] = useState([]);
     const [grades, setGrades] = useState([]);
     const [gradeId, setGradeId] = useState('');
@@ -187,20 +197,24 @@ function Curriculum({ notify }) {
         if (assign.grade_level) api.getGradeSubjects(assign.grade_level).then(setAssignSubjects).catch(() => {});
     }, [assign.grade_level]);
 
+    const [loadError, setLoadError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     const loadSubjects = () => api.getSubjects().then(setSubjects);
     const loadAssignments = () => api.getTeacherAssignments().then(setAssignments);
 
+    // Empty subject and teacher tables would look like "nothing set up yet".
     useEffect(() => {
-        loadSubjects();
-        loadAssignments();
-        api.getGradeLevels(true).then((g) => {
+        setLoadError('');
+        Promise.all([loadSubjects(), loadAssignments(), api.getGradeLevels(true).then((g) => {
             setGrades(g);
-            if (g[0]) setGradeId(String(g[0].id));
-        });
-        api.getTeachers().then(setTeachers).catch(() => {});
-    }, []);
+            if (g[0]) setGradeId((current) => current || String(g[0].id));
+        }), api.getTeachers().then(setTeachers)])
+            .catch((err) => setLoadError(errorText(err, 'تعذر تحميل المواد والتكليفات')));
+    }, [attempt]);
 
-    const loadGradeSubjects = () => gradeId && api.getGradeSubjects(gradeId).then(setGradeSubjects);
+    const loadGradeSubjects = () => gradeId && api.getGradeSubjects(gradeId).then(setGradeSubjects)
+        .catch((err) => setLoadError(errorText(err, 'تعذر تحميل مواد الصف')));
+
     useEffect(() => { loadGradeSubjects(); }, [gradeId]);
 
     const grade = grades.find((g) => String(g.id) === gradeId);
@@ -239,7 +253,8 @@ function Curriculum({ notify }) {
     };
 
     const updateMarks = async (item, key, value) => {
-        if (String(item[key]) === value || value === '') return;
+        // The API sends "100.00" and the box shows "100": compare numbers, not text.
+        if (value === '' || Number(value) === Number(item[key])) return;
         if (await run(() => api.saveGradeSubject({ id: item.id, [key]: Number(value) }))) loadGradeSubjects();
         else loadGradeSubjects();
     };
@@ -259,6 +274,8 @@ function Curriculum({ notify }) {
         (acc[a.user] ||= { user: a.user, name: a.user_name, items: [] }).items.push(a);
         return acc;
     }, {}));
+
+    if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((n) => n + 1)} />;
 
     return (
         <div className="space-y-6">
@@ -293,13 +310,13 @@ function Curriculum({ notify }) {
                                         <td className="py-2 text-gray-600">{item.specialization ? SPEC_LABELS[item.specialization] : 'كل الطلاب'}</td>
                                     )}
                                     <td className="py-2 pl-2">
-                                        <input type="number" min="1" defaultValue={formatMark(item.max_score)} onBlur={(e) => updateMarks(item, 'max_score', e.target.value)} className={smallInputClass} />
+                                        <input type="number" min="1" defaultValue={formatMark(item.max_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'max_score', e.target.value)} className={smallInputClass} />
                                     </td>
                                     <td className="py-2 pl-2">
-                                        <input type="number" min="0" defaultValue={formatMark(item.pass_score)} onBlur={(e) => updateMarks(item, 'pass_score', e.target.value)} className={smallInputClass} />
+                                        <input type="number" min="0" defaultValue={formatMark(item.pass_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'pass_score', e.target.value)} className={smallInputClass} />
                                     </td>
                                     <td className="py-2">
-                                        <button
+                                        <button data-write
                                             onClick={async () => { if (await run(() => api.deleteGradeSubject(item.id), 'تم الحذف')) loadGradeSubjects(); }}
                                             aria-label="حذف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
                                         >
@@ -351,7 +368,7 @@ function Curriculum({ notify }) {
                                 {t.items.map((a) => (
                                     <span key={a.id} className="inline-flex items-center gap-1 ps-3 pe-1 py-1 rounded-lg bg-gray-50 border border-gray-100">
                                         {a.subject_name} · {a.grade_name}
-                                        <button
+                                        <button data-write
                                             onClick={async () => { if (await run(() => api.deleteTeacherAssignment(a.id), 'أُلغي التكليف')) loadAssignments(); }}
                                             aria-label={`إلغاء تكليف ${t.name}: ${a.subject_name} · ${a.grade_name}`} className="p-1 text-red-500 hover:bg-red-50 rounded"
                                         >

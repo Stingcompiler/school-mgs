@@ -9,6 +9,12 @@ const API_BASE = '/api';
 const OFFLINE_READ = 'لا يوجد اتصال بالإنترنت، ولم تُفتح هذه الصفحة على هذا الجهاز من قبل. اتصل بالإنترنت ثم أعد المحاولة.';
 const OFFLINE_WRITE = 'لا يوجد اتصال بالإنترنت. هذا الإجراء يُسجَّل في الخادم لحظة تنفيذه، فأعد المحاولة عند عودة الاتصال. (رصد الدرجات وحده يُحفظ على الجهاز ويُرسل لاحقاً.)';
 
+/**
+ * True only when the server said this account is not signed in. A dropped
+ * connection or a server fault is not a sign-out: the page offers a retry.
+ */
+export const isSignedOut = (error) => error?.message === 'Session expired' || error?.status === 401;
+
 function offlineError(message) {
     const error = new Error(message);
     error.offline = true;

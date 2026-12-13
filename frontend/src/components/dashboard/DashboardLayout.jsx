@@ -14,7 +14,7 @@ import { PLATFORM_NAME } from '../../lib/brand';
 import { formatDate } from '../../lib/format';
 
 function DashboardLayout() {
-    const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited } = useAuth();
+    const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited, readOnly } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const menuButton = useRef(null);
@@ -26,7 +26,6 @@ function DashboardLayout() {
     // comes first.
     const needsTwoStep = isPlatformAdmin && !user?.security?.mfa;
     // An expired subscription is read-only for school staff (the server refuses writes).
-    const readOnly = user?.subscription?.status === 'expired';
     const familyRoles = ['admin', 'finance', 'academic', 'registrar'];
     const seesFamily = !isPlatformAdmin && !!user?.role && hasRole(...familyRoles);
     const [familyUnread, setFamilyUnread] = useState(0);

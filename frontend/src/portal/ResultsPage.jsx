@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowRight, Award, Printer, Wallet } from 'lucide-react';
 import portalApi from './api';
+import LoadError from '../components/common/LoadError';
 import { OUTCOME_LABELS, formatDate } from '../lib/format';
 import { useTitle, Spinner, ContactSchool } from './shared';
 
@@ -18,14 +19,15 @@ export function PortalResults() {
     const [yearId, setYearId] = useState('');
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     useTitle(`النتائج · ${school.name}`);
 
     useEffect(() => {
         setError('');
         portalApi.results(studentId, yearId).then(setData).catch((e) => setError(e.message));
-    }, [studentId, yearId]);
+    }, [studentId, yearId, attempt]);
 
-    if (error) return <p className="bg-white rounded-3xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;;
     if (!data) return <Spinner />;
     return (
         <div className="space-y-5">

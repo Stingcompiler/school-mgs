@@ -1,29 +1,36 @@
 /** Income against expenses for a period. */
 import { useEffect, useState } from 'react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { errorText, formatMoney, monthLabel } from '../../../lib/format';
 import { btn, Card } from './ui';
 
 // ---------------------------------------------------------------- summary
 
-export function SummaryTab({ notify }) {
+export function SummaryTab() {
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
     const [data, setData] = useState(null);
+    const [yearsError, setYearsError] = useState('');
+    const [dataError, setDataError] = useState('');
+    const [attempt, setAttempt] = useState(0);
 
-    useEffect(() => {
+    const loadYears = () => {
+        setYearsError('');
         api.getAcademicYears().then((y) => {
             setYears(y);
             const current = y.find((x) => x.is_current) || y[0];
             if (current) setYearId(String(current.id));
-        }).catch(() => {});
-    }, []);
+        }).catch((err) => setYearsError(errorText(err, 'تعذر تحميل الأعوام الدراسية')));
+    };
+    useEffect(loadYears, []);
 
     useEffect(() => {
         if (!yearId) return;
         setData(null);
-        api.getCashSummary({ year: yearId }).then(setData).catch((err) => notify('error', errorText(err, 'تعذر تحميل الملخص')));
-    }, [yearId]);
+        setDataError('');
+        api.getCashSummary({ year: yearId }).then(setData).catch((err) => setDataError(errorText(err, 'تعذر تحميل الملخص')));
+    }, [yearId, attempt]);
 
     const t = data?.totals;
     const cards = t ? [
@@ -33,6 +40,8 @@ export function SummaryTab({ notify }) {
         { label: 'السلف', value: t.advances, className: 'text-gray-800' },
         { label: 'الصافي', value: t.net, className: Number(t.net) < 0 ? 'text-red-700' : 'text-green-700' },
     ] : [];
+
+    if (yearsError) return <LoadError message={yearsError} onRetry={loadYears} />;
 
     return (
         <div className="space-y-6">
@@ -45,7 +54,7 @@ export function SummaryTab({ notify }) {
                     على أساس نقدي: ما دخل الخزينة وما خرج منها فعلاً. الرواتب تُحسب في شهر صرفها، وخصم السلف لا يُحسب مرتين.
                 </p>
             </div>
-            {!data ? (
+            {dataError ? <LoadError message={dataError} onRetry={() => setAttempt((n) => n + 1)} /> : !data ? (
                 <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
             ) : (
                 <>

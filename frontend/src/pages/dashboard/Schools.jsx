@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Building2, Plus } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, smallInputClass } from '../../lib/format';
 import { StatusBadge } from './Platform';
@@ -21,9 +22,11 @@ const emptyForm = () => ({
 /** Platform administration: add schools, give each its first admin, deactivate. */
 function Schools() {
     const { isPlatformAdmin } = useAuth();
-    const [schools, setSchools] = useState([]);
+    const [schools, setSchools] = useState(null);
+    const [failed, setFailed] = useState(null);
     const [plans, setPlans] = useState([]);
     const [owners, setOwners] = useState([]);
+    const [optionsFailed, setOptionsFailed] = useState(null);
     const [form, setForm] = useState(emptyForm());
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
@@ -33,12 +36,27 @@ function Schools() {
         setTimeout(() => setToast(null), 5000);
     };
 
-    const load = () => api.getSchools().then(setSchools).catch(() => notify('error', 'تعذر تحميل المدارس'));
+    // Once the list is on screen, a failed refresh after an action only warns; the list stays.
+    const load = () => api.getSchools().then(setSchools).catch((err) => {
+        const message = errorText(err, 'تعذر تحميل المدارس');
+        if (schools) notify('error', message);
+        else setFailed(message);
+    });
+    const retry = () => { setFailed(null); load(); };
+    // Without plans and owners the form would offer no choices, as if none existed.
+    const loadOptions = () => {
+        setOptionsFailed(null);
+        Promise.all([api.getPlans(), api.getOwners()])
+            .then(([planList, ownerList]) => {
+                setPlans(planList.filter((p) => p.is_active));
+                setOwners(ownerList.filter((o) => o.is_active));
+            })
+            .catch((err) => setOptionsFailed(errorText(err, 'تعذر تحميل الباقات وحسابات الملاك')));
+    };
     useEffect(() => {
         if (!isPlatformAdmin) return;
         load();
-        api.getPlans().then((list) => setPlans(list.filter((p) => p.is_active))).catch(() => {});
-        api.getOwners().then((list) => setOwners(list.filter((o) => o.is_active))).catch(() => {});
+        loadOptions();
     }, [isPlatformAdmin]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
@@ -110,6 +128,9 @@ function Schools() {
                 </p>
             </div>
 
+            {schools === null && failed ? <LoadError message={failed} onRetry={retry} /> : schools === null ? (
+                <div className="p-10 text-center text-gray-500">جاري التحميل...</div>
+            ) : (
             <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="divide-y divide-gray-100">
                     {schools.map((s) => (
@@ -146,7 +167,9 @@ function Schools() {
                     ))}
                 </div>
             </div>
+            )}
 
+            {optionsFailed ? <LoadError message={optionsFailed} onRetry={loadOptions} /> : (
             <form onSubmit={create} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-4">
                 <h2 className="font-bold text-gray-800">إضافة مدرسة</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -213,6 +236,7 @@ function Schools() {
                     <Plus className="w-4 h-4" /> {saving ? 'جاري الإنشاء...' : 'إنشاء المدرسة'}
                 </button>
             </form>
+            )}
         </div>
     );
 }
