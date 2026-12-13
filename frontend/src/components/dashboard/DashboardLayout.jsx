@@ -12,6 +12,7 @@ import OfflineBanner from './OfflineBanner';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { countOf, formatDate } from '../../lib/format';
+import { newScreen } from '../../lib/offline';
 
 function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited, readOnly } = useAuth();
@@ -22,6 +23,8 @@ function DashboardLayout() {
     const wasOpen = useRef(false);
     const content = useRef(null);
     const location = useLocation();
+    // Saved-copy notices belong to the screen that showed them.
+    useEffect(() => { newScreen(); }, [location.pathname]);
     // The operator runs the platform and never opens a school's own pages
     // (the server refuses them too, see operator_auth.py). Two-step sign-in
     // comes first.
@@ -55,9 +58,15 @@ function DashboardLayout() {
             const overflow = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
             wasOpen.current = true;
+            // At desktop width the sidebar is always shown: close the phone
+            // state so the page is not left locked behind it.
+            const desktop = window.matchMedia('(min-width: 1024px)');
+            const onWide = (e) => e.matches && setSidebarOpen(false);
+            desktop.addEventListener('change', onWide);
             return () => {
                 clearTimeout(timer);
                 document.removeEventListener('keydown', onKey);
+                desktop.removeEventListener('change', onWide);
                 if (content.current) content.current.inert = false;
                 document.body.style.overflow = overflow;
             };

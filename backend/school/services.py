@@ -245,6 +245,10 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     if amount <= 0:
         raise ValidationError({'amount': 'المبلغ يجب أن يكون أكبر من صفر.'})
     reference = latin_digits(reference).strip()
+    if method == 'cash':
+        # Cash has no transfer number: one left over from a switched method
+        # must not be stored or used to accept a "same transfer" override.
+        reference, allow_reused_reference = '', False
     if method != 'cash' and not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
     # The same transfer recorded twice is money counted twice. One transfer

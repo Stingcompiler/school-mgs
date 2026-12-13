@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import FeeSummary from '../../components/common/FeeSummary';
 import LoadError from '../../components/common/LoadError';
+import { savedAtOf } from '../../lib/offline';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
@@ -40,6 +41,8 @@ function DeliveryStatus({ title, status }) {
     );
 }
 
+const formatSavedAt = (at) => new Date(at).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+
 function StudentDetail() {
     const { schoolName } = useAuth();
     const { id } = useParams();
@@ -55,24 +58,37 @@ function StudentDetail() {
     const [modal, setModal] = useState(null); // {type, enrollment?, charge?}
     const [toast, setToast] = useState(null);
 
+    const [loadError, setLoadError] = useState('');
+    // The latest request wins: a slow answer for the previous student (e.g.
+    // after switching to a sibling) must never land on this one's page.
+    const latest = useRef(0);
+
+    // Opening another student starts clean: no old name, balance or dialog.
     useEffect(() => {
+        setStudent(null);
+        setModal(null);
+        setLoading(true);
         loadStudent();
     }, [id]);
 
-    const [loadError, setLoadError] = useState('');
     // Only a student that does not exist (or is outside this account's stages)
     // goes back to the list; a dropped connection keeps the page with a retry.
     const loadStudent = async () => {
+        const request = ++latest.current;
+        const forId = id;
         setLoadError('');
         try {
-            const data = await api.getStudent(id);
+            const data = await api.getStudent(forId);
+            if (request !== latest.current) return;
             setStudent(data);
         } catch (error) {
+            if (request !== latest.current) return;
+            const shownIsThis = student && String(student.id) === String(forId);
             if (error.status === 404) navigate('/dashboard/students');
-            else if (!student) setLoadError(errorText(error, 'تعذر تحميل ملف الطالب'));
+            else if (!shownIsThis) setLoadError(errorText(error, 'تعذر تحميل ملف الطالب'));
             else showToast('error', errorText(error, 'تعذر تحديث ملف الطالب'));
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
     };
 
@@ -119,12 +135,16 @@ function StudentDetail() {
     }
 
     if (loadError) return <LoadError message={loadError} onRetry={() => { setLoading(true); loadStudent(); }} />;
-    if (!student) return null;
+    // Nothing to act on until the student shown is the one in the address.
+    if (!student || String(student.id) !== String(id)) return null;
 
     const enrollments = student.enrollments || [];
     const current = enrollments.find((e) => e.id === student.current_enrollment) || null;
     const shown = current || enrollments[0] || null;
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date());
+    // This student's own figures came from the saved copy (the network failed):
+    // say so beside them, not only in the shared banner another request can clear.
+    const savedAt = savedAtOf(student);
     const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals.remaining), 0);
 
     return (
@@ -148,7 +168,7 @@ function StudentDetail() {
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:mb-6">
                 <div className="flex items-center gap-4">
-                    <Link to="/dashboard/students" className="p-2 rounded-lg hover:bg-gray-100 transition-colors print:hidden">
+                    <Link to="/dashboard/students" aria-label="العودة إلى قائمة الطلاب" className="p-2 rounded-lg hover:bg-gray-100 transition-colors print:hidden">
                         <ArrowRight className="w-5 h-5" />
                     </Link>
                     <div>
@@ -158,6 +178,12 @@ function StudentDetail() {
                             <p className="mt-1 text-sm text-gray-700 print:hidden">
                                 المتبقي لعام <bdi>{shown.academic_year_name}</bdi> <strong>{formatMoney(shown.totals.remaining)} ج.س</strong>
                                 {enrollments.length > 1 && ` · لكل الأعوام ${formatMoney(totalOwedAllYears)} ج.س`}
+                            </p>
+                        )}
+                        {savedAt !== null && (
+                            <p role="status" className="mt-1 text-sm text-amber-800 print:hidden">
+                                نسخة محفوظة على هذا الجهاز من {formatSavedAt(savedAt)}، وقد لا تشمل آخر الدفعات.{' '}
+                                <button type="button" onClick={() => loadStudent()} className="font-bold underline">تحديث</button>
                             </p>
                         )}
                     </div>
@@ -426,7 +452,7 @@ function StudentDetail() {
                                     {student.receipts.map((receipt) => (
                                         <div key={receipt.id} className="py-3 text-sm flex items-center justify-between gap-2">
                                             <div className="min-w-0">
-                                                <p className={`font-bold ${receipt.voided_at ? 'text-gray-600 line-through' : 'text-primary-600'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-600 no-underline inline-block">ملغى</span>}</p>
+                                                <p className={`font-bold ${receipt.voided_at ? 'text-gray-600 line-through' : 'text-primary-800'}`}>{formatMoney(receipt.amount)} ج.س{receipt.voided_at && <span className="mr-2 text-xs text-red-700 no-underline inline-block">ملغى</span>}</p>
                                                 <p className="text-gray-600 truncate">
                                                     {receipt.academic_year_name} · {receipt.method_display} · {formatDate(receipt.paid_at)}
                                                 </p>

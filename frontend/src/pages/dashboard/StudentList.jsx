@@ -374,10 +374,11 @@ function StudentList() {
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={handlePrevPage}
+                                    aria-label="الصفحة السابقة"
                                     disabled={currentPage === 1}
                                     className="p-2 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
-                                    <ChevronRight className="w-5 h-5" /> {/* Right arrow for previous in RTL */}
+                                    <ChevronRight className="w-5 h-5" aria-hidden />
                                 </button>
 
                                 <div className="hidden sm:flex items-center gap-1">
@@ -400,10 +401,11 @@ function StudentList() {
 
                                 <button
                                     onClick={handleNextPage}
+                                    aria-label="الصفحة التالية"
                                     disabled={currentPage === totalPages}
                                     className="p-2 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
-                                    <ChevronLeft className="w-5 h-5" /> {/* Left arrow for next in RTL */}
+                                    <ChevronLeft className="w-5 h-5" aria-hidden />
                                 </button>
                             </div>
                         </div>

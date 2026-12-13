@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import api from '../api';
 import { usePublicPlans } from './Pricing';
-import { formatMoney, LOCALE } from '../lib/format';
+import PlanCards from './PlanCards';
 import SchoolCard from './SchoolCard';
 import LoadError from '../components/common/LoadError';
 import Reveal from '../components/common/Reveal';
@@ -34,22 +34,10 @@ export function PricingSection() {
                 <SectionHead
                     title="باقات المدارس"
                     text="كل الباقات تشمل إدارة المدرسة كاملة، وتختلف في عدد الطلاب والموظفين والإضافات."
-                    link={{ to: '/pricing', label: 'قارن الأسعار وحدود كل باقة' }}
+                    link={{ to: '/pricing', label: 'قارن الباقات' }}
                 />
                 {error ? <div className="mt-6"><LoadError message="تعذر تحميل الباقات" onRetry={retry} /></div> : plans.length > 0 && (
-                    <Reveal as="ul" className="mt-8 grid gap-4 md:grid-cols-3">
-                        {plans.map((p) => (
-                            <li key={p.id} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5">
-                                <p className="font-bold text-gray-900">{p.name}</p>
-                                <p className="mt-2 text-2xl font-extrabold text-gray-900">
-                                    {Number(p.monthly_price) > 0 ? <>{formatMoney(p.monthly_price)} <span className="text-sm font-medium text-gray-700">ج.س شهرياً</span></> : 'السعر حسب الطلب'}
-                                </p>
-                                <p className="mt-1 text-sm text-gray-700">
-                                    {p.max_students ? `حتى ${Number(p.max_students).toLocaleString(LOCALE)} طالب` : 'عدد الطلاب غير محدود'}
-                                </p>
-                            </li>
-                        ))}
-                    </Reveal>
+                    <Reveal><PlanCards plans={plans} /></Reveal>
                 )}
             </div>
         </section>

@@ -123,6 +123,7 @@ function StudentForm() {
             <div className="flex items-center gap-4">
                 <Link
                     to="/dashboard/students"
+                    aria-label="العودة إلى قائمة الطلاب"
                     className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
                 >
                     <ArrowRight className="w-5 h-5" />

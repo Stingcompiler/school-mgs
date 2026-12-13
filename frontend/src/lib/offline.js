@@ -22,7 +22,11 @@ const QUEUEABLE = [/^\/exams\/\d+\/scores\/$/];
 export const canQueue = (endpoint) => QUEUEABLE.some((re) => re.test(endpoint));
 
 const hasCaches = () => typeof caches !== 'undefined';
-let savedAt = null;  // set while the screen shows a saved copy
+// The saved copies on screen, by request (key -> when saved). One request
+// succeeding clears only its own entry: a fresh family list must not hide
+// that the student's balance beside it is an older copy.
+const shown = new Map();
+const oldestShown = () => (shown.size ? Math.min(...shown.values()) : null);
 let userId = null;
 
 const announce = () => window.dispatchEvent(new Event(OFFLINE_EVENT));
@@ -38,7 +42,16 @@ export async function remember(key, data) {
             headers: { 'Content-Type': 'application/json' },
         }));
     } catch { /* storage full or blocked: work online only */ }
-    if (savedAt !== null) { savedAt = null; announce(); }
+    if (shown.delete(key)) announce();
+}
+
+/** When `data` came from this device's saved copy: its time, else null. */
+const SAVED = Symbol('savedAt');
+export const savedAtOf = (data) => (data && typeof data === 'object' ? data[SAVED] ?? null : null);
+
+/** A new screen: what the previous one showed from saved copies no longer matters. */
+export function newScreen() {
+    if (shown.size) { shown.clear(); announce(); }
 }
 
 export async function recall(key) {
@@ -47,8 +60,12 @@ export async function recall(key) {
         const hit = await (await caches.open(DATA)).match(key);
         if (!hit) return null;
         const entry = await hit.json();
-        savedAt = Math.min(savedAt ?? entry.at, entry.at);
+        shown.set(key, entry.at);
         announce();
+        // Tagged so a screen can say which of its parts is an older copy.
+        if (entry.data && typeof entry.data === 'object') {
+            Object.defineProperty(entry.data, SAVED, { value: entry.at, enumerable: false });
+        }
         return entry;
     } catch {
         return null;
@@ -57,7 +74,7 @@ export async function recall(key) {
 
 /** Sign-out, or another account signing in on this device. */
 export async function forgetData() {
-    savedAt = null;
+    shown.clear();
     if (hasCaches()) await caches.delete(DATA).catch(() => null);
     announce();
 }
@@ -172,6 +189,6 @@ export function watchConnection(api) {
 
 export const offlineState = () => ({
     online: navigator.onLine,
-    savedAt,
+    savedAt: oldestShown(),
     pending: pending(),
 });

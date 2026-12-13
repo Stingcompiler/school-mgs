@@ -4,7 +4,8 @@ import { Check, Loader2 } from 'lucide-react';
 import api from '../api';
 import LoadError from '../components/common/LoadError';
 import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
-import { LOCALE, formatMoney } from '../lib/format';
+import { LOCALE } from '../lib/format';
+import PlanCards, { MULTI_SCHOOL, limitText, priceText } from './PlanCards';
 import { TRIAL_DAYS } from '../lib/brand';
 
 const INCLUDED = [
@@ -33,8 +34,6 @@ export function usePublicPlans() {
     return { plans: data?.plans || [], states: data?.states || [], loading: !data && !error, error, retry };
 }
 
-const limit = (value, unit, unlimited) => (value ? `حتى ${value.toLocaleString(LOCALE)} ${unit}` : unlimited);
-
 function PlanComparison() {
     const { plans, loading, error, retry } = usePublicPlans();
 
@@ -50,21 +49,17 @@ function PlanComparison() {
     }
 
     const columns = [
-        ['السعر الشهري', (p) => Number(p.monthly_price) > 0 ? `${formatMoney(p.monthly_price)} ج.س` : 'حسب الطلب'],
-        ['عدد الطلاب', (p) => limit(p.max_students, 'طالب', 'عدد الطلاب غير محدود')],
-        ['حسابات الموظفين', (p) => limit(p.max_staff, 'حساب موظف', 'حسابات الموظفين غير محدودة')],
+        ['السعر', priceText],
+        ['عدد الطلاب', (p) => limitText(p.max_students, 'طالب', 'عدد الطلاب غير محدود')],
+        ['حسابات الموظفين', (p) => limitText(p.max_staff, 'حساب موظف', 'حسابات الموظفين غير محدودة')],
         ['صفحة المدرسة', (p) => p.includes_page ? 'مشمولة' : 'إضافة اختيارية'],
         ['بوابة أولياء الأمور', (p) => p.includes_portal ? 'مشمولة' : 'إضافة اختيارية'],
-        ['إدارة عدة مدارس', (p) => p.includes_multi_school ? 'مشمولة' : 'غير مشمولة'],
+        ['إدارة عدة مدارس', (p) => p.includes_multi_school ? MULTI_SCHOOL : 'غير مشمولة'],
     ];
-    const actions = (plan) => (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 py-1">
-            <Link to={`/trial?plan=${plan.id}`} className="py-1 font-bold text-primary-800 underline">اطلب تجربة</Link>
-            <Link to={`/trial?type=quote&plan=${plan.id}`} className="py-1 text-primary-800 underline">اطلب تسعيرة</Link>
-        </div>
-    );
     return (
         <div className="max-w-6xl mx-auto">
+            <PlanCards plans={plans} />
+            <h2 className="mt-12 mb-4 text-xl font-extrabold text-gray-900">مقارنة الباقات</h2>
             <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-right">
                     <caption className="sr-only">مقارنة باقات المدارس</caption>
@@ -79,9 +74,6 @@ function PlanComparison() {
                             <th scope="row" className="p-3 font-medium">{label}</th>
                             {plans.map((p) => <td key={p.id} className="p-3">{value(p)}</td>)}
                         </tr>)}
-                        <tr><th scope="row" className="p-3">اختر الباقة</th>
-                            {plans.map((p) => <td key={p.id} className="p-3">{actions(p)}</td>)}
-                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -94,7 +86,6 @@ function PlanComparison() {
                     <dl>{columns.slice(2).map(([label, value]) => <div key={label} className="flex justify-between gap-3 py-1 text-sm">
                         <dt>{label}</dt><dd>{value(p)}</dd>
                     </div>)}</dl>
-                    {actions(p)}
                 </details>)}
             </div>
         </div>
