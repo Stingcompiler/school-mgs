@@ -51,7 +51,9 @@ function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-16" dir="rtl">
-      <ColorModeSwitch className="absolute top-4 left-4 z-10" labelClass="hidden sm:inline" />
+      <div className="absolute top-4 inset-x-0 z-10 flex justify-center">
+        <ColorModeSwitch labelClass="hidden sm:inline" />
+      </div>
 
       <div className="w-full max-w-md relative z-10">
         {/* Back to Home */}
