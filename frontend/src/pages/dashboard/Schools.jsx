@@ -180,7 +180,7 @@ function Schools() {
                         <input required pattern="[a-z0-9-]+" title="حروف إنجليزية صغيرة وأرقام وشرطة" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })} placeholder="nile" className={smallInputClass} dir="ltr" />
                     </label>
                     <label className="text-sm text-gray-600">الهاتف
-                        <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
+                        <input value={form.phone} inputMode="tel" onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
                     </label>
                 </div>
                 <div>

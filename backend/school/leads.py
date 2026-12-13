@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
 from . import emails, subscriptions
+from .arabic import digits_only
 from .models import PlatformRequest, PlatformRequestUpdate
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ PUBLIC_NOTES = {
 
 
 def phone_digits(phone):
-    return re.sub(r'\D', '', phone or '')
+    return digits_only(phone)
 
 
 def same_phone(a, b):

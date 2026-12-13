@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from school import services
+from school import arabic, services
 from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
@@ -220,6 +220,45 @@ class EnrollmentTests(Fixture):
         res = self.client.post(f'/api/academic-years/{self.y2.pk}/set_current/')
         self.assertEqual(res.status_code, 200)
         self.assertEqual(list(AcademicYear.objects.filter(is_current=True)), [self.y2])
+
+
+class ArabicSearchTests(Fixture):
+    """Staff type names and phones as phone keyboards do; search still finds the student."""
+
+    def test_normalize_and_digits(self):
+        self.assertEqual(arabic.normalize('أَحمد  عبد الله'), arabic.normalize('احمد عبدالله'))
+        self.assertEqual(arabic.normalize('فاطمة'), arabic.normalize('فاطمه'))
+        self.assertEqual(arabic.normalize('مصطفى'), arabic.normalize('مصطفي'))
+        self.assertEqual(arabic.digits_only('+٢٤٩ ۹۱۲-٣٤٥'), '249912345')
+        self.assertEqual(arabic.phone_query('00249912345678'), '912345678')
+        self.assertEqual(arabic.phone_query('0912'), '912')
+
+    def test_student_search_ignores_spelling_and_digit_variants(self):
+        self.create_student('A1', name='أحمد عبدالله', parent_name='عبدالله الطيب', parent_phone='0912345678')
+        self.create_student('A2', name='آمنة فاطمة', parent_name='الفاتح', parent_phone='0999111222')
+        def found(q):
+            data = self.client.get('/api/students/', {'search': q}).data
+            return sorted(r['student_code'] for r in (data['results'] if isinstance(data, dict) else data))
+        self.assertEqual(found('احمد'), ['A1'])
+        self.assertEqual(found('عبد الله'), ['A1'])
+        self.assertEqual(found('امنه'), ['A2'])
+        self.assertEqual(found('فاطمه'), ['A2'])
+        self.assertEqual(found('٠٩١٢٣٤٥'), ['A1'])
+        self.assertEqual(found('+249 912 345 678'), ['A1'])
+        self.assertEqual(found('a1'), ['A1'])
+        self.assertEqual(found('زيد'), [])
+
+    def test_arabic_digits_are_stored_as_latin(self):
+        res = self.create_student('٧٧', parent_phone='٠٩١٢٣٤٥٦٧٨')
+        student = Student.objects.get(pk=res.data['id'])
+        self.assertEqual((student.student_code, student.parent_phone), ('77', '0912345678'))
+
+    def test_search_key_follows_edits(self):
+        res = self.create_student('B1', name='سارة')
+        self.client.patch(f"/api/students/{res.data['id']}/", {'name': 'سارة إبراهيم'}, format='json')
+        data = self.client.get('/api/students/', {'search': 'ابراهيم'}).data
+        codes = [r['student_code'] for r in (data['results'] if isinstance(data, dict) else data)]
+        self.assertEqual(codes, ['B1'])
 
 
 class PaymentTests(Fixture):
@@ -1773,6 +1812,17 @@ class PortalFixture(Fixture):
 
 class PortalTests(PortalFixture):
     """Parent and student portal: codes, activation, sign-in, isolation and fees."""
+
+    def test_arabic_digits_in_phone_and_code(self):
+        """A parent typing ٠٩١٢… and the code in Arabic digits still activates and signs in."""
+        code = self.issue(self.s1)
+        arabic_code = code.translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))
+        client, res = self.activate_portal(arabic_code, identifier='٠٩١٢٣٤٥٦٧٨')
+        self.assertEqual(res.status_code, 200, res.data)
+        login = APIClient().post('/api/portal/login/', {'school': self.school.slug, 'kind': 'guardian',
+                                                         'identifier': '٠٩١٢٣٤٥٦٧٨', 'password': 'Nile-river-2026'},
+                                 format='json')
+        self.assertEqual(login.status_code, 200, login.data)
 
     def test_code_needs_portal_in_plan_and_office_role(self):
         self.sub.portal_addon = False

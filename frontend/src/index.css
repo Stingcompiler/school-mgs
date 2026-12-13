@@ -172,7 +172,8 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
    layout also stops their clicks and form submits. */
 .read-only [data-write],
 .read-only form:not([role="search"]) button[type="submit"] {
-  opacity: 0.45;
+  /* !important: a button's own hover:opacity-* would make it look active again. */
+  opacity: 0.45 !important;
   cursor: not-allowed;
 }
 

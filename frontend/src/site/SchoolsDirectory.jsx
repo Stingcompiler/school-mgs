@@ -5,6 +5,7 @@ import SiteLayout, { PageHero, usePageTitle } from './SiteLayout';
 import SchoolCard from './SchoolCard';
 import { fieldClass } from './forms';
 import LoadError from '../components/common/LoadError';
+import { normalizeArabic } from '../lib/format';
 
 export default function SchoolsDirectory() {
     usePageTitle('دليل المدارس');
@@ -15,7 +16,8 @@ export default function SchoolsDirectory() {
     const load = () => { setFailed(false); api.getPublicSchools().then(setSchools).catch(() => setFailed(true)); };
     useEffect(load, []);
 
-    const shown = (schools || []).filter((s) => !q.trim() || `${s.name} ${s.address} ${s.tagline}`.includes(q.trim()));
+    // «مدارس الامل» finds «مدارس الأمل»: spelling variants and spaces are ignored.
+    const shown = (schools || []).filter((s) => !q.trim() || normalizeArabic(`${s.name} ${s.address} ${s.tagline}`).includes(normalizeArabic(q)));
 
     return (
         <SiteLayout>

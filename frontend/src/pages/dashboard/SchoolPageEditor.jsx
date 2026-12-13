@@ -254,7 +254,7 @@ export default function SchoolPageEditor() {
                     <textarea className={`${inputClass} min-h-[140px]`} value={form.about} onChange={set('about')} placeholder="رؤية المدرسة ورسالتها ونبذة عنها" />
                 </Label>
                 <Label text="سنة التأسيس" className="max-w-[200px]">
-                    <input className={inputClass} type="number" min="1800" max="2100" value={form.founded_year} onChange={set('founded_year')} />
+                    <input className={inputClass} type="text" inputMode="numeric" min="1800" max="2100" value={form.founded_year} onChange={set('founded_year')} />
                 </Label>
                 <Toggle checked={form.show_stages} onChange={setFlag('show_stages')} label="إظهار المراحل والصفوف" hint="تُؤخذ من مراحل المدرسة وصفوفها المفعّلة في الإعدادات، وتتحدّث معها." />
                 <Toggle checked={form.show_student_count} onChange={setFlag('show_student_count')} label="إظهار عدد الطلاب" hint="عدد المسجلين في العام الحالي." />
@@ -289,8 +289,8 @@ export default function SchoolPageEditor() {
             <Section title="التواصل" hint="رسائل الزوار تصل إلى صفحة «الرسائل» في لوحة المدرسة.">
                 <Toggle checked={form.accept_messages} onChange={setFlag('accept_messages')} label="استقبال الرسائل من الصفحة" />
                 <div className="grid sm:grid-cols-2 gap-4">
-                    <Label text="الهاتف"><input className={inputClass} dir="ltr" value={form.phone} onChange={set('phone')} maxLength={30} /></Label>
-                    <Label text="واتساب"><input className={inputClass} dir="ltr" value={form.whatsapp} onChange={set('whatsapp')} maxLength={30} placeholder="0912345678" /></Label>
+                    <Label text="الهاتف"><input className={inputClass} dir="ltr" inputMode="tel" value={form.phone} onChange={set('phone')} maxLength={30} /></Label>
+                    <Label text="واتساب"><input className={inputClass} dir="ltr" inputMode="tel" value={form.whatsapp} onChange={set('whatsapp')} maxLength={30} placeholder="0912345678" /></Label>
                     <Label text="البريد"><input className={inputClass} dir="ltr" type="email" value={form.email} onChange={set('email')} /></Label>
                     <Label text="العنوان"><input className={inputClass} value={form.address} onChange={set('address')} maxLength={300} /></Label>
                     <Label text="رابط الموقع على خرائط Google"><input className={inputClass} dir="ltr" value={form.map_url} onChange={set('map_url')} placeholder="https://maps.app.goo.gl/..." /></Label>

@@ -5,7 +5,7 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import LoadError from '../../components/common/LoadError';
 import {
-    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel,
+    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, parseNumber,
 } from '../../lib/format';
 
 const FIELDS = [
@@ -58,9 +58,14 @@ function PayrollRun() {
     const title = `كشف رواتب ${monthLabel(run.year, run.month)}`;
 
     const saveField = async (line, key, value) => {
-        if (value === '' || Number(value) === Number(line[key])) return;
+        const amount = parseNumber(value);
+        if (value === '' || amount === Number(line[key])) return;
+        if (Number.isNaN(amount) || amount < 0) {
+            notify('error', 'اكتب المبلغ بالأرقام.');
+            return;
+        }
         try {
-            await api.updatePayrollLine(id, line.id, { [key]: Number(value) });
+            await api.updatePayrollLine(id, line.id, { [key]: amount });
         } catch (err) {
             notify('error', errorText(err, 'تعذر الحفظ'));
         }
@@ -81,7 +86,12 @@ function PayrollRun() {
         const choices = PAYMENT_METHODS.map((m, i) => `${i + 1}- ${m.label}`).join('  ');
         const pick = window.prompt(`تأكيد صرف ${formatMoney(run.totals.net)} ج.س.\nطريقة الصرف: ${choices}`, '1');
         if (pick === null) return;
-        const method = PAYMENT_METHODS[Number(pick) - 1]?.value || 'cash';
+        // A typo must not silently record «نقداً» for the whole month.
+        const method = PAYMENT_METHODS[parseNumber(pick) - 1]?.value;
+        if (!method) {
+            notify('error', `اكتب رقم طريقة الصرف (1 إلى ${PAYMENT_METHODS.length}).`);
+            return;
+        }
         act('pay', { method }, 'سُجّل صرف الرواتب');
     };
 
@@ -200,7 +210,7 @@ function PayrollRun() {
                                         {draft ? (
                                             <input
                                                 key={`${line.id}-${f.key}-${line[f.key]}`}
-                                                type="number"
+                                                type="text" inputMode="decimal"
                                                 min="0"
                                                 defaultValue={Number(line[f.key])}
                                                 readOnly={readOnly}

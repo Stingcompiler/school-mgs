@@ -78,8 +78,8 @@ function FeePlanEditor({ plan, yearId, grade, onSaved, notify }) {
                                     </select>
                                 </td>
                                 <td className="pl-2 py-1"><input value={item.description} onChange={(e) => setItem(index, 'description', e.target.value)} className={smallInputClass} /></td>
-                                <td className="pl-2 py-1"><input type="number" min="1" value={item.installment_number ?? ''} onChange={(e) => setItem(index, 'installment_number', e.target.value)} className={smallInputClass} /></td>
-                                <td className="pl-2 py-1"><input type="number" min="1" step="0.01" value={item.amount} onChange={(e) => setItem(index, 'amount', e.target.value)} className={smallInputClass} /></td>
+                                <td className="pl-2 py-1"><input type="text" inputMode="decimal" min="1" value={item.installment_number ?? ''} onChange={(e) => setItem(index, 'installment_number', e.target.value)} className={smallInputClass} /></td>
+                                <td className="pl-2 py-1"><input type="text" inputMode="decimal" min="1" step="0.01" value={item.amount} onChange={(e) => setItem(index, 'amount', e.target.value)} className={smallInputClass} /></td>
                                 <td className="pl-2 py-1"><input type="date" value={item.due_date} onChange={(e) => setItem(index, 'due_date', e.target.value)} className={smallInputClass} /></td>
                                 <td className="py-1">
                                     <button onClick={() => setItems((l) => l.filter((_, i) => i !== index))} aria-label="حذف البند" className="p-2 text-red-500 hover:bg-red-50 rounded-lg">

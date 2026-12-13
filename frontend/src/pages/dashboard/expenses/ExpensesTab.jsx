@@ -83,7 +83,7 @@ export function ExpensesTab({ notify }) {
                         <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
                     </label>
                     <label className="text-sm text-gray-600">المبلغ (ج.س)
-                        <input type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">التاريخ
                         <input type="date" required max={today()} value={form.spent_on} onChange={(e) => setForm({ ...form, spent_on: e.target.value })} className={smallInputClass} />

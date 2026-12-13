@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .arabic import student_search
 from . import password_reset, services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
@@ -465,14 +466,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         if enrollment_filter:
             queryset = queryset.filter(enrollment_filter).distinct()
 
-        search = params.get('search')
+        search = (params.get('search') or '').strip()
         if search:
-            queryset = queryset.filter(
-                Q(name__icontains=search) |
-                Q(student_code__icontains=search) |
-                Q(parent_name__icontains=search) |
-                Q(parent_phone__icontains=search)
-            )
+            queryset = queryset.filter(student_search(search))
 
         if year is not None:
             # Totals of the listed year in three subqueries instead of

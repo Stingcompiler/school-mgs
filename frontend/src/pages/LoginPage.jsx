@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_NAME } from '../lib/brand';
 import ColorModeSwitch from '../components/ColorModeSwitch';
+import { toLatinDigits } from '../lib/format';
 
 function LoginPage() {
   const [username, setUsername] = useState('');
@@ -93,7 +94,7 @@ function LoginPage() {
                   dir="ltr"
                   autoFocus
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setCode(toLatinDigits(e.target.value).replace(/\D/g, ''))}
                   className="w-full px-4 py-3 rounded-xl border border-gray-200 text-center text-2xl tracking-[0.5em] font-bold focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none"
                   placeholder="000000"
                   required

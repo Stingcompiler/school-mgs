@@ -3,6 +3,7 @@ import { Mail, MailOpen, Trash2, Phone, Calendar, User, MessageSquare, ChevronDo
 import api from '../../api';
 import { LOCALE, errorText } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
+import { whatsappLink } from '../../lib/schoolThemes';
 
 function Messages() {
     const [messages, setMessages] = useState([]);
@@ -268,7 +269,7 @@ function Messages() {
                                                 )}
                                                 {message.phone && (
                                                     <a
-                                                        href={`https://wa.me/${message.phone.replace(/\D/g, '').replace(/^0/, '249')}`}
+                                                        href={whatsappLink(message.phone) || `tel:${message.phone}`}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         className="px-6 py-2.5 rounded-xl bg-green-500 text-white font-medium hover:bg-green-600 transition-colors"

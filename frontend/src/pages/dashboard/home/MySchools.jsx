@@ -37,10 +37,10 @@ function RequestSchool({ onDone }) {
                 <input value={form.city} onChange={set('city')} className={smallInputClass} />
             </label>
             <label className="text-sm text-gray-600">هاتف للتواصل
-                <input required value={form.phone} onChange={set('phone')} className={smallInputClass} dir="ltr" placeholder="0912345678" />
+                <input required inputMode="tel" value={form.phone} onChange={set('phone')} className={smallInputClass} dir="ltr" placeholder="0912345678" />
             </label>
             <label className="text-sm text-gray-600">عدد الطلاب التقريبي
-                <input type="number" min="0" value={form.students_estimate} onChange={set('students_estimate')} className={smallInputClass} />
+                <input type="text" inputMode="numeric" min="0" value={form.students_estimate} onChange={set('students_estimate')} className={smallInputClass} />
             </label>
             <label className="sm:col-span-2 text-sm text-gray-600">ملاحظات (المراحل، الفروع...)
                 <textarea rows={2} value={form.message} onChange={set('message')} className={smallInputClass} />
@@ -85,7 +85,7 @@ function RequestUpgrade({ onDone }) {
                 من أعلى لوحتك مع لوحة تجمع أرقامها. اطلب ترقية باقتك وسنتواصل معك.
             </p>
             <label className="text-sm text-gray-600">هاتف للتواصل
-                <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" placeholder="0912345678" />
+                <input required inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" placeholder="0912345678" />
             </label>
             <label className="text-sm text-gray-600">ملاحظات (عدد المدارس، الفروع...)
                 <input value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={smallInputClass} />
