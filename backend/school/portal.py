@@ -35,6 +35,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import subscriptions
+from .arabic import digits_only
 from .models import (
     AcademicYear, Conversation, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
 )
@@ -61,7 +62,7 @@ _DUMMY_HASH = 'pbkdf2_sha256$600000$portal$9QdP3QZQ8Pz5x2w0rY7lZ3jx0n4c1r8bV2dZ3
 
 
 def last9(phone):
-    digits = re.sub(r'\D', '', phone or '')
+    digits = digits_only(phone)
     return digits[-9:] if len(digits) >= 9 else ''
 
 
@@ -358,7 +359,7 @@ class PortalActivateView(views.APIView):
 
     def post(self, request):
         _, account = _find_account(request.data)
-        code = re.sub(r'\D', '', request.data.get('code') or '')
+        code = digits_only(request.data.get('code'))
         password = request.data.get('password') or ''
         now = timezone.now()
         valid = (

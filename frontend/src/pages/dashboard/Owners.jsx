@@ -4,7 +4,7 @@ import { KeyRound, UserCog } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
-import { errorText, formatDate } from '../../lib/format';
+import { errorText, formatDate, normalizeArabic } from '../../lib/format';
 
 /**
  * The platform's owner accounts (المالك): who runs which schools, whether
@@ -49,9 +49,9 @@ function Owners() {
         }
     };
 
-    const q = search.trim().toLowerCase();
+    const q = normalizeArabic(search);
     const shown = (owners || []).filter((o) => !q || [o.username, o.name, ...o.schools.map((s) => s.name)]
-        .some((v) => v && v.toLowerCase().includes(q)));
+        .some((v) => v && normalizeArabic(v).includes(q)));
 
     return (
         <div className="space-y-6">

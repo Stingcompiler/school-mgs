@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { X, CreditCard, AlertCircle } from 'lucide-react';
 import api from '../../api';
-import { PAYMENT_METHODS, errorText, formatMoney, inputClass } from '../../lib/format';
+import { PAYMENT_METHODS, errorText, formatMoney, inputClass, parseNumber } from '../../lib/format';
 
 /**
  * Records a payment against one enrollment (one academic year). The amount
@@ -47,9 +47,9 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
         e.preventDefault();
         setError('');
         if (!enrollment) return;
-        const value = Number(amount);
-        if (!value || value <= 0) {
-            setError('أدخل مبلغاً أكبر من صفر');
+        const value = parseNumber(amount);
+        if (Number.isNaN(value) || value <= 0) {
+            setError('أدخل المبلغ بالأرقام، أكبر من صفر');
             return;
         }
         if (value > remaining) {
@@ -144,7 +144,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                             <div>
                                 <label className="block text-gray-700 font-medium mb-2">المبلغ (ج.س)</label>
                                 <input
-                                    type="number"
+                                    type="text" inputMode="decimal"
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
                                     min="1"

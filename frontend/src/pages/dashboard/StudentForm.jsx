@@ -179,7 +179,10 @@ function StudentForm() {
                     <div>
                         <label className="block text-gray-700 font-medium mb-2">هاتف الطالب</label>
                         <input
-                            type="text"
+                            type="tel"
+                            inputMode="tel"
+                            dir="ltr"
+                            autoComplete="off"
                             name="phone"
                             value={formData.phone}
                             onChange={handleChange}
@@ -205,7 +208,11 @@ function StudentForm() {
                     <div>
                         <label className="block text-gray-700 font-medium mb-2">هاتف ولي الأمر *</label>
                         <input
-                            type="text"
+                            type="tel"
+                            inputMode="tel"
+                            dir="ltr"
+                            autoComplete="off"
+                            placeholder="0912345678"
                             name="parent_phone"
                             value={formData.parent_phone}
                             onChange={handleChange}

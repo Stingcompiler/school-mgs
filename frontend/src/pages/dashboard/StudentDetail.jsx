@@ -14,6 +14,7 @@ import {
     ArrowRight, Edit, Phone, MapPin, User, BookOpen,
     CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
 } from 'lucide-react';
+import { whatsappLink } from '../../lib/schoolThemes';
 
 const STATUS_STYLES = {
     active: 'bg-green-100 text-green-700',
@@ -105,14 +106,6 @@ function StudentDetail() {
         }
     };
 
-    const formatWhatsAppUrl = (phone) => {
-        if (!phone) return '#';
-        let cleanPhone = phone.replace(/\D/g, '');
-        if (cleanPhone.startsWith('0')) {
-            cleanPhone = '249' + cleanPhone.substring(1);
-        }
-        return `https://wa.me/${cleanPhone}`;
-    };
 
     if (loading) {
         return (
@@ -230,7 +223,7 @@ function StudentDetail() {
                                 <p className="text-sm text-gray-500">هاتف ولي الأمر</p>
                                 <div className="font-medium text-gray-800 flex items-center gap-2">
                                     <Phone className="w-4 h-4 text-gray-400 print:hidden" />
-                                    <a href={formatWhatsAppUrl(student.parent_phone)} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors">
+                                    <a href={whatsappLink(student.parent_phone) || `tel:${student.parent_phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors">
                                         {student.parent_phone}
                                     </a>
                                 </div>
@@ -239,7 +232,7 @@ function StudentDetail() {
                                 <p className="text-sm text-gray-500">هاتف الطالب</p>
                                 <div className="font-medium text-gray-800">
                                     {student.phone ? (
-                                        <a href={formatWhatsAppUrl(student.phone)} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors flex items-center gap-2">
+                                        <a href={whatsappLink(student.phone) || `tel:${student.phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors flex items-center gap-2">
                                             <Phone className="w-4 h-4 text-gray-400" />
                                             {student.phone}
                                         </a>

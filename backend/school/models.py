@@ -56,6 +56,9 @@ class Student(SchoolOwned):
     address = models.TextField(blank=True)
     parent_name = models.CharField(max_length=200)
     parent_phone = models.CharField(max_length=20)
+    # Name, parent, code and phones in one normalised string (see arabic.py),
+    # so a search ignores hamza/ة/ى variants, spaces and Arabic digits.
+    search_key = models.CharField(max_length=600, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -67,6 +70,22 @@ class Student(SchoolOwned):
 
     def __str__(self):
         return f"{self.student_code} - {self.name}"
+
+    def build_search_key(self):
+        from .arabic import digits_only, normalize
+        return '|'.join([normalize(self.name), normalize(self.parent_name), normalize(self.student_code),
+                         digits_only(self.parent_phone), digits_only(self.phone)])[:600]
+
+    def save(self, *args, **kwargs):
+        from .arabic import latin_digits
+        # Phones and codes typed on an Arabic keyboard are kept as 0912…, so
+        # links, WhatsApp and printouts read the same everywhere.
+        self.phone, self.parent_phone = latin_digits(self.phone).strip(), latin_digits(self.parent_phone).strip()
+        self.student_code = latin_digits(self.student_code).strip()
+        self.search_key = self.build_search_key()
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = {*kwargs['update_fields'], 'search_key'}
+        super().save(*args, **kwargs)
     
     def enrollment_for(self, year=None):
         """The enrollment in `year` (default: the current academic year)."""
@@ -1433,8 +1452,8 @@ def _by_student(path):
 def _portal_accounts(queryset, stages):
     # Student accounts follow their student; a guardian's follows any of their children here.
     visible = Student._base_manager.filter(pk__in=students_in_stages(stages))
-    import re
-    phones = [re.sub(r'\D', '', p)[-9:] for p in visible.values_list('parent_phone', flat=True) if p]
+    from .arabic import digits_only
+    phones = [digits_only(p)[-9:] for p in visible.values_list('parent_phone', flat=True) if p]
     return queryset.filter(models.Q(student__in=visible.values('pk'))
                            | models.Q(student__isnull=True, phone__in=phones))
 

@@ -41,7 +41,7 @@ export function PayrollTab({ notify }) {
                     </select>
                 </label>
                 <label className="text-sm text-gray-600">السنة
-                    <input type="number" min="2000" value={period.year} onChange={(e) => setPeriod({ ...period, year: e.target.value })} className={`${smallInputClass} w-28`} />
+                    <input type="text" inputMode="numeric" min="2000" value={period.year} onChange={(e) => setPeriod({ ...period, year: e.target.value })} className={`${smallInputClass} w-28`} />
                 </label>
                 <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> كشف جديد</button>
             </form>

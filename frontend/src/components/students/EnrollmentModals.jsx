@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../common/LoadError';
-import { CLOSE_DECISIONS, FEE_KINDS, SPEC_LABELS, errorText, formatMoney, inputClass } from '../../lib/format';
+import { CLOSE_DECISIONS, FEE_KINDS, SPEC_LABELS, errorText, formatMoney, inputClass, parseNumber } from '../../lib/format';
 
 export function Modal({ title, subtitle, onClose, children }) {
     return (
@@ -272,7 +272,7 @@ export function AddChargeModal({ enrollment, onClose, onDone }) {
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <label className="block text-gray-700 font-medium mb-2">المبلغ</label>
-                        <input type="number" min="1" step="0.01" required value={form.amount} onChange={set('amount')} className={inputClass} />
+                        <input type="text" inputMode="decimal" min="1" step="0.01" required value={form.amount} onChange={set('amount')} className={inputClass} />
                     </div>
                     <div>
                         <label className="block text-gray-700 font-medium mb-2">تاريخ الاستحقاق</label>
@@ -296,9 +296,14 @@ export function DiscountModal({ charge, onClose, onDone }) {
     const submit = async (e) => {
         e.preventDefault();
         setError('');
+        const value = discount === '' ? 0 : parseNumber(discount);
+        if (Number.isNaN(value) || value < 0) {
+            setError('أدخل الخصم بالأرقام');
+            return;
+        }
         setLoading(true);
         try {
-            await api.updateCharge(charge.id, { discount: Number(discount) || 0, discount_reason: reason });
+            await api.updateCharge(charge.id, { discount: value, discount_reason: reason });
             onDone();
         } catch (err) {
             setError(errorText(err, 'تعذر حفظ الخصم'));
@@ -313,7 +318,7 @@ export function DiscountModal({ charge, onClose, onDone }) {
             <form onSubmit={submit} className="space-y-4">
                 <div>
                     <label className="block text-gray-700 font-medium mb-2">قيمة الخصم (ج.س)</label>
-                    <input type="number" min="0" step="0.01" max={maxDiscount} value={discount}
+                    <input type="text" inputMode="decimal" min="0" step="0.01" max={maxDiscount} value={discount}
                         onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
                     <p className="text-xs text-gray-500 mt-1">الحد الأقصى {formatMoney(maxDiscount)} (لا يقل الصافي عن المسدد).</p>
                 </div>

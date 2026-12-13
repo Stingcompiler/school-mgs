@@ -9,7 +9,7 @@ import {
 } from './exams/sheetParts';
 import { useAuth } from '../../context/AuthContext';
 import {
-    EXAM_STATUS_STYLES, OUTCOME_LABELS, SPEC_LABELS, errorText, formatDate, formatMark,
+    EXAM_STATUS_STYLES, OUTCOME_LABELS, SPEC_LABELS, errorText, formatDate, formatMark, parseNumber,
 } from '../../lib/format';
 
 function ExamSheet() {
@@ -181,8 +181,12 @@ function ExamSheet() {
         if (max === null) return;
         const pass = window.prompt(`درجة النجاح لمادة ${subject.name}:`, subject.pass_score);
         if (pass === null) return;
+        if (Number.isNaN(parseNumber(max)) || Number.isNaN(parseNumber(pass))) {
+            notify('error', 'اكتب الدرجتين بالأرقام.');
+            return;
+        }
         try {
-            await api.updateExamSubject(subject.id, { max_score: Number(max), pass_score: Number(pass) });
+            await api.updateExamSubject(subject.id, { max_score: parseNumber(max), pass_score: parseNumber(pass) });
             notify('success', 'تم تعديل درجات المادة');
             load();
         } catch (err) {

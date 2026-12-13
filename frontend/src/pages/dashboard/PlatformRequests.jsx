@@ -4,6 +4,7 @@ import { Building2, Inbox, Loader2, MessageCircle, Phone, Search } from 'lucide-
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { LOCALE, errorText, smallInputClass } from '../../lib/format';
+import { whatsappLink } from '../../lib/schoolThemes';
 
 const KIND_LABELS = { trial: 'تجربة مجانية', demo: 'عرض توضيحي', question: 'استفسار', upgrade: 'ترقية الباقة' };
 const KIND_STYLES = {
@@ -25,13 +26,6 @@ const when = (value) => new Date(value).toLocaleString(LOCALE, {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 });
 
-/** wa.me wants the international form: 0912… and 912… become 249912…. */
-function whatsappLink(phone) {
-    const digits = (phone || '').replace(/\D/g, '');
-    if (digits.length < 9) return null;
-    const intl = digits.startsWith('249') || digits.startsWith('00') ? digits.replace(/^00/, '') : `249${digits.slice(-9)}`;
-    return `https://wa.me/${intl}`;
-}
 
 function Badge({ className, children }) {
     return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${className}`}>{children}</span>;

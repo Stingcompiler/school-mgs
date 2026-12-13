@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { CheckCircle2, ShieldCheck, Smartphone } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import { toLatinDigits } from '../../lib/format';
 
 /**
  * The operator's two-step sign-in. Required before any platform or school
@@ -108,7 +109,7 @@ export default function AccountSecurity() {
                         <li>
                             اكتب الرمز الظاهر في التطبيق الآن:
                             <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} dir="ltr" required
-                                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                                value={code} onChange={(e) => setCode(toLatinDigits(e.target.value).replace(/\D/g, ''))}
                                 className="mt-2 block w-48 px-4 py-2.5 rounded-xl border border-gray-200 text-center text-xl tracking-[0.4em] font-bold"
                                 placeholder="000000" aria-label="رمز التحقق" />
                         </li>

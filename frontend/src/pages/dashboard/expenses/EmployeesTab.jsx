@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
-import { errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
+import { errorText, formatDate, formatMoney, parseNumber, smallInputClass } from '../../../lib/format';
 import { today, btn, Card, useStageOptions, StageSelect } from './ui';
 
 // -------------------------------------------------------------- employees
@@ -60,7 +60,12 @@ export function EmployeesTab({ notify }) {
     const editSalary = (emp) => {
         const value = window.prompt(`الراتب الأساسي الجديد لـ ${emp.name} (يُطبّق على الكشوف القادمة):`, Number(emp.base_salary));
         if (value === null || value === '') return;
-        run(() => api.saveEmployee({ id: emp.id, base_salary: Number(value) }), 'تم تعديل الراتب');
+        const salary = parseNumber(value);
+        if (Number.isNaN(salary) || salary < 0) {
+            notify('error', 'اكتب الراتب بالأرقام.');
+            return;
+        }
+        run(() => api.saveEmployee({ id: emp.id, base_salary: salary }), 'تم تعديل الراتب');
     };
 
     const addAdvance = async (e) => {
@@ -127,13 +132,13 @@ export function EmployeesTab({ notify }) {
                         <input value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} placeholder="معلم رياضيات" className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">الهاتف
-                        <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
+                        <input value={form.phone} inputMode="tel" dir="ltr" onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
                     </label>
                     <label className="text-sm text-gray-600">المرحلة
                         <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
                     </label>
                     <label className="text-sm text-gray-600">الراتب الأساسي
-                        <input type="number" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
                     </label>
                     <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> موظف</button>
                 </form>
@@ -151,10 +156,10 @@ export function EmployeesTab({ notify }) {
                         </select>
                     </label>
                     <label className="text-sm text-gray-600">المبلغ
-                        <input type="number" min="1" required value={advance.amount} onChange={(e) => setAdvance({ ...advance, amount: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="1" required value={advance.amount} onChange={(e) => setAdvance({ ...advance, amount: e.target.value })} className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">القسط الشهري
-                        <input type="number" min="1" value={advance.monthly_deduction} onChange={(e) => setAdvance({ ...advance, monthly_deduction: e.target.value })} placeholder="كامل المبلغ" className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="1" value={advance.monthly_deduction} onChange={(e) => setAdvance({ ...advance, monthly_deduction: e.target.value })} placeholder="كامل المبلغ" className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">التاريخ
                         <input type="date" required value={advance.given_on} onChange={(e) => setAdvance({ ...advance, given_on: e.target.value })} className={smallInputClass} />

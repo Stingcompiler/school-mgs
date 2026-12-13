@@ -22,6 +22,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
+from .arabic import student_search
 from . import push, subscriptions
 from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
 from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, STAGE_MANAGER, RolePermission
@@ -319,8 +320,7 @@ class FamilyMessagesView(StaffMessagesBase):
             convs = convs.filter(topic=topic)
         q = (request.query_params.get('q') or '').strip()
         if q:
-            convs = convs.filter(Q(student__name__icontains=q) | Q(subject__icontains=q) |
-                                 Q(student__student_code__iexact=q))
+            convs = convs.filter(Q(subject__icontains=q) | student_search(q, prefix='student__'))
         role = get_role(request.user)
         return Response({
             'conversations': [_staff_row(c) for c in convs[:200]],

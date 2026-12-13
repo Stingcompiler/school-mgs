@@ -174,3 +174,52 @@ export const PAYROLL_STATUS_STYLES = {
     approved: 'bg-purple-100 text-purple-700',
     paid: 'bg-green-100 text-green-700',
 };
+
+// ------------------------------------------------------------ Arabic input
+
+const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
+const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
+
+/** «٠٩١٢» or «۰۹۱۲» -> "0912"; the Arabic decimal mark «٫» -> ".". */
+export function toLatinDigits(text) {
+    return String(text ?? '').replace(/[٠-٩۰-۹٫]/g, (ch) => {
+        if (ch === '٫') return '.';
+        const i = ARABIC_INDIC.indexOf(ch);
+        return String(i >= 0 ? i : PERSIAN.indexOf(ch));
+    });
+}
+
+/** A search key: hamza/ة/ى variants, diacritics and spaces ignored (same rules as backend arabic.py). */
+export function normalizeArabic(text) {
+    return toLatinDigits(text)
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+        .toLowerCase()
+        .replace(/\s+/g, '');
+}
+
+/** A typed amount or mark ("١٥٠٬٠٠٠", "150,000") as a number; NaN when it cannot be read. */
+export function parseNumber(text) {
+    const clean = toLatinDigits(text).replace(/[,،٬\s]/g, '');
+    return clean === '' ? NaN : Number(clean);
+}
+
+/**
+ * Number, code and phone fields (inputMode numeric/decimal/tel, or type tel)
+ * turn Arabic-Indic digits into Latin ones as they are typed, so every
+ * screen and the server see 0912… whatever the phone's keyboard sends.
+ * The native setter is used so React still sees the change.
+ */
+export function watchDigits() {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLInputElement)) return;
+        if (!['numeric', 'decimal', 'tel'].includes(el.inputMode) && el.type !== 'tel') return;
+        const latin = toLatinDigits(el.value);
+        if (latin === el.value) return;
+        const caret = el.selectionStart;
+        setValue.call(el, latin);
+        try { el.setSelectionRange(caret, caret); } catch { /* not a text field */ }
+    }, true);
+}

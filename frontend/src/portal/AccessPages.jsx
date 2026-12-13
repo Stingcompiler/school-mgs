@@ -9,6 +9,7 @@ import { PLATFORM_NAME } from '../lib/brand';
 import { themeOf } from '../lib/schoolThemes';
 import { disablePush, registerWorker, setSchoolManifest } from './push';
 import { field, useTitle, Spinner, Footer, SchoolLogo, SchoolHeading } from './shared';
+import { normalizeArabic, toLatinDigits } from '../lib/format';
 
 // ------------------------------------------------------------- choose a school
 
@@ -19,7 +20,8 @@ export function PortalSchools() {
     const [failed, setFailed] = useState(false);
     const load = () => { setFailed(false); portalApi.schools().then(setSchools).catch(() => setFailed(true)); };
     useEffect(load, []);
-    const shown = (schools || []).filter((s) => s.name.includes(q.trim()));
+    // «مدارس الامل» finds «مدارس الأمل»: spelling variants and spaces are ignored.
+    const shown = (schools || []).filter((s) => normalizeArabic(s.name).includes(normalizeArabic(q)));
     return (
         <div className="min-h-screen bg-gray-50" dir="rtl">
             <div className="max-w-lg mx-auto px-4 pt-12">
@@ -228,7 +230,7 @@ export function PortalActivate() {
                 <IdentifierField kind={kind} value={identifier} onChange={setIdentifier} />
                 <label className="block">
                     <span className="block text-sm font-bold text-gray-700 mb-1.5">رمز الدخول</span>
-                    <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required
+                    <input value={code} onChange={(e) => setCode(toLatinDigits(e.target.value).replace(/\D/g, '').slice(0, 6))} required
                         inputMode="numeric" autoComplete="one-time-code" dir="ltr" placeholder="••••••"
                         className={`${field} text-center tracking-[0.5em] text-lg font-bold`} />
                     <span className="block text-xs text-gray-400 mt-1">6 أرقام تعطيك إياها المدرسة، صالحة 7 أيام ولمرة واحدة.</span>

@@ -198,7 +198,7 @@ export function GradesTab({ notify }) {
                             placeholder="مثلاً: مرحلة الأساس" className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">الترتيب (اختياري)
-                        <input type="number" min="0" value={newStage.order} onChange={(e) => setNewStage({ ...newStage, order: e.target.value })}
+                        <input type="text" inputMode="numeric" min="0" value={newStage.order} onChange={(e) => setNewStage({ ...newStage, order: e.target.value })}
                             className={smallInputClass} />
                     </label>
                     <Button type="submit"><Plus className="w-4 h-4" /> إضافة مرحلة</Button>
@@ -273,7 +273,7 @@ function StageCard({ stage, grades, allGrades, run }) {
                 <input value={name} readOnly={readOnly} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
                     aria-label="اسم المرحلة" className="flex-1 min-w-40 bg-transparent font-bold text-gray-800 px-2 py-1 rounded-lg border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white outline-none" />
                 <label className="text-xs text-gray-500 flex items-center gap-1">الترتيب
-                    <input type="number" min="0" value={order} readOnly={readOnly} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
+                    <input type="text" inputMode="numeric" min="0" value={order} readOnly={readOnly} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
                         className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-sm bg-white" />
                 </label>
                 <button data-write type="button" onClick={turnOff} className="text-xs text-gray-500 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
@@ -307,7 +307,7 @@ function StageCard({ stage, grades, allGrades, run }) {
                         placeholder="اسم الصف" className={smallInputClass} />
                 </label>
                 <label className="text-xs text-gray-500 w-24">الترتيب
-                    <input type="number" min="1" value={grade.order} placeholder={String(nextOrder())}
+                    <input type="text" inputMode="numeric" min="1" value={grade.order} placeholder={String(nextOrder())}
                         onChange={(e) => setGrade({ ...grade, order: e.target.value })} className={smallInputClass} />
                 </label>
                 <Button type="submit" variant="light"><Plus className="w-4 h-4" /> إضافة صف</Button>

@@ -1,3 +1,5 @@
+import { toLatinDigits } from './format';
+
 /** Colours for a school's public page: [dark, main, tint]. */
 export const SCHOOL_THEMES = {
     green: { label: 'أخضر', dark: '#14532d', main: '#16a34a', tint: '#f0fdf4' },
@@ -22,10 +24,21 @@ export const themeOf = (key) => {
     };
 };
 
-/** wa.me wants the international form: 0912… and 912… become 249912…. */
+/**
+ * A wa.me link, which needs the international form. Sudanese mobiles
+ * (0912…, 912…) get 249; numbers written with + or 00 keep their own country
+ * code (schools and families abroad). A foreign local number without its
+ * country code gives no link rather than a wrong Sudanese one.
+ */
 export function whatsappLink(phone) {
-    const digits = (phone || '').replace(/\D/g, '');
+    const raw = toLatinDigits(phone).trim();
+    const digits = raw.replace(/\D/g, '');
     if (digits.length < 9) return null;
-    const intl = digits.startsWith('249') ? digits : digits.startsWith('00') ? digits.slice(2) : `249${digits.slice(-9)}`;
+    let intl;
+    if (raw.startsWith('+')) intl = digits;
+    else if (digits.startsWith('00')) intl = digits.slice(2);
+    else if (digits.startsWith('249') && digits.length === 12) intl = digits;
+    else if (/^0?[19]\d{8}$/.test(digits)) intl = `249${digits.slice(-9)}`;
+    else return null;
     return `https://wa.me/${intl}`;
 }

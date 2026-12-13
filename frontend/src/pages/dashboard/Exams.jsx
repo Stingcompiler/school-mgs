@@ -310,10 +310,10 @@ function Curriculum({ notify }) {
                                         <td className="py-2 text-gray-600">{item.specialization ? SPEC_LABELS[item.specialization] : 'كل الطلاب'}</td>
                                     )}
                                     <td className="py-2 pl-2">
-                                        <input type="number" min="1" defaultValue={formatMark(item.max_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'max_score', e.target.value)} className={smallInputClass} />
+                                        <input type="text" inputMode="decimal" min="1" defaultValue={formatMark(item.max_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'max_score', e.target.value)} className={smallInputClass} />
                                     </td>
                                     <td className="py-2 pl-2">
-                                        <input type="number" min="0" defaultValue={formatMark(item.pass_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'pass_score', e.target.value)} className={smallInputClass} />
+                                        <input type="text" inputMode="decimal" min="0" defaultValue={formatMark(item.pass_score)} readOnly={readOnly} onBlur={(e) => updateMarks(item, 'pass_score', e.target.value)} className={smallInputClass} />
                                     </td>
                                     <td className="py-2">
                                         <button data-write
@@ -343,10 +343,10 @@ function Curriculum({ notify }) {
                         </select>
                     </label>
                     <label className="text-sm text-gray-600">الكاملة
-                        <input type="number" min="1" required value={row.max_score} onChange={(e) => setRow({ ...row, max_score: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="1" required value={row.max_score} onChange={(e) => setRow({ ...row, max_score: e.target.value })} className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">النجاح
-                        <input type="number" min="0" required value={row.pass_score} onChange={(e) => setRow({ ...row, pass_score: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" min="0" required value={row.pass_score} onChange={(e) => setRow({ ...row, pass_score: e.target.value })} className={smallInputClass} />
                     </label>
                     <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> إضافة
