@@ -642,6 +642,7 @@ class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         payment, receipt, unlocked = services.record_payment(
             d['enrollment'], d['amount'], method=d['method'], reference=d.get('reference', ''),
             notes=d.get('notes', ''), charge=d.get('charge'), user=request.user,
+            allow_reused_reference=d.get('allow_reused_reference', False),
         )
         return Response({
             'message': 'Payment recorded successfully',

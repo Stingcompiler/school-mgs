@@ -249,17 +249,23 @@ def compute_results(exam, enrollments=None):
             'failed_subjects': failed_subjects,
             'outcome': outcome,
             'rank': None,
+            'rank_of': None,
         })
 
-    ranked = sorted(
-        (r for r in rows if r['outcome'] != 'incomplete' and r['percentage'] is not None),
-        key=lambda r: Decimal(r['percentage']), reverse=True,
-    )
-    previous, rank = None, 0
-    for position, row in enumerate(ranked, start=1):
-        if row['percentage'] != previous:
-            rank, previous = position, row['percentage']
-        row['rank'] = rank
+    # Tracks (علمي / أدبي) sit different subjects, so each is ranked on its
+    # own: «الثالث من 20 في العلمي», never against the other track.
+    by_track = exam.grade_level.has_specialization
+    groups = {}
+    for r in rows:
+        if r['outcome'] != 'incomplete' and r['percentage'] is not None:
+            groups.setdefault(r['specialization'] if by_track else '', []).append(r)
+    for ranked in groups.values():
+        ranked.sort(key=lambda r: Decimal(r['percentage']), reverse=True)
+        previous, rank = None, 0
+        for position, row in enumerate(ranked, start=1):
+            if row['percentage'] != previous:
+                rank, previous = position, row['percentage']
+            row['rank'], row['rank_of'] = rank, len(ranked)
     return subjects, rows
 
 

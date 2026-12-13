@@ -530,6 +530,8 @@ class PaymentCreateSerializer(serializers.Serializer):
     charge_id = serializers.PrimaryKeyRelatedField(
         queryset=Charge.objects, source='charge', required=False, allow_null=True
     )
+    # Set after the cashier confirms one transfer pays for several students.
+    allow_reused_reference = serializers.BooleanField(required=False, default=False)
 
 
 # ---------------------------------------------------------------- results

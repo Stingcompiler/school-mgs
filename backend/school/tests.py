@@ -447,6 +447,42 @@ class PaymentTests(Fixture):
         numbers = sorted(r['number'] for r in self.client.get('/api/receipts/').data)
         self.assertEqual(numbers, [1, 2, 3])
 
+    def test_reused_bankak_reference_needs_confirmation(self):
+        _, e1 = self.student('R1')
+        _, e2 = self.student('R2')
+        first = self.pay(e1, 100000, method='bankak', reference='١٢٣٤٥')
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(Payment.objects.get(pk=first.data['payment']['id']).reference, '12345')
+        # Same transfer number (typed in Latin digits this time): stopped, with the earlier receipt named.
+        again = self.pay(e2, 50000, method='bankak', reference='12345')
+        self.assertEqual(again.status_code, 400)
+        self.assertTrue(again.data['reference_used'])
+        self.assertIn('الإيصال رقم 1', str(again.data['reference']))
+        # One transfer for two brothers: the cashier confirms.
+        confirmed = self.pay(e2, 50000, method='bankak', reference='12345', allow_reused_reference=True)
+        self.assertEqual(confirmed.status_code, 201, confirmed.data)
+        # Cash never needs a reference; a voided payment frees its reference.
+        self.assertEqual(self.pay(e1, 1000, method='cash').status_code, 201)
+        self.client.post(f"/api/payments/{first.data['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.client.post(f"/api/payments/{confirmed.data['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.assertEqual(self.pay(e1, 1000, method='bankak', reference='12345').status_code, 201)
+
+    def test_reference_check_ignores_other_schools(self):
+        _, e = self.student('X1')
+        other = School.objects.create(name='مدرسة أخرى', slug='other-refs')
+        token = activate(other)
+        try:
+            year = AcademicYear.objects.create(name='2025-2026', start_date=datetime.date(2025, 7, 1),
+                                               end_date=datetime.date(2026, 6, 30), is_current=True)
+            grade = GradeLevel.objects.create(stage='primary', name='الأول', order=11)
+            student = Student.objects.create(student_code='O1', name='Other', parent_name='p', parent_phone='0911111111')
+            enrollment = Enrollment.objects.create(student=student, academic_year=year, grade_level=grade)
+            Charge.objects.create(enrollment=enrollment, description='رسوم', amount=100000)
+            services.record_payment(enrollment, 10000, method='bankak', reference='777')
+        finally:
+            deactivate(token)
+        self.assertEqual(self.pay(e, 10000, method='bankak', reference='777').status_code, 201)
+
     def test_voided_receipt_keeps_its_number_and_it_is_not_reused(self):
         _, e = self.student()
         res = self.pay(e, 100000).data
@@ -695,7 +731,21 @@ class ExamTests(ExamFixture):
         res = self.client.get(f'/api/exams/{exam.pk}/sheet/')
         lit = next(r for r in res.data['rows'] if r['student_code'] == 'LIT')
         self.assertEqual((lit['outcome'], lit['max_total'], lit['percentage']), ('passed', '100.00', '60.00'))
-        self.assertEqual(lit['rank'], 2)
+        # Ranked within the أدبي track (it sat other subjects than علمي): first of one.
+        self.assertEqual((lit['rank'], lit['rank_of']), (1, 1))
+
+    def test_rank_is_within_each_track(self):
+        lit2, e_lit2 = self.student('LIT2', self.g8)
+        e_lit2.specialization = 'Lit'
+        e_lit2.save()
+        exam, ar, ma, ph = self.exam()
+        self.fill(exam, ar, ma, ph)
+        self.save(exam, [(ma, self.e_lit, {'score': 50}), (ar, e_lit2, {'score': 95}), (ma, e_lit2, {'score': 45})])
+        rows = {r['student_code']: r for r in self.client.get(f'/api/exams/{exam.pk}/sheet/').data['rows']}
+        self.assertEqual((rows['SCI']['rank'], rows['SCI']['rank_of']), (1, 1))
+        # LIT2 (93.33%) above LIT (73.33%), though SCI (80%) sits between them across tracks.
+        self.assertEqual((rows['LIT2']['rank'], rows['LIT2']['rank_of']), (1, 2))
+        self.assertEqual((rows['LIT']['rank'], rows['LIT']['rank_of']), (2, 2))
 
     def test_missing_scores_block_submission(self):
         exam, ar, ma, ph = self.exam()
@@ -784,7 +834,8 @@ class ExamTests(ExamFixture):
         card = self.client.get(url).data
         self.assertEqual(card['grade'], self.g8.name)
         result = card['exams'][0]
-        self.assertEqual((result['percentage'], result['rank'], result['class_size']), ('80.00', 1, 2))
+        # Out of the ranked students of the same track (one علمي student here).
+        self.assertEqual((result['percentage'], result['rank'], result['class_size']), ('80.00', 1, 1))
         self.assertEqual([s['name'] for s in result['subjects']], [self.arabic.name, self.math.name, self.physics.name])
         self.assertEqual(result['subjects'][1]['score'], '40')
         lit_card = self.client.get(f'/api/students/{self.lit.pk}/report-card/?year={self.y1.pk}').data
