@@ -261,6 +261,58 @@ class ArabicSearchTests(Fixture):
         self.assertEqual(codes, ['B1'])
 
 
+class FamilyTests(Fixture):
+    """Brothers and sisters, linked by the parent's phone however it was written."""
+
+    def make(self, code, phone, grade=None):
+        res = self.create_student(code, grade, parent_phone=phone)
+        self.assertEqual(res.status_code, 201, res.data)
+        student = Student.objects.get(student_code=code)
+        return student, student.enrollments.get()
+
+    def test_family_panel_lists_siblings_with_what_each_owes(self):
+        a, ea = self.make('F1', '0912345678')
+        b, eb = self.make('F2', '+249 912 345 678', self.g7)
+        self.make('X1', '0999000111')
+        self.pay(ea, 100000)
+        data = self.client.get(f'/api/students/{a.pk}/family/').data
+        self.assertEqual(sorted(m['student_code'] for m in data['members']), ['F1', 'F2'])
+        self.assertEqual(data['total_remaining'], Decimal('900000'))
+        self.assertTrue(next(m for m in data['members'] if m['student_code'] == 'F1')['is_self'])
+        # Another school with the same phone is not this family.
+        other = School.objects.create(name='مدرسة أخرى', slug='other-family')
+        token = activate(other)
+        try:
+            Student.objects.create(student_code='O1', name='Other', parent_name='p', parent_phone='0912345678')
+        finally:
+            deactivate(token)
+        self.assertEqual(len(self.client.get(f'/api/students/{a.pk}/family/').data['members']), 2)
+
+    def test_arrears_grouped_by_family(self):
+        _, ea = self.make('F1', '0912345678')
+        _, eb = self.make('F2', '249912345678', self.g7)
+        _, ex = self.make('X1', '0999000111')
+        families = self.client.get('/api/reports/arrears/').data['families']
+        self.assertEqual(len(families), 2)
+        big = next(f for f in families if len(f['students']) == 2)
+        self.assertEqual(big['remaining'], Decimal('1000000'))
+
+    def test_percentage_discount_on_tuition(self):
+        _, e = self.make('D1', '0912345678')
+        self.pay(e, 100000)  # pays the first instalment in full
+        url = f'/api/enrollments/{e.pk}/discount/'
+        self.assertEqual(self.client.post(url, {'percent': 10}, format='json').status_code, 400)  # reason needed
+        self.assertEqual(self.client.post(url, {'percent': 150, 'reason': 'x'}, format='json').status_code, 400)
+        res = self.client.post(url, {'percent': '١٠', 'reason': 'منحة أخوة'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['charges'], res.data['limited']), (5, 1))
+        discounts = sorted(Charge.objects.filter(enrollment=e).values_list('discount', flat=True))
+        self.assertEqual(discounts, [Decimal('0'), Decimal('10000'), Decimal('10000'), Decimal('10000'), Decimal('10000')])
+        self.assertIn('منحة أخوة', Charge.objects.filter(enrollment=e).last().discount_reason)
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        self.assertEqual(finance.post(url, {'percent': 5, 'reason': 'x'}, format='json').status_code, 403)
+
+
 class PaymentTests(Fixture):
     def test_partial_payment_keeps_installment_partly_due(self):
         _, e = self.student()
@@ -1953,6 +2005,14 @@ class PortalTests(PortalFixture):
         other_receipt = Receipt.objects.get(student=self.s3)
         self.assertEqual(client.get(f'/api/portal/receipts/{other_receipt.pk}/').status_code, 404)
 
+    def test_next_instalment_shown_to_the_parent(self):
+        client, _ = self.activate_portal(self.issue(self.s1))
+        me = client.get('/api/portal/me/').data
+        first = next(s for s in me['students'] if s['id'] == self.s1.pk)
+        nxt = first['enrollment']['next_due']
+        self.assertIsNotNone(nxt)
+        self.assertGreater(Decimal(nxt['amount']), 0)
+
     def test_latest_receipt_ignores_voided_payments(self):
         guardian, _ = self.activate_portal(self.issue(self.s1))
         original = Receipt.objects.get(student=self.s1)
@@ -2475,6 +2535,13 @@ class StageScopeTests(Fixture):
         data = client.get(url).data
         data = data.get('results', data) if isinstance(data, dict) else data
         return {row.get('student_code') for row in data}
+
+    def test_family_shows_only_siblings_in_the_accounts_stages(self):
+        # P1 and S9 share the parent phone: one family, in two stages.
+        owner_view = self.client.get(f'/api/students/{self.p_student.pk}/family/').data['members']
+        self.assertEqual(sorted(m['student_code'] for m in owner_view), ['P1', 'S9'])
+        limited = self.mgr.get(f'/api/students/{self.p_student.pk}/family/').data['members']
+        self.assertEqual([m['student_code'] for m in limited], ['P1'])
 
     def test_stage_manager_sees_and_works_in_their_stage_only(self):
         self.assertEqual(self.codes(self.client), {'P1', 'S9'})  # the owner: everything

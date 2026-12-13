@@ -13,9 +13,20 @@ export function PortalHome() {
     const { school, me, signOut } = useOutletContext();
     useTitle(`الرئيسية · ${school.name}`);
     const studentAccount = me.kind === 'student';
+    // Several children: one figure for the family before the per-child details.
+    const withFees = me.can_see_fees ? me.students.filter((s) => s.enrollment?.remaining !== undefined) : [];
+    const familyRemaining = withFees.reduce((sum, s) => sum + Number(s.enrollment.remaining), 0);
+    const familyOverdue = withFees.reduce((sum, s) => sum + Number(s.enrollment.overdue || 0), 0);
     return (
         <div className="space-y-5">
             <h1 className="text-xl font-extrabold text-gray-900">{studentAccount ? 'ملفي الدراسي' : 'متابعة الأبناء'}</h1>
+            {withFees.length > 1 && (
+                <section className="rounded-3xl bg-white p-4 shadow-sm">
+                    <p className="text-sm text-gray-700">المتبقي على الأبناء لهذا العام</p>
+                    <Money value={familyRemaining} className="text-2xl font-bold text-gray-900" />
+                    {familyOverdue > 0 && <p className="mt-1 text-sm text-red-700">منه متأخر السداد: <Money value={familyOverdue} /></p>}
+                </section>
+            )}
             {me.students.length === 0 ? (
                 <p className="py-6 text-gray-600">لا يوجد طلاب مرتبطون بهذا الحساب. تحقق مع المدرسة من رقم الهاتف المسجّل في ملف الطالب.</p>
             ) : (
@@ -40,6 +51,11 @@ export function PortalHome() {
                                         {Number(e.overdue) > 0 && <div className="flex gap-2 mt-1 text-red-700">
                                             <dt>منه متأخر السداد</dt><dd><Money value={e.overdue} /></dd>
                                         </div>}
+                                        {e.next_due && <div className="flex flex-wrap gap-x-2 mt-1 text-gray-800">
+                                            <dt>القسط القادم</dt>
+                                            <dd><Money value={e.next_due.amount} className="font-bold" />{e.next_due.date && <> قبل <bdi>{formatDate(e.next_due.date)}</bdi></>}
+                                                <span className="text-gray-600"> · {e.next_due.description}</span></dd>
+                                        </div>}
                                         <div className="flex gap-2 mt-1 text-gray-600"><dt>المدفوع</dt><dd><Money value={e.total_paid} /></dd></div>
                                         {Number(e.remaining) <= 0 && Number(e.total_charges) > 0 && <div className="mt-1 text-green-700"><dt className="sr-only">حالة الرسوم</dt><dd>رسوم هذا العام مسددة بالكامل</dd></div>}
                                     </dl>
@@ -57,7 +73,7 @@ export function PortalHome() {
             <ContactSchool school={school} />
 
             <div className="text-center print:hidden">
-                <button onClick={() => signOut(true)} className="text-sm text-gray-500 underline">تسجيل الخروج من كل الأجهزة</button>
+                <button onClick={() => signOut(true)} className="text-sm text-gray-600 underline">تسجيل الخروج من كل الأجهزة</button>
             </div>
         </div>
     );

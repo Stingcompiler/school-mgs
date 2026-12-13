@@ -5,8 +5,12 @@ import { AlertTriangle } from 'lucide-react';
 import { errorText, formatMoney } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
 import ReceiptsTab from './finance/ReceiptsTab';
+import ArrearsFamilies from './finance/ArrearsFamilies';
+import { useAuth } from '../../context/AuthContext';
 
 function Finance() {
+    const { schoolName } = useAuth();
+    const [byFamily, setByFamily] = useState(false);
     const [tab, setTab] = useState('receipts');
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
@@ -101,8 +105,18 @@ function Finance() {
                                 المتبقي: <span className="font-bold text-red-600">{formatMoney(arrears?.totals.remaining)}</span>
                                 {' · '}متأخر السداد: <span className="font-bold text-red-700">{formatMoney(arrears?.totals.overdue)}</span>
                             </p>
+                            {arrears?.rows.length > 0 && (
+                                <div className="flex gap-1 rounded-xl bg-gray-100 p-1 text-sm" role="group" aria-label="طريقة العرض">
+                                    {[[false, 'حسب الطالب'], [true, `حسب الأسرة (${arrears.families.length})`]].map(([value, label]) => (
+                                        <button key={label} type="button" aria-pressed={byFamily === value} onClick={() => setByFamily(value)}
+                                            className={`rounded-lg px-3 py-1 font-medium ${byFamily === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-700'}`}>{label}</button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                        {!arrears?.rows.length ? (
+                        {arrears?.rows.length > 0 && byFamily ? (
+                            <ArrearsFamilies families={arrears.families} schoolName={schoolName} year={arrears.year} />
+                        ) : !arrears?.rows.length ? (
                             <p className="text-center text-gray-500 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف' : 'لا توجد مبالغ مستحقة في هذا العام'}</p>
                         ) : (
                             <div className="overflow-x-auto">
@@ -121,7 +135,9 @@ function Finance() {
                                             <tr key={row.enrollment_id} className="hover:bg-gray-50">
                                                 <td className="px-4 py-3">
                                                     <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-600">{row.student_name}</Link>
-                                                    <p className="text-xs text-gray-500">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.grade_level_name}</span></p>
+                                                    <p className="text-xs text-gray-600">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.grade_level_name}</span></p>
+                                                    {/* On a phone the phone column is hidden: keep the number one tap away. */}
+                                                    <a href={`tel:${row.parent_phone}`} className="md:hidden text-xs text-primary-700 underline"><bdi dir="ltr">{row.parent_phone}</bdi></a>
                                                 </td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.grade_level_name}</td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>

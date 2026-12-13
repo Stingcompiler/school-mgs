@@ -176,6 +176,35 @@ def promote_all(from_year, to_year, user=None):
 
 # ---------------------------------------------------------------- payment
 
+@transaction.atomic
+def discount_tuition(enrollment, percent, reason, user=None):
+    """
+    Set a percentage discount on each tuition charge of the enrollment
+    (replacing any earlier discount on them). A charge already partly paid
+    keeps at least what was paid: its discount is limited, and the result
+    says how many were limited.
+    """
+    if not (Decimal('0') < percent <= Decimal('100')):
+        raise ValidationError({'percent': 'النسبة بين 1 و100.'})
+    if not (reason or '').strip():
+        raise ValidationError({'reason': 'اذكر سبب الخصم (مثلاً: منحة أخوة).'})
+    charges = list(Charge.objects.select_for_update().filter(enrollment=enrollment, kind='tuition'))
+    if not charges:
+        raise ValidationError({'percent': 'لا توجد أقساط دراسية على هذا القيد.'})
+    paid = {row['charge_id']: row['s'] for row in PaymentAllocation.objects.filter(charge__in=charges)
+            .values('charge_id').annotate(s=Sum('amount'))}
+    limited, total = 0, Decimal('0')
+    for c in charges:
+        wanted = (c.amount * percent / 100).quantize(Decimal('0.01'))
+        allowed = c.amount - (paid.get(c.pk) or Decimal('0'))
+        c.discount = min(wanted, allowed)
+        limited += c.discount < wanted
+        c.discount_reason = f'{reason.strip()} ({percent.normalize():f}%)'[:300]
+        c.save(update_fields=['discount', 'discount_reason'])
+        total += c.discount
+    return {'charges': len(charges), 'limited': limited, 'total_discount': total}
+
+
 def _outstanding_charges(enrollment):
     charges = list(
         enrollment.charges.annotate(

@@ -213,7 +213,13 @@ def _student_summary(student, today, fees=True):
                               'status_display': e.get_status_display()}
     elif e is not None:
         totals = e.totals()
-        overdue = sum((float(r['remaining']) for r in _charges(e, today) if r['overdue']), 0.0)
+        rows = _charges(e, today)
+        overdue = sum((float(r['remaining']) for r in rows if r['overdue']), 0.0)
+        # What to pay next and by when: the earliest open instalment not yet
+        # overdue (overdue ones are shown apart); undated charges come last.
+        upcoming = sorted((r for r in rows if float(r['remaining']) > 0 and not r['overdue']),
+                          key=lambda r: (r['due_date'] is None, r['due_date'] or today))
+        next_due = upcoming[0] if upcoming else None
         latest_receipt_id = (Receipt.objects.filter(student=student, payment__enrollment=e,
                                                     payment__voided_at__isnull=True)
                              .order_by('-payment__paid_at', '-pk').values_list('pk', flat=True).first())
@@ -223,6 +229,8 @@ def _student_summary(student, today, fees=True):
             'status_display': e.get_status_display(),
             'total_charges': _money(totals['total_charges']), 'total_paid': _money(totals['total_paid']),
             'remaining': _money(totals['remaining']), 'overdue': f'{overdue:.2f}',
+            'next_due': {'description': next_due['description'], 'amount': next_due['remaining'],
+                         'date': next_due['due_date']} if next_due else None,
         }
     return data
 
