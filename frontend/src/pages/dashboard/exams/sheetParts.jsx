@@ -63,3 +63,28 @@ export function ExamEvents({ events }) {
         </div>
     );
 }
+
+/** Printed above the sheet: school, exam and whether it is final. */
+export function SheetPrintHeader({ schoolName, exam }) {
+    return (
+        <div className="hidden print:block text-center mb-4">
+            <h1 className="text-xl font-bold">{schoolName}</h1>
+            <p>كشف نتيجة {exam.name} — {exam.grade_name} — {exam.year_name}</p>
+            {/* A sheet still being entered or reviewed must not pass for the final result. */}
+            {['approved', 'published'].includes(exam.status)
+                ? <p className="text-sm">الحالة: {exam.status_display}</p>
+                : <p className="mt-2 inline-block border-2 border-black px-3 py-1 font-bold">مسودة — غير معتمد</p>}
+        </div>
+    );
+}
+
+/** Printed under the sheet. */
+export function SheetSignatures() {
+    return (
+        <div className="hidden print:grid grid-cols-3 gap-8 pt-10 text-sm">
+            <p>المعلم: ..................</p>
+            <p>وكيل الشؤون الأكاديمية: ..................</p>
+            <p>مدير المدرسة: ..................</p>
+        </div>
+    );
+}

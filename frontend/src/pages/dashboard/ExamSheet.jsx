@@ -5,7 +5,7 @@ import api from '../../api';
 import { pendingScores, readDraft, writeDraft } from '../../lib/offline';
 import LoadError from '../../components/common/LoadError';
 import {
-    ABSENT, EXEMPT, ExamEvents, ScoreChanges, cellText, keyOf, parseCell,
+    ABSENT, EXEMPT, ExamEvents, ScoreChanges, SheetPrintHeader, SheetSignatures, cellText, keyOf, parseCell,
 } from './exams/sheetParts';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -219,13 +219,10 @@ function ExamSheet() {
     const showResults = !isTeacher;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 print-landscape">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
-            <div className="hidden print:block text-center mb-4">
-                <h1 className="text-xl font-bold">{schoolName}</h1>
-                <p>كشف نتيجة {exam.name} — {exam.grade_name} — {exam.year_name}</p>
-            </div>
+            <SheetPrintHeader schoolName={schoolName} exam={exam} />
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
                 <div>
@@ -322,7 +319,7 @@ function ExamSheet() {
                 </div>
             )}
 
-            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto print:shadow-none">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto print:overflow-visible print:shadow-none">
                 {rows.length === 0 ? (
                     <p className="p-10 text-center text-gray-500">لا يوجد طلاب مقيدون في هذا الصف لهذا العام.</p>
                 ) : (
@@ -412,6 +409,7 @@ function ExamSheet() {
 
             {changes && <ScoreChanges changes={changes} />}
             {isStaff && <ExamEvents events={events} />}
+            <SheetSignatures />
         </div>
     );
 }

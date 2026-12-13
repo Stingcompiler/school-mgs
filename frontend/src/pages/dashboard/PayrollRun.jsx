@@ -162,6 +162,9 @@ function PayrollRun() {
             <div className="hidden print:block text-center">
                 <h1 className="text-xl font-bold">{schoolName}</h1>
                 <p>{title}</p>
+                {draft
+                    ? <p className="mt-2 inline-block border-2 border-black px-3 py-1 font-bold">مسودة — غير معتمد</p>
+                    : <p className="text-sm">الحالة: {run.status_display}{run.approved_by_name && ` — اعتمده ${run.approved_by_name}`}</p>}
             </div>
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
@@ -217,6 +220,7 @@ function PayrollRun() {
                             {/* The name stays in view while the amounts scroll sideways on a phone. */}
                             <th className="sticky right-0 z-10 bg-gray-50 text-right font-medium p-3 min-w-[140px] print:static">الموظف</th>
                             {FIELDS.map((f) => <th key={f.key} className="text-center font-medium p-3">{f.label}</th>)}
+                            <th className="text-center font-medium p-3">الإجمالي</th>
                             <th className="text-center font-medium p-3">الصافي</th>
                             <th className="text-center font-medium p-3 hidden print:table-cell">التوقيع</th>
                             {draft && <th className="w-10 print:hidden" />}
@@ -229,7 +233,7 @@ function PayrollRun() {
                                     <div className="font-medium text-gray-800">{line.employee_name}</div>
                                     <div className="text-xs text-gray-600">
                                         {line.job_title}
-                                        {Number(line.advance_balance) > 0 && <span className="text-amber-600 print:hidden"> · رصيد سلفة {formatMoney(line.advance_balance)}</span>}
+                                        {Number(line.advance_balance) > 0 && <span className="text-amber-700"> · رصيد سلفة {formatMoney(line.advance_balance)}</span>}
                                     </div>
                                 </td>
                                 {FIELDS.map((f) => (
@@ -249,6 +253,7 @@ function PayrollRun() {
                                         ) : formatMoney(line[f.key])}
                                     </td>
                                 ))}
+                                <td className="p-3 text-center text-gray-800">{formatMoney(Number(line.base_salary) + Number(line.allowances))}</td>
                                 <td className="p-3 text-center font-bold text-gray-800">{formatMoney(line.net)}</td>
                                 <td className="p-3 hidden print:table-cell w-32" />
                                 {draft && (
@@ -265,6 +270,7 @@ function PayrollRun() {
                         <tr>
                             <td className="sticky right-0 z-10 bg-gray-50 p-3 print:static">الإجمالي ({run.totals.employees})</td>
                             {FIELDS.map((f) => <td key={f.key} className="p-3 text-center">{formatMoney(run.totals[f.key])}</td>)}
+                            <td className="p-3 text-center">{formatMoney(Number(run.totals.base_salary) + Number(run.totals.allowances))}</td>
                             <td className="p-3 text-center">{formatMoney(run.totals.net)}</td>
                             <td className="hidden print:table-cell" />
                             {draft && <td className="print:hidden" />}

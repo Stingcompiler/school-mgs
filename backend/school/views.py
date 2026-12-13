@@ -2,6 +2,7 @@
 API Views for School Management System.
 """
 
+import datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -22,7 +23,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .arabic import student_search
+from .arabic import digits_only, latin_digits, student_search
 from . import password_reset, services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
@@ -669,7 +670,45 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(student_id=params['student'])
         if params.get('year'):
             qs = qs.filter(payment__enrollment__academic_year_id=params['year'])
-        return qs
+        # Closing the cash: a day (or range) by payment date in Khartoum time,
+        # one method, or one receipt / transfer number / student.
+        for key, lookup in (('from', 'payment__paid_at__date__gte'), ('to', 'payment__paid_at__date__lte')):
+            if params.get(key):
+                try:
+                    qs = qs.filter(**{lookup: datetime.date.fromisoformat(params[key])})
+                except ValueError:
+                    raise ValidationError({key: 'تاريخ غير صالح.'})
+        if params.get('method'):
+            qs = qs.filter(payment__method=params['method'])
+        q = (params.get('q') or '').strip()
+        if q:
+            match = Q(payment__reference__icontains=latin_digits(q))
+            digits = digits_only(q)
+            if digits and digits == latin_digits(q).strip():
+                # A number: the receipt number itself; phones only once it is long enough to mean one.
+                match |= Q(number=int(digits))
+                if len(digits) >= 4:
+                    match |= student_search(q, prefix='student__')
+            else:
+                match |= student_search(q, prefix='student__')
+            qs = qs.filter(match)
+        return qs.order_by('-payment__paid_at', '-pk')
+
+    @action(detail=False)
+    def summary(self, request):
+        """Totals of the filtered receipts by payment method, voided ones apart."""
+        qs = self.get_queryset()
+        live = qs.filter(payment__voided_at__isnull=True)
+        rows = {m: {'method': m, 'label': label, 'count': 0, 'amount': Decimal('0')} for m, label in Payment.METHODS}
+        # order_by(): the list's ordering would otherwise split the groups per receipt.
+        for row in live.order_by().values('payment__method').annotate(c=Count('id'), s=Sum('amount')):
+            rows[row['payment__method']].update(count=row['c'], amount=row['s'] or Decimal('0'))
+        return Response({
+            'methods': [r for r in rows.values() if r['count']],
+            'count': sum(r['count'] for r in rows.values()),
+            'total': sum((r['amount'] for r in rows.values()), Decimal('0')),
+            'voided': qs.filter(payment__voided_at__isnull=False).count(),
+        })
 
 
 class ArrearsReportView(views.APIView):

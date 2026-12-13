@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowRight, Ban, Printer } from 'lucide-react';
+import { ArrowRight, Ban, MessageCircle, Printer } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../../components/common/LoadError';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney } from '../../lib/format';
+import { amountInWords } from '../../lib/amountWords';
+import { whatsappLink } from '../../lib/schoolThemes';
 
 /** A single receipt, laid out for printing. */
 function ReceiptView() {
@@ -55,9 +57,21 @@ function ReceiptView() {
         </div>
     );
 
+    // Many counters have no printer, and families keep receipts on WhatsApp.
+    const contact = receipt.school_contact || {};
+    const waBase = !receipt.voided_at && whatsappLink(receipt.parent_phone);
+    const waText = [
+        `إيصال رقم ${receipt.number} — ${schoolName}`,
+        `الطالب: ${receipt.student_name} (${receipt.student_code})`,
+        `المبلغ: ${formatMoney(receipt.amount)} ج.س — ${receipt.method_display}${receipt.reference ? ` ${receipt.reference}` : ''}`,
+        `التاريخ: ${formatDate(receipt.paid_at)}`,
+        `المتبقي لعام ${receipt.academic_year_name}: ${formatMoney(receipt.remaining_amount)} ج.س`,
+        contact.portal_path && `يظهر الإيصال في بوابة أولياء الأمور: ${window.location.origin}${contact.portal_path}`,
+    ].filter(Boolean).join('\n');
+
     return (
         <div className="max-w-xl mx-auto space-y-4">
-            <div className="flex items-center justify-between print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <Link to={`/dashboard/students/${receipt.student}`} className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-800">
                     <ArrowRight className="w-5 h-5" /> ملف الطالب
                 </Link>
@@ -66,6 +80,12 @@ function ReceiptView() {
                         <button data-write onClick={() => { setVoidError(''); setAsking(true); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-medium">
                             <Ban className="w-4 h-4" /> إلغاء الإيصال
                         </button>
+                    )}
+                    {waBase && (
+                        <a href={`${waBase}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-green-800 font-medium ring-1 ring-green-300">
+                            <MessageCircle className="w-4 h-4" aria-hidden /> إرسال لولي الأمر
+                        </a>
                     )}
                     <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium">
                         <Printer className="w-4 h-4" /> طباعة الإيصال
@@ -108,6 +128,11 @@ function ReceiptView() {
                 )}
                 <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <h1 className="text-xl font-bold">{schoolName}</h1>
+                    {(contact.phone || contact.address) && (
+                        <p className="text-sm text-gray-700 print:text-black">
+                            {contact.address}{contact.address && contact.phone && ' · '}{contact.phone && <bdi dir="ltr">{contact.phone}</bdi>}
+                        </p>
+                    )}
                     <h2 className="text-lg font-bold mt-1">إيصال استلام مبلغ</h2>
                     <p className="text-sm text-gray-600 mt-2 print:text-black">رقم الإيصال: <bdi className="font-bold text-gray-900" dir="ltr">{receipt.number}</bdi></p>
                 </div>
@@ -121,6 +146,7 @@ function ReceiptView() {
                 <div className="my-4 p-4 rounded-xl bg-primary-50 text-center print:bg-transparent print:border print:border-gray-400">
                     <p className="text-sm text-primary-700 print:text-black">مبلغ هذه الدفعة</p>
                     <p className="text-3xl font-bold text-primary-700 print:text-black">{formatMoney(receipt.amount)} ج.س</p>
+                    <p className="mt-1 text-sm font-medium text-gray-800 print:text-black">{amountInWords(receipt.amount)}</p>
                 </div>
 
                 {receipt.allocations?.length > 0 && (

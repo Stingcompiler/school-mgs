@@ -235,6 +235,7 @@ def _school_info(school):
         'theme': page.theme if page else 'green',
         'phone': (page.phone if page and page.phone else school.phone) or '',
         'whatsapp': page.whatsapp if page else '',
+        'address': (page.address if page and page.address else school.address) or '',
     }
 
 

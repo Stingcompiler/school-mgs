@@ -6,6 +6,7 @@ import FeeSummary from '../components/common/FeeSummary';
 import portalApi from './api';
 import LoadError from '../components/common/LoadError';
 import { formatDate, formatMoney } from '../lib/format';
+import { amountInWords } from '../lib/amountWords';
 import { useTitle, Spinner, Money, ContactSchool } from './shared';
 
 export function PortalHome() {
@@ -211,6 +212,11 @@ export function PortalReceipt() {
                 )}
                 <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <p className="text-lg font-bold">{r.school.name}</p>
+                    {(r.school.address || r.school.phone) && (
+                        <p className="text-sm text-gray-700 print:text-black">
+                            {r.school.address}{r.school.address && r.school.phone && ' · '}{r.school.phone && <bdi dir="ltr">{r.school.phone}</bdi>}
+                        </p>
+                    )}
                     <p className="font-bold mt-1">إيصال استلام مبلغ</p>
                     <p className="text-sm text-gray-600 mt-2 print:text-black">رقم الإيصال: <bdi className="font-bold text-gray-900" dir="ltr">{r.number}</bdi></p>
                 </div>
@@ -224,8 +230,9 @@ export function PortalReceipt() {
                 <Row label="تاريخ الدفع" value={formatDate(r.paid_at)} />
                 <Row label="طريقة الدفع" value={r.method_display + (r.reference ? ` (${r.reference})` : '')} />
                 <div className="my-4 p-4 rounded-2xl bg-gray-50 text-center">
-                    <p className="text-sm text-gray-500">مبلغ هذه الدفعة</p>
+                    <p className="text-sm text-gray-600">مبلغ هذه الدفعة</p>
                     <p className="text-3xl font-extrabold text-gray-900">{formatMoney(r.amount)} ج.س</p>
+                    <p className="mt-1 text-sm text-gray-800">{amountInWords(r.amount)}</p>
                 </div>
                 {r.allocations.length > 0 && (
                     <div className="mb-3">
