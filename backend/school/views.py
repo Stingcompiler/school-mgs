@@ -420,9 +420,39 @@ class StudentViewSet(viewsets.ModelViewSet):
     role_map = {
         'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
-        'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,),
+        'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,), 'family': OFFICE_ROLES,
     }
     pagination_class = OptionalPagination
+
+    @action(detail=True)
+    def family(self, request, pk=None):
+        """
+        Brothers and sisters: students of this school with the same parent
+        phone (last 9 digits), within what this account may see, with what
+        each owes this year.
+        """
+        student = self.get_object()
+        key = digits_only(student.parent_phone)[-9:]
+        members = []
+        if len(key) == 9:
+            members = [s for s in Student.objects.filter(search_key__contains=key)
+                       if digits_only(s.parent_phone)[-9:] == key]
+        year = AcademicYear.get_current()
+        rows = []
+        for s in sorted(members, key=lambda m: m.name):
+            e = (Enrollment.objects.filter(student=s, academic_year=year).select_related('grade_level').first()
+                 if year else None)
+            rows.append({
+                'id': s.pk, 'name': s.name, 'student_code': s.student_code, 'is_self': s.pk == student.pk,
+                'grade': e.grade_level.name if e else None,
+                'enrollment_id': e.pk if e else None,
+                'remaining': e.totals()['remaining'] if e else Decimal('0'),
+            })
+        return Response({
+            'parent_name': student.parent_name, 'parent_phone': student.parent_phone,
+            'year': year.name if year else None, 'members': rows,
+            'total_remaining': sum((r['remaining'] for r in rows), Decimal('0')),
+        })
 
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -527,11 +557,22 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
         'list': ALL_ROLES, 'retrieve': ALL_ROLES,
-        'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR),
+        'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
     }
 
     def get_serializer_class(self):
         return EnrollmentDetailSerializer if self.action == 'retrieve' else EnrollmentSerializer
+
+    @action(detail=True, methods=['post'])
+    def discount(self, request, pk=None):
+        """A percentage off every tuition charge of this year (sibling, staff child, grant)."""
+        enrollment = self.get_object()
+        try:
+            percent = Decimal(latin_digits(str(request.data.get('percent', ''))).strip())
+        except Exception:
+            raise ValidationError({'percent': 'أدخل نسبة الخصم بالأرقام.'})
+        result = services.discount_tuition(enrollment, percent, str(request.data.get('reason', '')), request.user)
+        return Response({**result, 'enrollment': EnrollmentDetailSerializer(Enrollment.objects.get(pk=enrollment.pk)).data})
 
     def get_queryset(self):
         qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'student')
@@ -758,7 +799,26 @@ class ArrearsReportView(views.APIView):
             'overdue': sum((r['overdue'] for r in data), Decimal('0')),
             'students': len(data),
         }
-        return Response({'year': year.name, 'rows': data, 'totals': totals})
+        return Response({'year': year.name, 'rows': data, 'totals': totals, 'families': _families(data)})
+
+
+def _families(rows):
+    """
+    Arrears rows grouped by the parent's phone (last 9 digits, as the portal
+    does), so a father with three children is one call with one total.
+    """
+    groups = {}
+    for r in rows:
+        key = digits_only(r['parent_phone'])[-9:]
+        family = groups.setdefault(key if len(key) == 9 else f"student-{r['student_id']}", {
+            'parent_phone': r['parent_phone'], 'students': [],
+            'remaining': Decimal('0'), 'overdue': Decimal('0'),
+        })
+        family['students'].append({k: r[k] for k in ('student_id', 'student_name', 'student_code', 'grade_level_name',
+                                                    'remaining', 'overdue')})
+        family['remaining'] += r['remaining']
+        family['overdue'] += r['overdue']
+    return sorted(groups.values(), key=lambda f: (-f['overdue'], -f['remaining']))
 
 
 # --------------------------------------------------------------- results

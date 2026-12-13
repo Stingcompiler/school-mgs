@@ -223,6 +223,16 @@ class ApiService {
         return this.request(`/students/${id}/`);
     }
 
+    /** Siblings (same parent phone) with what each owes this year. */
+    getStudentFamily(id) {
+        return this.request(`/students/${id}/family/`);
+    }
+
+    /** { percent, reason }: a percentage off every tuition instalment of the enrollment. */
+    discountEnrollment(id, data) {
+        return this.request(`/enrollments/${id}/discount/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
     createStudent(data) {
         return this.request('/students/', {
             method: 'POST',

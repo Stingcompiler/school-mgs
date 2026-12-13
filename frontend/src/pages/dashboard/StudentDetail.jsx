@@ -7,6 +7,8 @@ import LoadError from '../../components/common/LoadError';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
+import FamilyPanel from '../../components/students/FamilyPanel';
+import TuitionDiscount from '../../components/students/TuitionDiscount';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
@@ -313,6 +315,11 @@ function StudentDetail() {
                                             <Plus className="w-4 h-4" /> مطالبة
                                         </button>
                                     )}
+                                    {isAdmin && canSeeFinance && Number(enrollment.totals.remaining) > 0 && (
+                                        <button data-write onClick={() => setModal({ type: 'percent', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
+                                            خصم بنسبة
+                                        </button>
+                                    )}
                                     {canEditStudent && enrollment.status === 'active' && (
                                         <button data-write onClick={() => setModal({ type: 'close', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-sm font-medium">
                                             قرار نهاية العام
@@ -394,6 +401,7 @@ function StudentDetail() {
 
                 {/* Sidebar */}
                 <div className="space-y-6 print:hidden">
+                    {canSeeFinance && <FamilyPanel studentId={student.id} />}
                     {canEditStudent && <PortalAccessCard studentId={student.id} studentName={student.name} />}
 
                     <section className="border-y border-gray-200 py-3">
@@ -448,6 +456,9 @@ function StudentDetail() {
                 message={modal?.charge ? `«${modal.charge.description}» — ${formatMoney(modal.charge.amount)} ج.س. تُحذف من حساب ${student.name} لهذا العام.` : ''}
                 confirmLabel="حذف المطالبة"
             />
+            {modal?.type === 'percent' && (
+                <TuitionDiscount enrollment={modal.enrollment} onClose={() => setModal(null)} onDone={closeModalAndReload} />
+            )}
             {modal?.type === 'pay' && (
                 <PaymentModal
                     student={student}
