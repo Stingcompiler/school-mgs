@@ -441,7 +441,8 @@ def report_card(student, year):
             'total': num_str(row['total']), 'max_total': num_str(row['max_total']),
             'percentage': row['percentage'], 'outcome': row['outcome'],
             'failed_subjects': row['failed_subjects'],
-            'rank': row['rank'], 'class_size': len(rows),
+            # Out of the ranked students of the same track, not the whole grade.
+            'rank': row['rank'], 'class_size': row['rank_of'],
         })
     return {
         'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},

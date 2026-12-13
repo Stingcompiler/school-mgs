@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { Plus, Ban } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { useAuth } from '../../../context/AuthContext';
-import { PAYMENT_METHODS, errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
+import { PAYMENT_METHODS, errorText, formatDate, formatMoney, parseNumber, smallInputClass } from '../../../lib/format';
 import { today, btn, Card, useStageOptions, StageSelect } from './ui';
 
 // --------------------------------------------------------------- expenses
@@ -24,6 +25,9 @@ export function ExpensesTab({ notify }) {
     const [filters, setFilters] = useState({ from: '', to: '', category: '', search: '' });
     const [form, setForm] = useState(emptyExpense());
     const [saving, setSaving] = useState(false);
+    const [voiding, setVoiding] = useState(null);  // the expense being cancelled
+    const [voidBusy, setVoidBusy] = useState(false);
+    const [voidError, setVoidError] = useState('');
 
     const loadCategories = () => {
         setCategoriesError('');
@@ -41,7 +45,7 @@ export function ExpensesTab({ notify }) {
         setSaving(true);
         try {
             await api.createExpense({
-                ...form, category: Number(form.category), amount: Number(form.amount), stage: form.stage ? Number(form.stage) : null,
+                ...form, category: Number(form.category), amount: parseNumber(form.amount), stage: form.stage ? Number(form.stage) : null,
             });
             notify('success', 'تم تسجيل المصروف');
             setForm({ ...emptyExpense(), category: form.category, stage: form.stage, spent_on: form.spent_on });
@@ -53,15 +57,19 @@ export function ExpensesTab({ notify }) {
         }
     };
 
-    const voidExpense = async (expense) => {
-        const reason = window.prompt(`سبب إلغاء مصروف «${expense.description}» (${formatMoney(expense.amount)} ج.س):`);
-        if (!reason?.trim()) return;
+    const voidExpense = (expense) => { setVoidError(''); setVoiding(expense); };
+    const confirmVoid = async (reason) => {
+        setVoidBusy(true);
+        setVoidError('');
         try {
-            await api.voidExpense(expense.id, reason);
+            await api.voidExpense(voiding.id, reason);
+            setVoiding(null);
             notify('success', 'أُلغي المصروف ويبقى ظاهراً في السجل');
             load();
         } catch (err) {
-            notify('error', errorText(err, 'تعذر الإلغاء'));
+            setVoidError(errorText(err, 'تعذر الإلغاء'));
+        } finally {
+            setVoidBusy(false);
         }
     };
 
@@ -70,6 +78,18 @@ export function ExpensesTab({ notify }) {
 
     return (
         <div className="space-y-6">
+            <ConfirmDialog
+                isOpen={!!voiding}
+                onClose={() => setVoiding(null)}
+                onConfirm={confirmVoid}
+                busy={voidBusy}
+                error={voidError}
+                isDestructive
+                title="إلغاء مصروف"
+                message={voiding ? `«${voiding.description}» — ${formatMoney(voiding.amount)} ج.س. يبقى في السجل مختوماً «ملغى» ولا يُحسب في المصروفات.` : ''}
+                reasonLabel="سبب الإلغاء (يُحفظ في السجل)"
+                confirmLabel="إلغاء المصروف"
+            />
             <Card title="تسجيل مصروف">
                 {categoriesError ? <LoadError message={categoriesError} onRetry={loadCategories} /> : (
                 <form onSubmit={submit} className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-end">

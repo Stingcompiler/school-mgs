@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowRight, Ban, Printer } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../../components/common/LoadError';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney } from '../../lib/format';
 
@@ -15,19 +16,18 @@ function ReceiptView() {
     const [error, setError] = useState('');
     const [voidError, setVoidError] = useState('');
     const [voiding, setVoiding] = useState(false);
+    const [asking, setAsking] = useState(false);
 
     // The receipt keeps its number; voiding marks it and reopens what it paid.
-    const voidReceipt = async () => {
-        const reason = window.prompt('سبب إلغاء الإيصال (يُحفظ في السجل ويظهر على الإيصال):');
-        if (reason === null) return;
-        if (!reason.trim()) { setVoidError('اذكر سبب الإلغاء.'); return; }
+    const voidReceipt = async (reason) => {
         setVoiding(true);
         setVoidError('');
         try {
-            const res = await api.voidPayment(receipt.payment, reason.trim());
+            const res = await api.voidPayment(receipt.payment, reason);
             setReceipt(res.receipt);
+            setAsking(false);
         } catch (err) {
-            setVoidError(err.message || 'تعذر إلغاء الإيصال');
+            setVoidError(errorText(err, 'تعذر إلغاء الإيصال'));
         } finally {
             setVoiding(false);
         }
@@ -63,8 +63,8 @@ function ReceiptView() {
                 </Link>
                 <div className="flex flex-wrap gap-2">
                     {hasRole('admin') && !receipt.voided_at && (
-                        <button data-write onClick={voidReceipt} disabled={voiding} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-600 font-medium disabled:opacity-50">
-                            <Ban className="w-4 h-4" /> {voiding ? 'جاري الإلغاء...' : 'إلغاء الإيصال'}
+                        <button data-write onClick={() => { setVoidError(''); setAsking(true); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-medium">
+                            <Ban className="w-4 h-4" /> إلغاء الإيصال
                         </button>
                     )}
                     <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium">
@@ -73,7 +73,18 @@ function ReceiptView() {
                 </div>
             </div>
 
-            {voidError && <div className="p-4 rounded-xl bg-red-50 text-red-600 print:hidden">{voidError}</div>}
+            <ConfirmDialog
+                isOpen={asking}
+                onClose={() => setAsking(false)}
+                onConfirm={voidReceipt}
+                busy={voiding}
+                error={voidError}
+                isDestructive
+                title={`إلغاء الإيصال رقم ${receipt.number}`}
+                message={`${receipt.student_name} · ${formatMoney(receipt.amount)} ج.س. يبقى الإيصال برقمه في السجل مختوماً «ملغى»، ويعود المبلغ مستحقاً على الطالب.`}
+                reasonLabel="سبب الإلغاء (يُحفظ في السجل ويظهر على الإيصال)"
+                confirmLabel={`إلغاء الإيصال رقم ${receipt.number}`}
+            />
 
             {receipt.voided_at && (
                 <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">

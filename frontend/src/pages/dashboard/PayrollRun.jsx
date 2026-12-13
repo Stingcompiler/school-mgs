@@ -4,8 +4,9 @@ import { ArrowRight, CheckCircle2, Banknote, Printer, Undo2, Trash2, Plus } from
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import LoadError from '../../components/common/LoadError';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import {
-    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, parseNumber,
+    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, countOf, errorText, formatDate, formatMoney, monthLabel, parseNumber, smallInputClass,
 } from '../../lib/format';
 
 const FIELDS = [
@@ -26,6 +27,7 @@ function PayrollRun() {
     const [addId, setAddId] = useState('');
     const [toast, setToast] = useState(null);
     const [loadError, setLoadError] = useState('');
+    const [paying, setPaying] = useState(null);  // { method, paid_on } while the pay dialog is open
 
     const notify = (type, message) => {
         setToast({ type, message });
@@ -82,17 +84,13 @@ function PayrollRun() {
         }
     };
 
-    const pay = () => {
-        const choices = PAYMENT_METHODS.map((m, i) => `${i + 1}- ${m.label}`).join('  ');
-        const pick = window.prompt(`تأكيد صرف ${formatMoney(run.totals.net)} ج.س.\nطريقة الصرف: ${choices}`, '1');
-        if (pick === null) return;
-        // A typo must not silently record «نقداً» for the whole month.
-        const method = PAYMENT_METHODS[parseNumber(pick) - 1]?.value;
-        if (!method) {
-            notify('error', `اكتب رقم طريقة الصرف (1 إلى ${PAYMENT_METHODS.length}).`);
-            return;
-        }
-        act('pay', { method }, 'سُجّل صرف الرواتب');
+    // The whole month's net is recorded at once: method and date are chosen,
+    // not typed, so a slip cannot record the wrong one.
+    // Today in Khartoum (an ISO date from UTC would be yesterday just after midnight).
+    const pay = () => setPaying({ method: 'cash', paid_on: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date()) });
+    const confirmPay = async () => {
+        await act('pay', paying, 'سُجّل صرف الرواتب');
+        setPaying(null);
     };
 
     const removeLine = async (line) => {
@@ -130,6 +128,35 @@ function PayrollRun() {
 
     return (
         <div className="space-y-6">
+            <ConfirmDialog
+                isOpen={!!paying}
+                onClose={() => setPaying(null)}
+                onConfirm={confirmPay}
+                title="تسجيل صرف الرواتب"
+                message={`صافي ${title}: ${formatMoney(run.totals.net)} ج.س لـ ${countOf(run.lines.length, ['موظف واحد', 'موظفَين', 'موظفين', 'موظفاً'])}. بعد التسجيل يُقفل الكشف.`}
+                confirmLabel={`تسجيل صرف ${formatMoney(run.totals.net)} ج.س`}
+            >
+                {paying && (
+                    <div className="space-y-3">
+                        <fieldset>
+                            <legend className="block text-gray-700 font-medium mb-2">طريقة الصرف</legend>
+                            <div className="flex flex-wrap gap-2">
+                                {PAYMENT_METHODS.map((m) => (
+                                    <label key={m.value} className={`cursor-pointer rounded-xl px-3 py-2 text-sm ring-1 ${paying.method === m.value ? 'bg-primary-50 ring-primary-600 font-bold text-primary-800' : 'ring-gray-300 text-gray-700'}`}>
+                                        <input type="radio" name="pay-method" value={m.value} checked={paying.method === m.value}
+                                            onChange={() => setPaying({ ...paying, method: m.value })} className="sr-only" />
+                                        {m.label}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        <label className="block text-gray-700 font-medium">تاريخ الصرف
+                            <input type="date" value={paying.paid_on} onChange={(e) => setPaying({ ...paying, paid_on: e.target.value })}
+                                className={`${smallInputClass} mt-1`} />
+                        </label>
+                    </div>
+                )}
+            </ConfirmDialog>
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
             <div className="hidden print:block text-center">

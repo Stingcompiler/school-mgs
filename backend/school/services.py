@@ -8,6 +8,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import F, Max, Sum
 from django.utils import timezone
+
+from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
 from .models import (
@@ -189,8 +191,18 @@ def _outstanding_charges(enrollment):
 
 
 @transaction.atomic
+def _reference_in_use(enrollment, reference):
+    """
+    Live payments of the whole school (every stage, whoever may see them)
+    that already carry this Bankak/bank reference.
+    """
+    return (Payment._base_manager.filter(enrollment__student__school_id=enrollment.student.school_id,
+                                         reference=reference, voided_at__isnull=True)
+            .exclude(method='cash').select_related('enrollment__student', 'receipt').order_by('paid_at'))
+
+
 def record_payment(enrollment, amount, method='cash', reference='', notes='',
-                   charge=None, user=None, paid_at=None):
+                   charge=None, user=None, paid_at=None, allow_reused_reference=False):
     """
     Record a payment and allocate it to the enrollment's charges, the chosen
     charge first and then the oldest due. A payment may cover part of a
@@ -203,8 +215,23 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     amount = Decimal(amount)
     if amount <= 0:
         raise ValidationError({'amount': 'المبلغ يجب أن يكون أكبر من صفر.'})
-    if method != 'cash' and not (reference or '').strip():
+    reference = latin_digits(reference).strip()
+    if method != 'cash' and not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
+    # The same transfer recorded twice is money counted twice. One transfer
+    # can still pay for several brothers and sisters: the cashier confirms.
+    if method != 'cash' and not allow_reused_reference:
+        earlier = list(_reference_in_use(enrollment, reference)[:3])
+        if earlier:
+            p = earlier[0]
+            number = getattr(getattr(p, 'receipt', None), 'number', None)
+            raise ValidationError({
+                'reference': (f'رقم العملية {reference} مسجّل من قبل'
+                              f'{f" في الإيصال رقم {number}" if number else ""} للطالب {p.enrollment.student.name}'
+                              f' ({p.amount:,.0f} ج.س، {timezone.localtime(p.paid_at):%Y/%m/%d}). '
+                              'إن كان التحويل نفسه يغطي أكثر من طالب فأكّد التسجيل، وإلا فراجع رقم العملية.'),
+                'reference_used': True,
+            })
     if charge is not None and charge.enrollment_id != enrollment.pk:
         raise ValidationError({'charge_id': 'هذه المطالبة لا تخص هذا القيد.'})
 
@@ -225,7 +252,7 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         enrollment=enrollment,
         amount=amount,
         method=method,
-        reference=(reference or '').strip(),
+        reference=reference,
         notes=notes or '',
         paid_at=paid_at or timezone.now(),
         received_by=user,

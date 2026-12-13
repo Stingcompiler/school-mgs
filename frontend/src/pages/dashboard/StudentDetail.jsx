@@ -4,6 +4,7 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import FeeSummary from '../../components/common/FeeSummary';
 import LoadError from '../../components/common/LoadError';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import {
@@ -97,11 +98,11 @@ function StudentDetail() {
     };
 
     const handleDeleteCharge = async (charge) => {
-        if (!window.confirm(`حذف المطالبة «${charge.description}»؟`)) return;
         try {
             await api.deleteCharge(charge.id);
             closeModalAndReload('تم حذف المطالبة');
         } catch (err) {
+            setModal(null);
             showToast('error', errorText(err, 'تعذر حذف المطالبة'));
         }
     };
@@ -371,7 +372,7 @@ function StudentDetail() {
                                                                                 <Percent className="w-4 h-4" />
                                                                             </button>
                                                                             {Number(c.paid) === 0 && (
-                                                                                <button data-write title="حذف" aria-label="حذف المطالبة" onClick={() => handleDeleteCharge(c)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500">
+                                                                                <button data-write title="حذف" aria-label="حذف المطالبة" onClick={() => setModal({ type: 'deleteCharge', charge: c })} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500">
                                                                                     <Trash2 className="w-4 h-4" />
                                                                                 </button>
                                                                             )}
@@ -438,6 +439,15 @@ function StudentDetail() {
                 </div>
             </div>
 
+            <ConfirmDialog
+                isOpen={modal?.type === 'deleteCharge'}
+                onClose={() => setModal(null)}
+                onConfirm={() => handleDeleteCharge(modal.charge)}
+                isDestructive
+                title="حذف المطالبة"
+                message={modal?.charge ? `«${modal.charge.description}» — ${formatMoney(modal.charge.amount)} ج.س. تُحذف من حساب ${student.name} لهذا العام.` : ''}
+                confirmLabel="حذف المطالبة"
+            />
             {modal?.type === 'pay' && (
                 <PaymentModal
                     student={student}

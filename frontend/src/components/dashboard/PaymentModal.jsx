@@ -26,6 +26,9 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     const [notes, setNotes] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    // The server's note that this Bankak/bank number was used before; the
+    // cashier either fixes the number or confirms one transfer for several students.
+    const [reused, setReused] = useState('');
 
     const remaining = Number(enrollment?.totals.remaining || 0);
 
@@ -43,8 +46,11 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
         if (c) setAmount(Number(c.remaining));
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const typed = parseNumber(amount);
+    const amountOk = !Number.isNaN(typed) && typed > 0;
+
+    const handleSubmit = async (e, allowReused = false) => {
+        e?.preventDefault();
         setError('');
         if (!enrollment) return;
         const value = parseNumber(amount);
@@ -69,10 +75,12 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                 reference: reference.trim(),
                 notes,
                 charge_id: chargeId ? Number(chargeId) : null,
+                allow_reused_reference: allowReused,
             });
             onSuccess(result);
         } catch (err) {
-            setError(errorText(err, 'فشل تسجيل الدفعة'));
+            if (err.data?.reference_used) setReused(errorText(err, ''));
+            else setError(errorText(err, 'تعذر تسجيل الدفعة'));
         } finally {
             setLoading(false);
         }
@@ -80,15 +88,15 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-in">
-            <div className="bg-white rounded-2xl w-full max-w-md dialog-in max-h-[95vh] overflow-y-auto">
+            <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="bg-white rounded-2xl shadow-lg w-full max-w-md dialog-in max-h-[95vh] overflow-y-auto">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-primary-700 flex items-center justify-center">
                             <CreditCard className="w-5 h-5 text-white" />
                         </div>
                         <div>
-                            <h2 className="font-bold text-gray-800">تسجيل دفعة</h2>
-                            <p className="text-sm text-gray-500">{student.name}</p>
+                            <h2 id="pay-title" className="font-bold text-gray-800">تسجيل دفعة</h2>
+                            <p className="text-sm text-gray-600">{student.name}</p>
                         </div>
                     </div>
                     <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 transition-colors" aria-label="إغلاق">
@@ -106,15 +114,15 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
 
                     {payable.length === 0 ? (
                         <div className="text-center py-8">
-                            <p className="font-bold text-green-700">لا توجد مبالغ مستحقة ✓</p>
-                            <p className="text-gray-500 mt-2">جميع مطالبات هذا الطالب مسددة</p>
+                            <p className="font-bold text-green-700">لا توجد مبالغ مستحقة</p>
+                            <p className="text-gray-600 mt-2">جميع مطالبات هذا الطالب مسددة</p>
                         </div>
                     ) : (
                         <>
                             {payable.length > 1 && (
                                 <div>
-                                    <label className="block text-gray-700 font-medium mb-2">العام الدراسي</label>
-                                    <select value={enrollmentId ?? ''} onChange={(e) => selectEnrollment(e.target.value)} className={inputClass}>
+                                    <label htmlFor="pay-year" className="block text-gray-700 font-medium mb-2">العام الدراسي</label>
+                                    <select id="pay-year" value={enrollmentId ?? ''} onChange={(e) => selectEnrollment(e.target.value)} className={inputClass}>
                                         {payable.map((e) => (
                                             <option key={e.id} value={e.id}>
                                                 {e.academic_year_name} — {e.grade_level_name} (متبقي {formatMoney(e.totals.remaining)})
@@ -125,13 +133,13 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                             )}
 
                             <div className="p-4 rounded-xl bg-gray-50 flex justify-between text-sm">
-                                <span className="text-gray-500">المتبقي على {enrollment?.academic_year_name}</span>
+                                <span className="text-gray-600">المتبقي على {enrollment?.academic_year_name}</span>
                                 <span className="font-bold text-red-500">{formatMoney(remaining)} ج.س</span>
                             </div>
 
                             <div>
-                                <label className="block text-gray-700 font-medium mb-2">تُسدد عن</label>
-                                <select value={chargeId} onChange={(e) => selectCharge(e.target.value)} className={inputClass}>
+                                <label htmlFor="pay-charge" className="block text-gray-700 font-medium mb-2">تُسدد عن</label>
+                                <select id="pay-charge" value={chargeId} onChange={(e) => selectCharge(e.target.value)} className={inputClass}>
                                     <option value="">الأقدم استحقاقاً أولاً</option>
                                     {openCharges.map((c) => (
                                         <option key={c.id} value={c.id}>
@@ -142,37 +150,43 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                             </div>
 
                             <div>
-                                <label className="block text-gray-700 font-medium mb-2">المبلغ (ج.س)</label>
+                                <label htmlFor="pay-amount" className="block text-gray-700 font-medium mb-2">المبلغ (ج.س)</label>
                                 <input
-                                    type="text" inputMode="decimal"
+                                    id="pay-amount"
+                                    type="text" inputMode="decimal" dir="ltr"
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
-                                    min="1"
-                                    step="0.01"
-                                    max={remaining}
                                     required
+                                    aria-describedby="pay-amount-read"
                                     className={inputClass}
                                 />
-                                <p className="text-xs text-gray-500 mt-1">يمكن دفع جزء من القسط؛ يبقى الباقي مستحقاً.</p>
+                                {/* Large amounts: 150000 and 1500000 look alike while typing. */}
+                                <p id="pay-amount-read" aria-live="polite" className="mt-1 text-sm">
+                                    {amount === '' ? <span className="text-gray-600">يمكن دفع جزء من القسط؛ يبقى الباقي مستحقاً.</span>
+                                        : amountOk ? <>المبلغ: <bdi className="font-bold text-gray-900">{formatMoney(typed)} ج.س</bdi>
+                                            {typed > remaining && <span className="text-red-700"> — أكبر من المتبقي</span>}</>
+                                            : <span className="text-red-700">اكتب المبلغ بالأرقام.</span>}
+                                </p>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-gray-700 font-medium mb-2">طريقة الدفع</label>
-                                    <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
+                                    <label htmlFor="pay-method" className="block text-gray-700 font-medium mb-2">طريقة الدفع</label>
+                                    <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                                         {PAYMENT_METHODS.map((m) => (
                                             <option key={m.value} value={m.value}>{m.label}</option>
                                         ))}
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-gray-700 font-medium mb-2">
+                                    <label htmlFor="pay-reference" className="block text-gray-700 font-medium mb-2">
                                         رقم العملية {method !== 'cash' && <span className="text-red-500">*</span>}
                                     </label>
                                     <input
-                                        type="text"
+                                        id="pay-reference"
+                                        type="text" dir="ltr"
                                         value={reference}
-                                        onChange={(e) => setReference(e.target.value)}
+                                        onChange={(e) => { setReference(e.target.value); setReused(''); }}
                                         disabled={method === 'cash'}
                                         className={`${inputClass} disabled:bg-gray-50`}
                                     />
@@ -180,17 +194,34 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                             </div>
 
                             <div>
-                                <label className="block text-gray-700 font-medium mb-2">ملاحظات</label>
-                                <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="اختياري" />
+                                <label htmlFor="pay-notes" className="block text-gray-700 font-medium mb-2">ملاحظات</label>
+                                <input id="pay-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="اختياري" />
                             </div>
 
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {loading ? 'جاري التسجيل...' : 'تسجيل الدفعة وإصدار الإيصال'}
-                            </button>
+                            {reused ? (
+                                <div role="alert" className="space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                                    <p>{reused}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button type="button" disabled={loading} onClick={() => handleSubmit(null, true)}
+                                            className="rounded-xl bg-primary-700 px-4 py-2 font-bold text-white disabled:opacity-50">
+                                            نعم، التحويل نفسه لأكثر من طالب
+                                        </button>
+                                        <button type="button" onClick={() => { setReused(''); document.getElementById('pay-reference')?.focus(); }}
+                                            className="rounded-xl bg-white px-4 py-2 font-bold ring-1 ring-amber-300">
+                                            تعديل رقم العملية
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {loading ? 'جارٍ التسجيل...'
+                                        : amountOk ? `تسجيل ${formatMoney(typed)} ج.س وإصدار الإيصال` : 'تسجيل الدفعة وإصدار الإيصال'}
+                                </button>
+                            )}
                         </>
                     )}
                 </form>
