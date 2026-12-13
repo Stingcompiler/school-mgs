@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Laptop, Smartphone, Tablet } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
-import { LOCALE, formatMoney } from '../../lib/format';
+import { LOCALE, errorText, formatMoney } from '../../lib/format';
 
 const PERIODS = [
     { days: 1, label: 'اليوم' },
@@ -53,13 +54,15 @@ function PlatformAnalytics() {
     const [days, setDays] = useState(30);
     const [section, setSection] = useState('');
     const [data, setData] = useState(null);
-    const [error, setError] = useState(false);
+    const [error, setError] = useState(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         if (!isPlatformAdmin) return;
-        setError(false);
-        api.getPlatformAnalytics(days, section).then(setData).catch(() => setError(true));
-    }, [days, section, isPlatformAdmin]);
+        setError(null);
+        api.getPlatformAnalytics(days, section).then(setData)
+            .catch((err) => setError(errorText(err, 'تعذر تحميل الإحصائيات')));
+    }, [days, section, isPlatformAdmin, attempt]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
 
@@ -90,8 +93,9 @@ function PlatformAnalytics() {
                 </div>
             </div>
 
-            {error && <p className="text-red-600">تعذر تحميل الإحصائيات.</p>}
-            {data ? <Report data={data} /> : !error && <p className="text-gray-500">جاري التحميل...</p>}
+            {/* A failed load must not leave the previous period's figures looking current. */}
+            {error ? <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
+                : data ? <Report data={data} /> : <p className="text-gray-500">جاري التحميل...</p>}
         </div>
     );
 }

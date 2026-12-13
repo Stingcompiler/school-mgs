@@ -16,7 +16,7 @@ function ExamSheet() {
     const { schoolName } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
-    const { hasRole } = useAuth();
+    const { hasRole, readOnly } = useAuth();
     const isAdmin = hasRole('admin');
     const isStaff = hasRole('admin', 'academic');
     const isTeacher = hasRole('teacher');
@@ -95,7 +95,8 @@ function ExamSheet() {
     }
 
     const { exam, subjects, rows, missing, events } = sheet;
-    const editing = sheet.can_edit;
+    // An expired subscription keeps the sheet readable and printable only.
+    const editing = sheet.can_edit && !readOnly;
     const wasReopened = events.some((e) => e.action === 'reopened');
 
     const save = async () => {

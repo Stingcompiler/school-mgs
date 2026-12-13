@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { AlertTriangle, Inbox, Plus } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
 import { LOCALE, PLATFORM_EVENT_LABELS, SUBSCRIPTION_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, smallInputClass } from '../../lib/format';
 
@@ -50,6 +51,7 @@ function Platform() {
     const [tab, setTab] = useState('overview');
     const [data, setData] = useState(null);
     const [plans, setPlans] = useState([]);
+    const [failed, setFailed] = useState(null);
     const [toast, setToast] = useState(null);
 
     const notify = (type, message) => {
@@ -57,13 +59,20 @@ function Platform() {
         setTimeout(() => setToast(null), 5000);
     };
 
+    // Once the console is on screen, a failed refresh after an action only warns; the figures stay.
     const load = () => Promise.all([api.getPlatformOverview(), api.getPlans()])
         .then(([overview, planList]) => { setData(overview); setPlans(planList); })
-        .catch(() => notify('error', 'تعذر تحميل لوحة التشغيل'));
+        .catch((err) => {
+            const message = errorText(err, 'تعذر تحميل لوحة التشغيل');
+            if (data) notify('error', message);
+            else setFailed(message);
+        });
+    const retry = () => { setFailed(null); load(); };
 
     useEffect(() => { if (isPlatformAdmin) load(); }, [isPlatformAdmin]);
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
+    if (!data && failed) return <LoadError message={failed} onRetry={retry} />;
     if (!data) return <div className="p-10 text-center text-gray-500">جاري التحميل...</div>;
 
     return (

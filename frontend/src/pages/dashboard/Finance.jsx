@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import { FileText, AlertTriangle, Printer } from 'lucide-react';
-import { formatDate, formatMoney } from '../../lib/format';
+import { errorText, formatDate, formatMoney } from '../../lib/format';
+import LoadError from '../../components/common/LoadError';
 
 function Finance() {
     const [tab, setTab] = useState('receipts');
@@ -14,19 +15,22 @@ function Finance() {
     const [gradeId, setGradeId] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
+    const retry = () => setAttempt((n) => n + 1);
 
     useEffect(() => {
         api.getGradeLevels(true).then(setGrades).catch(() => {});
+        setError('');
         api.getAcademicYears().then((y) => {
             setYears(y);
             const current = y.find((x) => x.is_current) || y[0];
             setYearId(current ? String(current.id) : '');
             if (!current) setLoading(false);
-        }).catch(() => {
-            setError('تعذر تحميل الأعوام الدراسية');
+        }).catch((err) => {
+            setError(errorText(err, 'تعذر تحميل الأعوام الدراسية'));
             setLoading(false);
         });
-    }, []);
+    }, [attempt]);
 
     useEffect(() => {
         if (!yearId) return;
@@ -35,8 +39,10 @@ function Finance() {
         const load = tab === 'receipts'
             ? api.getReceipts({ year: yearId }).then(setReceipts)
             : api.getArrears({ year: yearId, ...(gradeId ? { grade: gradeId } : {}) }).then(setArrears);
-        load.catch(() => setError('تعذر تحميل البيانات')).finally(() => setLoading(false));
-    }, [tab, yearId, gradeId]);
+        // Totals and "nothing owed" are drawn only from data that loaded.
+        load.catch((err) => setError(errorText(err, tab === 'receipts' ? 'تعذر تحميل الإيصالات' : 'تعذر تحميل المتأخرات')))
+            .finally(() => setLoading(false));
+    }, [tab, yearId, gradeId, attempt]);
 
     // Voided receipts stay listed but are not money collected.
     const collected = receipts.reduce((sum, r) => sum + (r.voided_at ? 0 : Number(r.amount)), 0);
@@ -79,8 +85,7 @@ function Finance() {
                 )}
             </div>
 
-            {error && <div className="p-4 rounded-xl bg-red-50 text-red-600">{error}</div>}
-
+            {error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
@@ -168,7 +173,7 @@ function Finance() {
                             </p>
                         </div>
                         {!arrears?.rows.length ? (
-                            <p className="text-center text-gray-500 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف ✓' : 'لا توجد مبالغ مستحقة في هذا العام ✓'}</p>
+                            <p className="text-center text-gray-500 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف' : 'لا توجد مبالغ مستحقة في هذا العام'}</p>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full">
@@ -203,6 +208,7 @@ function Finance() {
                     </>
                 )}
             </div>
+            )}
         </div>
     );
 }

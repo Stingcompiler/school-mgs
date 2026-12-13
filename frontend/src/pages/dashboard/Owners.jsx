@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { KeyRound, UserCog } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate } from '../../lib/format';
 
@@ -13,6 +14,7 @@ import { errorText, formatDate } from '../../lib/format';
 function Owners() {
     const { isPlatformAdmin } = useAuth();
     const [owners, setOwners] = useState(null);
+    const [failed, setFailed] = useState(null);
     const [search, setSearch] = useState('');
     const [result, setResult] = useState(null);
     const [toast, setToast] = useState(null);
@@ -21,7 +23,13 @@ function Owners() {
         setTimeout(() => setToast(null), 4000);
     };
 
-    const load = () => api.getOwners().then(setOwners).catch(() => notify('error', 'تعذر تحميل الحسابات'));
+    // Once the list is on screen, a failed refresh only warns; the list stays.
+    const load = () => api.getOwners().then(setOwners).catch((err) => {
+        const message = errorText(err, 'تعذر تحميل الحسابات');
+        if (owners) notify('error', message);
+        else setFailed(message);
+    });
+    const retry = () => { setFailed(null); load(); };
     useEffect(() => {
         if (!isPlatformAdmin) return;
         load();
@@ -73,7 +81,7 @@ function Owners() {
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم الحساب أو المدرسة"
                     aria-label="بحث في حسابات الملاك"
                     className="w-full sm:w-80 px-3 py-2 rounded-lg border border-gray-200 text-sm mb-4 placeholder:text-gray-600" />
-                {owners === null ? (
+                {owners === null && failed ? <LoadError message={failed} onRetry={retry} /> : owners === null ? (
                     <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-500 border-t-transparent" /></div>
                 ) : shown.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد حسابات.</p> : (
                     <div className="divide-y divide-gray-100">

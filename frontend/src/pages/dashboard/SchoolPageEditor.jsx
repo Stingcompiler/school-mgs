@@ -51,10 +51,10 @@ function ImageSlot({ kind, label, url, wide, onUpload, onRemove, busy }) {
                 {busy && <div className="absolute inset-0 bg-white/70 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary-600" /></div>}
             </div>
             <div className="flex gap-2 mt-2">
-                <button type="button" onClick={() => input.current?.click()} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm hover:bg-gray-200">
+                <button data-write type="button" onClick={() => input.current?.click()} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm hover:bg-gray-200">
                     {url ? 'تغيير' : 'رفع صورة'}
                 </button>
-                {url && <button type="button" onClick={onRemove} className="px-3 py-1.5 rounded-lg text-red-600 text-sm hover:bg-red-50">حذف</button>}
+                {url && <button data-write type="button" onClick={onRemove} className="px-3 py-1.5 rounded-lg text-red-600 text-sm hover:bg-red-50">حذف</button>}
             </div>
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onUpload(kind, f); }} />

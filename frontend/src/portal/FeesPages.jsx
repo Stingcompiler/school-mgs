@@ -4,6 +4,7 @@ import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowRight, Award, ChevronLeft, FileText, Printer } from 'lucide-react';
 import FeeSummary from '../components/common/FeeSummary';
 import portalApi from './api';
+import LoadError from '../components/common/LoadError';
 import { formatDate, formatMoney } from '../lib/format';
 import { useTitle, Spinner, Money, ContactSchool } from './shared';
 
@@ -74,14 +75,15 @@ export function PortalFees() {
     const [enrollmentId, setEnrollmentId] = useState('');
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     useTitle(`الرسوم · ${school.name}`);
 
     useEffect(() => {
         setError('');
         portalApi.fees(studentId, enrollmentId).then(setData).catch((e) => setError(e.message));
-    }, [studentId, enrollmentId]);
+    }, [studentId, enrollmentId, attempt]);
 
-    if (error) return <p className="bg-white rounded-3xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;;
     if (!data) return <Spinner />;
     const e = data.enrollment;
     return (
@@ -177,10 +179,14 @@ export function PortalReceipt() {
     const { receiptId } = useParams();
     const [r, setR] = useState(null);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     useTitle(`إيصال · ${school.name}`);
-    useEffect(() => { portalApi.receipt(receiptId).then(setR).catch((e) => setError(e.message)); }, [receiptId]);
+    useEffect(() => {
+        setError('');
+        portalApi.receipt(receiptId).then(setR).catch((e) => setError(e.message));
+    }, [receiptId, attempt]);
 
-    if (error) return <p className="bg-white rounded-3xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;;
     if (!r) return <Spinner />;
     const Row = ({ label, value }) => (
         <div className="flex justify-between gap-4 py-2 border-b border-gray-100 text-sm">

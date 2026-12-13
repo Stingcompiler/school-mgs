@@ -19,7 +19,7 @@ function PayrollRun() {
     const { schoolName } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
-    const { hasRole } = useAuth();
+    const { hasRole, readOnly } = useAuth();
     const isAdmin = hasRole('admin');
     const [run, setRun] = useState(null);
     const [employees, setEmployees] = useState([]);
@@ -203,6 +203,7 @@ function PayrollRun() {
                                                 type="number"
                                                 min="0"
                                                 defaultValue={Number(line[f.key])}
+                                                readOnly={readOnly}
                                                 onBlur={(e) => saveField(line, f.key, e.target.value)}
                                                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                                                 aria-label={`${line.employee_name} — ${f.label}`}

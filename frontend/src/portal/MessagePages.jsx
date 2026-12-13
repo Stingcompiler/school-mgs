@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowRight, MessageSquare, Paperclip, Plus, Send } from 'lucide-react';
 import portalApi from './api';
+import LoadError from '../components/common/LoadError';
 import { formatDate } from '../lib/format';
 import { openBlob } from '../lib/openBlob';
 import { field, useTitle, Spinner, NotifyCard, AttachInput } from './shared';
@@ -15,10 +16,14 @@ export function PortalMessages() {
     const { school, theme } = useOutletContext();
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     useTitle(`الرسائل · ${school.name}`);
-    useEffect(() => { portalApi.conversations().then(setData).catch((e) => setError(e.message)); }, []);
+    useEffect(() => {
+        setError('');
+        portalApi.conversations().then(setData).catch((e) => setError(e.message));
+    }, [attempt]);
 
-    if (error) return <p className="bg-white rounded-3xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;
     if (!data) return <Spinner />;
     return (
         <div className="space-y-5">
@@ -202,7 +207,7 @@ export function PortalConversation() {
         }
     };
 
-    if (error) return <p className="bg-white rounded-3xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => { setError(''); load(); }} />;
     if (!c) return <Spinner />;
     return (
         <div className="space-y-4">

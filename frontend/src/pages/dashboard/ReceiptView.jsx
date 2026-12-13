@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowRight, Ban, Printer } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
-import { formatDate, formatMoney } from '../../lib/format';
+import { errorText, formatDate, formatMoney } from '../../lib/format';
 
 /** A single receipt, laid out for printing. */
 function ReceiptView() {
@@ -32,11 +33,13 @@ function ReceiptView() {
         }
     };
 
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
-        api.getReceipt(id).then(setReceipt).catch(() => setError('تعذر تحميل الإيصال'));
-    }, [id]);
+        setError('');
+        api.getReceipt(id).then(setReceipt).catch((err) => setError(errorText(err, 'تعذر تحميل الإيصال')));
+    }, [id, attempt]);
 
-    if (error) return <p className="text-center text-red-600 py-16">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;
     if (!receipt) {
         return (
             <div className="flex items-center justify-center h-64">

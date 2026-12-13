@@ -146,6 +146,7 @@ export function countOf(n, forms) {
 /** Error text from an api call, or the fallback for generic failures. */
 export function errorText(error, fallback) {
     const message = error?.message;
+    if (message === 'Session expired') return 'انتهت جلستك. سجّل الدخول مرة أخرى.';
     return message && message !== 'An error occurred' ? message : fallback;
 }
 

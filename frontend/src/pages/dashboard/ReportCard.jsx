@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Printer } from 'lucide-react';
 import api from '../../api';
+import LoadError from '../../components/common/LoadError';
 import { useAuth } from '../../context/AuthContext';
 import { OUTCOME_LABELS, formatDate, formatMark } from '../../lib/format';
 
@@ -27,12 +28,14 @@ function ReportCard() {
         }).catch(() => {});
     }, [id]);
 
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         setCard(null);
+        setError('');
         api.getReportCard(id, year).then(setCard).catch(() => setError('تعذر تحميل كشف الدرجات'));
-    }, [id, year]);
+    }, [id, year, attempt]);
 
-    if (error) return <p className="text-center text-red-600 py-16">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;
     if (!card) {
         return (
             <div className="flex items-center justify-center h-64">

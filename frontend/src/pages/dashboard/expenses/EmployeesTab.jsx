@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
 import { errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
 import { today, btn, Card, useStageOptions, StageSelect } from './ui';
@@ -14,13 +15,24 @@ export function EmployeesTab({ notify }) {
     const { hasRole } = useAuth();
     const stages = useStageOptions();
     const [employees, setEmployees] = useState([]);
-    const [advances, setAdvances] = useState([]);
+    // null until loaded, so a failed or pending load never reads «لا توجد سلف».
+    const [advances, setAdvances] = useState(null);
+    const [employeesError, setEmployeesError] = useState('');
+    const [advancesError, setAdvancesError] = useState('');
     const [form, setForm] = useState(emptyEmployee());
     const [advance, setAdvance] = useState({ employee: '', amount: '', monthly_deduction: '', given_on: today(), method: 'cash', notes: '' });
 
+    const loadEmployees = () => {
+        setEmployeesError('');
+        api.getEmployees().then(setEmployees).catch((err) => setEmployeesError(errorText(err, 'تعذر تحميل الموظفين')));
+    };
+    const loadAdvances = () => {
+        setAdvancesError('');
+        api.getAdvances().then(setAdvances).catch((err) => setAdvancesError(errorText(err, 'تعذر تحميل السلف')));
+    };
     const load = () => {
-        api.getEmployees().then(setEmployees).catch(() => notify('error', 'تعذر تحميل الموظفين'));
-        api.getAdvances().then(setAdvances).catch(() => {});
+        loadEmployees();
+        loadAdvances();
     };
     useEffect(load, []);
 
@@ -66,6 +78,7 @@ export function EmployeesTab({ notify }) {
         <div className="space-y-6">
             <Card title="الموظفون">
                 <p className="text-sm text-gray-500 mb-4">كل من يتقاضى راتباً من المدرسة. الموظف المغادر يُوقف ولا يُحذف حفاظاً على سجل رواتبه.</p>
+                {employeesError ? <LoadError message={employeesError} onRetry={loadEmployees} /> : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
@@ -89,11 +102,11 @@ export function EmployeesTab({ notify }) {
                                         </div>
                                     </td>
                                     <td className="py-2">
-                                        <button onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
+                                        <button data-write onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
                                     </td>
                                     <td className={`py-2 ${Number(emp.advance_balance) > 0 ? 'text-amber-700 font-medium' : ''}`}>{formatMoney(emp.advance_balance)}</td>
                                     <td className="py-2 text-left">
-                                        <button
+                                        <button data-write
                                             onClick={() => run(() => api.saveEmployee({ id: emp.id, is_active: !emp.is_active }), emp.is_active ? 'أُوقف الموظف' : 'أُعيد تفعيل الموظف')}
                                             className="text-xs px-3 py-1 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200"
                                         >
@@ -105,6 +118,7 @@ export function EmployeesTab({ notify }) {
                         </tbody>
                     </table>
                 </div>
+                )}
                 <form onSubmit={addEmployee} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 lg:grid-cols-6 gap-3 items-end">
                     <label className="text-sm text-gray-600 col-span-2">الاسم
                         <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
@@ -147,6 +161,7 @@ export function EmployeesTab({ notify }) {
                     </label>
                     <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> سلفة</button>
                 </form>
+                {advancesError ? <LoadError message={advancesError} onRetry={loadAdvances} /> : advances && (
                 <div className="divide-y divide-gray-100 text-sm">
                     {advances.length === 0 && <p className="text-gray-500">لا توجد سلف.</p>}
                     {advances.map((a) => (
@@ -156,7 +171,7 @@ export function EmployeesTab({ notify }) {
                                 <span className="text-gray-500"> · {formatDate(a.given_on)} · {a.method_display} · {a.created_by_name}</span>
                             </span>
                             {hasRole('admin') && (
-                                <button
+                                <button data-write
                                     onClick={() => window.confirm('حذف السلفة؟ يُسمح فقط إن لم يبدأ خصمها.') && run(() => api.deleteAdvance(a.id), 'حُذفت السلفة')}
                                     title="حذف" className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
                                 >
@@ -166,6 +181,7 @@ export function EmployeesTab({ notify }) {
                         </div>
                     ))}
                 </div>
+                )}
             </Card>
         </div>
     );

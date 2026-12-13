@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { MONTHS, PAYROLL_STATUS_STYLES, errorText, formatMoney, monthLabel, smallInputClass } from '../../../lib/format';
 import { btn, Card } from './ui';
 
@@ -10,10 +11,14 @@ import { btn, Card } from './ui';
 
 export function PayrollTab({ notify }) {
     const now = new Date();
-    const [runs, setRuns] = useState([]);
+    const [runs, setRuns] = useState(null);
+    const [loadError, setLoadError] = useState('');
     const [period, setPeriod] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
 
-    const load = () => api.getPayrollRuns().then(setRuns).catch(() => notify('error', 'تعذر تحميل الكشوف'));
+    const load = () => {
+        setLoadError('');
+        return api.getPayrollRuns().then(setRuns).catch((err) => setLoadError(errorText(err, 'تعذر تحميل الكشوف')));
+    };
     useEffect(() => { load(); }, []);
 
     const create = async (e) => {
@@ -40,7 +45,7 @@ export function PayrollTab({ notify }) {
                 </label>
                 <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> كشف جديد</button>
             </form>
-            {runs.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد كشوف بعد.</p> : (
+            {loadError ? <LoadError message={loadError} onRetry={load} /> : !runs ? null : runs.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد كشوف بعد.</p> : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>

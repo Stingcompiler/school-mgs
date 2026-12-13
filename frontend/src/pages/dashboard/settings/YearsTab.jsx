@@ -4,6 +4,7 @@ import { Layers, Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
 import { errorText, formatDate, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
+import { useAuth } from '../../../context/AuthContext';
 
 // ------------------------------------------------------------------ years
 
@@ -231,6 +232,7 @@ export function GradesTab({ notify }) {
 }
 
 function StageCard({ stage, grades, allGrades, run }) {
+    const { readOnly } = useAuth();
     const [name, setName] = useState(stage.name);
     const [order, setOrder] = useState(stage.order);
     const nextOrder = () => {
@@ -268,13 +270,13 @@ function StageCard({ stage, grades, allGrades, run }) {
         <div className="border border-gray-200 rounded-2xl overflow-hidden">
             <div className="p-3 bg-gray-50 flex flex-wrap items-center gap-3">
                 <Layers className="w-5 h-5 text-primary-600" />
-                <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
+                <input value={name} readOnly={readOnly} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
                     aria-label="اسم المرحلة" className="flex-1 min-w-40 bg-transparent font-bold text-gray-800 px-2 py-1 rounded-lg border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white outline-none" />
                 <label className="text-xs text-gray-500 flex items-center gap-1">الترتيب
-                    <input type="number" min="0" value={order} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
+                    <input type="number" min="0" value={order} readOnly={readOnly} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
                         className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-sm bg-white" />
                 </label>
-                <button type="button" onClick={turnOff} className="text-xs text-gray-500 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
+                <button data-write type="button" onClick={turnOff} className="text-xs text-gray-500 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
             </div>
             <div className="divide-y divide-gray-100">
                 {grades.length === 0 && <p className="p-3 text-sm text-gray-500">لا توجد صفوف في هذه المرحلة بعد.</p>}

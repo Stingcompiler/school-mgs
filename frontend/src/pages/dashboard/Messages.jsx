@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Mail, MailOpen, Trash2, Phone, Calendar, User, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import api from '../../api';
-import { LOCALE } from '../../lib/format';
+import { LOCALE, errorText } from '../../lib/format';
+import LoadError from '../../components/common/LoadError';
 
 function Messages() {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [expandedId, setExpandedId] = useState(null);
     const [filter, setFilter] = useState('all'); // all, unread, read
     const [toast, setToast] = useState(null);
@@ -16,6 +18,7 @@ function Messages() {
 
     const loadMessages = async () => {
         setLoading(true);
+        setLoadError('');
         try {
             const params = {};
             if (filter === 'unread') params.is_read = 'false';
@@ -24,7 +27,7 @@ function Messages() {
             const data = await api.getContactMessages(params);
             setMessages(data.results || data);
         } catch (error) {
-            console.error('Failed to load messages:', error);
+            setLoadError(errorText(error, 'تعذر تحميل الرسائل'));
         } finally {
             setLoading(false);
         }
@@ -141,6 +144,8 @@ function Messages() {
                     <div className="flex items-center justify-center h-64">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent" />
                     </div>
+                ) : loadError ? (
+                    <LoadError message={loadError} onRetry={loadMessages} />
                 ) : messages.length === 0 ? (
                     <div className="text-center py-16">
                         <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
@@ -188,7 +193,7 @@ function Messages() {
                                         <span className="text-sm text-gray-400 hidden sm:block">
                                             {formatDate(message.created_at)}
                                         </span>
-                                        <button
+                                        <button data-write
                                             onClick={(e) => { e.stopPropagation(); deleteMessage(message.id); }}
                                             className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
                                         >

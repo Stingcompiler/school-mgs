@@ -3,7 +3,6 @@ import { AuthProvider } from './context/AuthContext'
 import LoginPage from './pages/LoginPage'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
-import Unauthorized from './pages/Unauthorized'
 import DashboardLayout from './components/dashboard/DashboardLayout'
 import DashboardHome from './pages/dashboard/DashboardHome'
 import StudentList from './pages/dashboard/StudentList'
@@ -75,7 +74,7 @@ function App() {
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
-                    <Route path="/unauthorized" element={<Unauthorized />} />
+                    <Route path="/unauthorized" element={<Navigate to="/login" replace />} />
 
                     {/* Protected Dashboard Routes */}
                     <Route path="/dashboard" element={

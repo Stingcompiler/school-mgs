@@ -271,7 +271,7 @@ function StudentList() {
                                                 <Eye className="w-5 h-5" />
                                             </Link>
                                             {canDelete && (
-                                                <button
+                                                <button data-write
                                                     onClick={() => handleDeleteClick(student.id)}
                                                     aria-label="حذف الطالب"
                                                     className="p-2 rounded-lg bg-red-50 text-red-600"
@@ -349,7 +349,7 @@ function StudentList() {
                                                         <Eye className="w-5 h-5" />
                                                     </Link>
                                                     {canDelete && (
-                                                        <button
+                                                        <button data-write
                                                             onClick={() => handleDeleteClick(student.id)}
                                                             aria-label="حذف الطالب"
                                                             className="p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors"
