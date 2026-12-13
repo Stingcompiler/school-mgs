@@ -50,14 +50,20 @@ function Header() {
         document.addEventListener('keydown', onKey);
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        const page = document.querySelector('.site-page > main');
-        if (page) page.inert = true;
+        const behind = [...document.querySelectorAll('.site-page > main, .site-page > footer')];
+        behind.forEach((el) => { el.inert = true; });
         const timer = setTimeout(() => closeButton.current?.focus(), 30);
+        // Widened to desktop (rotation, resized window): the phone menu is
+        // gone there, so close it rather than leave the page locked behind it.
+        const desktop = window.matchMedia('(min-width: 1280px)');
+        const onWide = (e) => e.matches && setOpen(false);
+        desktop.addEventListener('change', onWide);
         return () => {
             clearTimeout(timer);
             document.removeEventListener('keydown', onKey);
+            desktop.removeEventListener('change', onWide);
             document.body.style.overflow = overflow;
-            if (page) page.inert = false;
+            behind.forEach((el) => { el.inert = false; });
         };
     }, [open]);
 

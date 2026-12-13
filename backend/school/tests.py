@@ -543,6 +543,12 @@ class PaymentTests(Fixture):
         self.client.post(f"/api/payments/{confirmed.data['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
         self.assertEqual(self.pay(e1, 1000, method='bankak', reference='12345').status_code, 201)
 
+    def test_cash_payment_drops_a_leftover_transfer_reference(self):
+        _, e = self.student('C1')
+        res = self.pay(e, 1000, method='cash', reference='20260004', allow_reused_reference=True)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Payment.objects.get(pk=res.data['payment']['id']).reference, '')
+
     def test_reference_check_ignores_other_schools(self):
         _, e = self.student('X1')
         other = School.objects.create(name='مدرسة أخرى', slug='other-refs')

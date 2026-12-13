@@ -455,7 +455,7 @@ function Exams() {
                         <button
                             key={t.key}
                             onClick={() => setTab(t.key)}
-                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${tab === t.key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${tab === t.key ? 'bg-primary-700 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                         >
                             <t.icon className="w-4 h-4" /> {t.label}
                         </button>

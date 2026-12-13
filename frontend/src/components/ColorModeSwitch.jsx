@@ -13,7 +13,7 @@ export default function ColorModeSwitch({ tone = 'default', className = '', labe
     const onDark = tone === 'onDark';
     return (
         <div role="radiogroup" aria-label="ألوان الواجهة"
-            className={`inline-flex items-center gap-0.5 p-0.5 rounded-xl print:hidden ${onDark ? 'bg-white/10' : 'bg-gray-100'} ${className}`}>
+            className={`inline-flex flex-wrap justify-center max-w-full items-center gap-0.5 p-0.5 rounded-xl print:hidden ${onDark ? 'bg-white/10' : 'bg-gray-100'} ${className}`}>
             {MODES.map(({ key, label, short }) => {
                 const Icon = ICONS[key];
                 const active = mode === key;

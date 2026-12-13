@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { X, CreditCard, AlertCircle } from 'lucide-react';
 import api from '../../api';
 import { PAYMENT_METHODS, errorText, formatMoney, inputClass, parseNumber } from '../../lib/format';
+import useDialog from '../common/useDialog';
 
 /**
  * Records a payment against one enrollment (one academic year). The amount
@@ -29,10 +30,16 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     // The server's note that this Bankak/bank number was used before; the
     // cashier either fixes the number or confirms one transfer for several students.
     const [reused, setReused] = useState('');
+    const dialog = useDialog(true, onClose, loading);
+    // The exact transfer the warning was about: the override applies to it only.
+    const [reviewed, setReviewed] = useState(null);
+    // Any change to what will be recorded makes the warning (and its override) stale.
+    const resetWarning = () => { setReused(''); setReviewed(null); };
 
     const remaining = Number(enrollment?.totals.remaining || 0);
 
     const selectEnrollment = (id) => {
+        resetWarning();
         setEnrollmentId(Number(id));
         setChargeId('');
         const e = payable.find((x) => x.id === Number(id));
@@ -41,6 +48,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     };
 
     const selectCharge = (id) => {
+        resetWarning();
         setChargeId(id);
         const c = openCharges.find((x) => x.id === Number(id));
         if (c) setAmount(Number(c.remaining));
@@ -48,6 +56,12 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
 
     const typed = parseNumber(amount);
     const amountOk = !Number.isNaN(typed) && typed > 0;
+
+    const selectMethod = (value) => {
+        resetWarning();
+        setMethod(value);
+        if (value === 'cash') setReference('');  // cash has no transfer number
+    };
 
     const handleSubmit = async (e, allowReused = false) => {
         e?.preventDefault();
@@ -66,20 +80,25 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
             setError('أدخل رقم العملية لغير الدفع النقدي');
             return;
         }
+        const ref = method === 'cash' ? '' : reference.trim();
+        const payment = { enrollmentId: enrollment.id, amount: value, method, ref, chargeId };
+        // The override is sent only for the very payment the cashier reviewed.
+        const override = allowReused && method !== 'cash' && reviewed
+            && JSON.stringify(reviewed) === JSON.stringify(payment);
         setLoading(true);
         try {
             const result = await api.createPayment({
                 enrollment_id: enrollment.id,
                 amount: value,
                 method,
-                reference: reference.trim(),
+                reference: ref,
                 notes,
                 charge_id: chargeId ? Number(chargeId) : null,
-                allow_reused_reference: allowReused,
+                allow_reused_reference: Boolean(override),
             });
             onSuccess(result);
         } catch (err) {
-            if (err.data?.reference_used) setReused(errorText(err, ''));
+            if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
             else setError(errorText(err, 'تعذر تسجيل الدفعة'));
         } finally {
             setLoading(false);
@@ -88,7 +107,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-in">
-            <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="bg-white rounded-2xl shadow-lg w-full max-w-md dialog-in max-h-[95vh] overflow-y-auto">
+            <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="pay-title" className="bg-white rounded-2xl shadow-lg w-full max-w-md dialog-in max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-primary-700 flex items-center justify-center">
@@ -155,7 +174,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                     id="pay-amount"
                                     type="text" inputMode="decimal" dir="ltr"
                                     value={amount}
-                                    onChange={(e) => setAmount(e.target.value)}
+                                    onChange={(e) => { resetWarning(); setAmount(e.target.value); }}
                                     required
                                     aria-describedby="pay-amount-read"
                                     className={inputClass}
@@ -172,7 +191,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label htmlFor="pay-method" className="block text-gray-700 font-medium mb-2">طريقة الدفع</label>
-                                    <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
+                                    <select id="pay-method" value={method} onChange={(e) => selectMethod(e.target.value)} className={inputClass}>
                                         {PAYMENT_METHODS.map((m) => (
                                             <option key={m.value} value={m.value}>{m.label}</option>
                                         ))}
@@ -186,7 +205,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                         id="pay-reference"
                                         type="text" dir="ltr"
                                         value={reference}
-                                        onChange={(e) => { setReference(e.target.value); setReused(''); }}
+                                        onChange={(e) => { setReference(e.target.value); resetWarning(); }}
                                         disabled={method === 'cash'}
                                         className={`${inputClass} disabled:bg-gray-50`}
                                     />

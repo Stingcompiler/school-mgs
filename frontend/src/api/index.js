@@ -82,7 +82,14 @@ class ApiService {
         const silent = endpoint === '/auth/me/';
 
         if (response.status === 401 && !skipRefresh) {
-            const refreshed = await this.refreshToken();
+            const refresh = await this.refreshToken();
+            // The server could not answer the refresh (restarting, weak
+            // network): that is not a sign-out, so keep the session and fail
+            // like any other unreachable request, with its retry.
+            if (refresh === 'unreachable') {
+                return this.offline(endpoint, method, config, reading, fromQueue, queueAbout);
+            }
+            const refreshed = refresh === 'ok';
             if (refreshed) {
                 // Retry the original request once with the new access token
                 try {
@@ -154,8 +161,9 @@ class ApiService {
                 method: 'POST',
                 credentials: 'include',
             })
-                .then(res => res.ok)
-                .catch(() => false)
+                // Only an answer that rejects the session means signed out.
+                .then((res) => (res.ok ? 'ok' : res.status >= 500 ? 'unreachable' : 'rejected'))
+                .catch(() => 'unreachable')
                 .finally(() => {
                     this.refreshPromise = null;
                 });

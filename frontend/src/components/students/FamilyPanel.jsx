@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import api from '../../api';
@@ -13,9 +13,15 @@ import { errorText, formatMoney } from '../../lib/format';
 export default function FamilyPanel({ studentId }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const latest = useRef(0);
+    // A reply for the sibling opened before must not show on this student's page.
     const load = () => {
+        const request = ++latest.current;
+        setData(null);
         setError('');
-        api.getStudentFamily(studentId).then(setData).catch((err) => setError(errorText(err, 'تعذر تحميل الأسرة')));
+        api.getStudentFamily(studentId)
+            .then((d) => { if (request === latest.current) setData(d); })
+            .catch((err) => { if (request === latest.current) setError(errorText(err, 'تعذر تحميل الأسرة')); });
     };
     useEffect(load, [studentId]);
 

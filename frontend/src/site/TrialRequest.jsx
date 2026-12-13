@@ -4,16 +4,12 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import api from '../api';
 import SiteLayout, { btnPrimary, ContactChannels, PageHero, usePageTitle } from './SiteLayout';
 import { usePublicPlans } from './Pricing';
+import LoadError from '../components/common/LoadError';
+import { parseNumber } from '../lib/format';
 import { Field, fieldClass, Honeypot, readErrors, SubmittedCard } from './forms';
 import { TRIAL_DAYS } from '../lib/brand';
 
 const ROLES = ['مالك المدرسة', 'مدير المدرسة', 'وكيل / مساعد مدير', 'محاسب', 'أخرى'];
-const SIZES = [
-    { value: 100, label: 'أقل من 150 طالباً' },
-    { value: 250, label: '150 – 400 طالب' },
-    { value: 600, label: '400 – 800 طالب' },
-    { value: 1000, label: 'أكثر من 800 طالب' },
-];
 const TIMES = ['صباحاً (8 – 12)', 'ظهراً (12 – 3)', 'مساءً (بعد 3)'];
 
 const KINDS = {
@@ -58,7 +54,7 @@ export default function TrialRequest() {
     const kind = KINDS[params.get('type')] ? params.get('type') : 'trial';
     const copy = KINDS[kind];
     usePageTitle(copy.title);
-    const { plans, states } = usePublicPlans();
+    const { plans, states, error: plansFailed, retry: retryPlans } = usePublicPlans();
 
     const [form, setForm] = useState({
         school_name: '', contact_name: '', role: '', phone: '', email: '', city: '', students_estimate: '',
@@ -92,19 +88,30 @@ export default function TrialRequest() {
             focusField(REQUIRED.find((k) => missing[k]));
             return;
         }
+        const plan = plans.find((p) => String(p.id) === String(form.plan));
+        // A plan chosen (e.g. from a link) but not yet confirmed by the plan
+        // list: never send a quote that names a different plan than the one picked.
+        if (form.plan && !plan && kind === 'quote') {
+            setMessage('تعذر تحميل الباقات، فلم نتأكد من الباقة المختارة. أعد التحميل ثم أرسل الطلب.');
+            return;
+        }
+        const count = form.students_estimate === '' ? null : parseNumber(form.students_estimate);
+        if (count !== null && (Number.isNaN(count) || count < 1)) {
+            setErrors({ students_estimate: 'اكتب عدد الطلاب بالأرقام، أو اترك الحقل فارغاً.' });
+            focusField('students_estimate');
+            return;
+        }
         setSending(true);
         try {
             let { message: notes } = form;
             if (kind === 'quote') {  // sent as an enquiry, with the plan and size spelled out for the team
-                const plan = plans.find((p) => String(p.id) === String(form.plan));
-                const size = SIZES.find((s) => String(s.value) === String(form.students_estimate));
                 notes = [`طلب تسعيرة لباقة: ${plan ? plan.name : 'لم تُحدد'}`,
-                    size && `عدد الطلاب: ${size.label}`, form.message.trim()].filter(Boolean).join('\n');
+                    count && `عدد الطلاب تقريباً: ${count}`, form.message.trim()].filter(Boolean).join('\n');
             }
             const res = await api.submitPlatformRequest({
                 ...form, kind: kind === 'quote' ? 'question' : kind, website, message: notes,
                 plan: form.plan ? Number(form.plan) : null,
-                students_estimate: form.students_estimate ? Number(form.students_estimate) : null,
+                students_estimate: count,
             });
             setCode(res.code);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -156,6 +163,11 @@ export default function TrialRequest() {
                                 <Field label="رقم الهاتف (واتساب إن وُجد)" required error={errors.phone}>
                                     <input name="phone" className={fieldClass} value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" dir="ltr" placeholder="0912345678" maxLength={20} />
                                 </Field>
+                                {kind !== 'demo' && planFirst && plansFailed && (
+                                    <div className="sm:col-span-2">
+                                        <LoadError message="تعذر تحميل الباقات، فلا يمكن تأكيد الباقة المختارة" onRetry={retryPlans} />
+                                    </div>
+                                )}
                                 {kind !== 'demo' && planFirst && plans.length > 0 && (
                                     <Field label="الباقة التي تفكر فيها" hint={kind === 'quote' ? 'نسعّرها لك' : 'يمكنك تغييرها لاحقاً'} error={errors.plan} className="sm:col-span-2">
                                         <select name="plan" className={fieldClass} value={form.plan} onChange={set('plan')}>
@@ -164,11 +176,9 @@ export default function TrialRequest() {
                                         </select>
                                     </Field>
                                 )}
-                                {kind === 'quote' && <Field label="عدد الطلاب تقريباً" error={errors.students_estimate}>
-                                    <select name="students_estimate" className={fieldClass} value={form.students_estimate} onChange={set('students_estimate')}>
-                                        <option value="">اختر…</option>
-                                        {SIZES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                                    </select>
+                                {kind === 'quote' && <Field label="عدد الطلاب تقريباً" hint="اختياري" error={errors.students_estimate}>
+                                    <input name="students_estimate" className={fieldClass} value={form.students_estimate} onChange={set('students_estimate')}
+                                        inputMode="numeric" dir="ltr" placeholder="مثال: 350" maxLength={6} />
                                 </Field>}
                             </div>
 
@@ -187,11 +197,9 @@ export default function TrialRequest() {
                                             </select>
                                         </Field>
                                         {kind !== 'quote' && <Field label="عدد الطلاب تقريباً" error={errors.students_estimate}>
-                                    <select name="students_estimate" className={fieldClass} value={form.students_estimate} onChange={set('students_estimate')}>
-                                        <option value="">اختر…</option>
-                                        {SIZES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                                    </select>
-                                </Field>}
+                                            <input name="students_estimate" className={fieldClass} value={form.students_estimate} onChange={set('students_estimate')}
+                                                inputMode="numeric" dir="ltr" placeholder="مثال: 350" maxLength={6} />
+                                        </Field>}
                                         {kind === 'trial' && !planFirst && plans.length > 0 && (
                                             <Field label="الباقة التي تفكر فيها" hint={kind === 'quote' ? 'نسعّرها لك' : 'يمكنك تغييرها لاحقاً'} error={errors.plan} className="sm:col-span-2">
                                         <select name="plan" className={fieldClass} value={form.plan} onChange={set('plan')}>

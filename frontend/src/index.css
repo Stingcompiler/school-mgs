@@ -214,6 +214,9 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
     backdrop-filter: blur(18px) saturate(160%);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.65), 0 8px 30px rgb(15 60 40 / 0.08);
   }
+  /* A full-screen menu is a page of its own: an opaque surface, so the page
+     behind does not show through its links. */
+  [data-theme="glass"] #site-menu { background-color: rgb(244 248 245); }
   /* Public pages keep their cards' own edges (rings, borders, highlight). */
   [data-theme="glass"] .site-page .bg-white.rounded-2xl {
     box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);

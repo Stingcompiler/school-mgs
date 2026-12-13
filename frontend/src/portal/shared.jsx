@@ -27,7 +27,8 @@ export function Spinner() {
 export function Footer() {
     return (
         <footer className="py-8 flex flex-col items-center gap-3 text-xs text-gray-600 print:hidden">
-            <ColorModeSwitch />
+            {/* Icons only on a narrow phone: five names do not fit 320 px. */}
+            <ColorModeSwitch labelClass="hidden sm:inline" />
             <Link to="/" className="inline-flex items-center gap-1.5 hover:text-gray-600">
                 <BrandMark className="w-4 h-4" /> تعمل على {PLATFORM_NAME}
             </Link>

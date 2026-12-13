@@ -11,8 +11,9 @@ let refreshing = null;
 async function refresh() {
     if (!refreshing) {
         refreshing = fetch(`${BASE}/refresh/`, { method: 'POST', credentials: 'include' })
-            .then((r) => r.ok)
-            .catch(() => false)
+            // 'ok', 'rejected' (signed out) or 'unreachable' (try again later).
+            .then((r) => (r.ok ? 'ok' : r.status >= 500 ? 'unreachable' : 'rejected'))
+            .catch(() => 'unreachable')
             .finally(() => { setTimeout(() => { refreshing = null; }, 0); });
     }
     return refreshing;
@@ -62,7 +63,10 @@ async function request(path, { method = 'GET', body, retry = true, blob = false 
     }
     if (response.status >= 502 && response.status <= 504) throw offlineError();
     if (response.status === 401 && retry && !path.startsWith('/login') && !path.startsWith('/activate')) {
-        if (await refresh()) return request(path, { method, body, retry: false, blob });
+        const outcome = await refresh();
+        if (outcome === 'ok') return request(path, { method, body, retry: false, blob });
+        // A refresh the server could not answer is not a sign-out.
+        if (outcome === 'unreachable') throw offlineError();
     }
     if (blob && response.ok) return response.blob();
     let data = null;

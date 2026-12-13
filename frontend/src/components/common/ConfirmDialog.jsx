@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { inputClass } from '../../lib/format';
+import useDialog from './useDialog';
 
 /**
  * Asks before an action that changes records. The confirm button names the
@@ -18,12 +19,10 @@ function ConfirmDialog({
     const [reason, setReason] = useState('');
     const [missing, setMissing] = useState(false);
 
+    const dialog = useDialog(isOpen, onClose, busy);
     useEffect(() => {
-        if (!isOpen) { setReason(''); setMissing(false); return undefined; }
-        const onKey = (e) => e.key === 'Escape' && !busy && onClose();
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [isOpen, busy, onClose]);
+        if (!isOpen) { setReason(''); setMissing(false); }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
@@ -34,8 +33,9 @@ function ConfirmDialog({
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 backdrop-in">
-            <div role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-message`}
-                className="bg-white rounded-2xl w-full max-w-md shadow-lg overflow-hidden dialog-in">
+            {/* Never taller than the screen (a phone on its side): it scrolls inside. */}
+            <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-message`}
+                className="bg-white rounded-2xl w-full max-w-md shadow-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain dialog-in">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDestructive ? 'bg-red-100 text-red-600' : 'bg-primary-100 text-primary-600'}`}>

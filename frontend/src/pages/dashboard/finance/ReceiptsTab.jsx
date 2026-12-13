@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, Printer, Search } from 'lucide-react';
 import api from '../../../api';
@@ -25,6 +25,9 @@ export default function ReceiptsTab({ yearId }) {
     const [summary, setSummary] = useState(null);
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
+    // Only the latest filters' answer is shown: a slow reply for an earlier
+    // choice (cash, then Bankak) must not replace the totals of the current one.
+    const latest = useRef(0);
 
     const params = () => {
         const today = khartoumToday();
@@ -43,11 +46,17 @@ export default function ReceiptsTab({ yearId }) {
     useEffect(() => {
         if (!yearId) return;
         setReceipts(null);
+        setSummary(null);
         setError('');
+        const request = ++latest.current;
         const p = params();
         Promise.all([api.getReceipts(p), api.getReceiptSummary(p)])
-            .then(([list, totals]) => { setReceipts(list); setSummary(totals); })
-            .catch((err) => setError(errorText(err, 'تعذر تحميل الإيصالات')));
+            .then(([list, totals]) => {
+                if (request !== latest.current) return;
+                setReceipts(list);
+                setSummary(totals);
+            })
+            .catch((err) => { if (request === latest.current) setError(errorText(err, 'تعذر تحميل الإيصالات')); });
     }, [yearId, period, range.from, range.to, method, search, attempt]);
 
     const chip = (key) => `px-3 py-1.5 rounded-xl text-sm font-medium ${period === key ? 'bg-primary-700 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`;
