@@ -45,11 +45,11 @@ export function PayrollTab({ notify }) {
                 </label>
                 <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> كشف جديد</button>
             </form>
-            {loadError ? <LoadError message={loadError} onRetry={load} /> : !runs ? null : runs.length === 0 ? <p className="text-center text-gray-500 py-8">لا توجد كشوف بعد.</p> : (
+            {loadError ? <LoadError message={loadError} onRetry={load} /> : !runs ? null : runs.length === 0 ? <p className="text-center text-gray-600 py-8">لا توجد كشوف بعد.</p> : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-gray-500 border-b border-gray-100">
+                            <tr className="text-gray-600 border-b border-gray-100">
                                 <th className="text-right font-medium py-2">الشهر</th>
                                 <th className="text-right font-medium py-2">الموظفون</th>
                                 <th className="text-right font-medium py-2">صافي الرواتب</th>

@@ -17,7 +17,7 @@ const TABS = [
     { key: 'closed', label: 'مغلقة' },
     { key: '', label: 'الكل' },
 ];
-const STATUS_CLS = { open: 'bg-amber-50 text-amber-700', answered: 'bg-green-50 text-green-700', closed: 'bg-gray-100 text-gray-500' };
+const STATUS_CLS = { open: 'bg-amber-50 text-amber-700', answered: 'bg-green-50 text-green-700', closed: 'bg-gray-100 text-gray-600' };
 
 export function FamilyMessages() {
     const { hasRole } = useAuth();
@@ -56,22 +56,22 @@ export function FamilyMessages() {
                     </select>
                 )}
                 <form role="search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }} className="relative flex-1 min-w-48">
-                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم الطالب أو كوده أو العنوان"
                         aria-label="بحث في الرسائل" className={`${smallInputClass} pr-9 placeholder:text-gray-600`} />
                 </form>
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {failed ? (
                     <LoadError message="تعذر تحميل الرسائل" onRetry={() => setAttempt((n) => n + 1)} />
                 ) : data === null ? (
                     <p className="p-8 text-center text-gray-600">جاري التحميل...</p>
                 ) : data.conversations.length === 0 ? (
-                    <div className="p-10 text-center text-gray-500">
+                    <div className="p-10 text-center text-gray-600">
                         <MessagesSquare className="w-10 h-10 mx-auto text-gray-300" />
                         <p className="mt-3">لا توجد رسائل هنا.</p>
-                        <p className="text-sm text-gray-400 mt-1">يرسل أولياء الأمور رسائلهم من البوابة بعد تفعيل حساباتهم من ملف الطالب.</p>
+                        <p className="text-sm text-gray-600 mt-1">يرسل أولياء الأمور رسائلهم من البوابة بعد تفعيل حساباتهم من ملف الطالب.</p>
                     </div>
                 ) : (
                     <ul className="divide-y divide-gray-100">
@@ -141,7 +141,7 @@ export function FamilyConversation() {
     };
 
     if (error) return <p className="bg-white rounded-2xl p-8 text-center text-red-600">{error}</p>;
-    if (!c) return <p className="p-8 text-center text-gray-400">جاري التحميل...</p>;
+    if (!c) return <p className="p-8 text-center text-gray-600">جاري التحميل...</p>;
     const s = c.student_card;
     const portalUrl = `${window.location.origin}${c.portal_link}`;
     const wa = whatsappLink(s.parent_phone);
@@ -154,11 +154,11 @@ export function FamilyConversation() {
             </Link>
             <div className="grid lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4 min-w-0">
-                    <div className="bg-white rounded-xl border border-gray-200 p-5">
+                    <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
                                 <h1 className="text-xl font-bold text-gray-800 break-words">{c.subject}</h1>
-                                <p className="text-sm text-gray-500">من {c.from} · {c.topic_display} · {formatDate(c.created_at)}</p>
+                                <p className="text-sm text-gray-600">من {c.from} · {c.topic_display} · {formatDate(c.created_at)}</p>
                             </div>
                             <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_CLS[c.status]}`}>{c.status_display}</span>
                         </div>
@@ -186,7 +186,7 @@ export function FamilyConversation() {
                     </div>
 
                     {c.status !== 'closed' && (
-                        <form onSubmit={reply} className="bg-white rounded-xl border border-gray-200 p-5 space-y-3">
+                        <form onSubmit={reply} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5 space-y-3">
                             {canned.length > 0 && (
                                 <select value="" onChange={(e) => { const r = canned.find((x) => String(x.id) === e.target.value); if (r) setBody((b) => (b ? `${b}\n${r.body}` : r.body)); }}
                                     aria-label="رد جاهز" className={`${smallInputClass} w-auto`}>
@@ -221,9 +221,9 @@ export function FamilyConversation() {
                 </div>
 
                 <aside className="space-y-4">
-                    <div className="bg-white rounded-xl border border-gray-200 p-5 text-sm space-y-2">
+                    <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5 text-sm space-y-2">
                         <h2 className="font-bold text-gray-800 mb-2">الطالب</h2>
-                        <p className="font-medium text-gray-800">{s.name} <span className="text-gray-400" dir="ltr">({s.code})</span></p>
+                        <p className="font-medium text-gray-800">{s.name} <span className="text-gray-600" dir="ltr">({s.code})</span></p>
                         {s.grade && <p className="text-gray-600">{s.grade} · {s.year}</p>}
                         {s.parent_name && <p className="text-gray-600">ولي الأمر: {s.parent_name}</p>}
                         {s.parent_phone && <p className="text-gray-600">الهاتف: <span dir="ltr">{s.parent_phone}</span></p>}

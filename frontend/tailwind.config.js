@@ -125,9 +125,6 @@ export default {
             divideColor: palette('l'),
             ringColor: palette('l'),
             outlineColor: palette('l'),
-            fontFamily: {
-                arabic: ['Tajawal', 'sans-serif'],
-            },
         },
     },
     plugins: [

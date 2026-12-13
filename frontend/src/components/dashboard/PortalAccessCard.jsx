@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, KeyRound, MessageCircle, Printer } from 'lucide-react';
 import api from '../../api';
-import { errorText, formatDate } from '../../lib/format';
+import { countOf, errorText, formatDate } from '../../lib/format';
 import { whatsappLink } from '../../lib/schoolThemes';
 
 const KINDS = [
@@ -10,12 +10,12 @@ const KINDS = [
 ];
 
 function accountState(a) {
-    if (!a) return { text: 'لا يوجد حساب', cls: 'text-gray-400' };
+    if (!a) return { text: 'لا يوجد حساب', cls: 'text-gray-600' };
     if (!a.is_active) return { text: 'موقوف', cls: 'text-red-600' };
     if (a.locked) return { text: 'مقفل مؤقتاً بعد محاولات خاطئة', cls: 'text-amber-600' };
     if (a.activated) return { text: a.last_login_at ? `مفعّل · آخر دخول ${formatDate(a.last_login_at)}` : 'مفعّل', cls: 'text-green-700' };
     if (a.code_pending) return { text: `بانتظار التفعيل · الرمز صالح حتى ${formatDate(a.code_expires_at)}`, cls: 'text-blue-700' };
-    return { text: 'لم يُفعَّل', cls: 'text-gray-500' };
+    return { text: 'لم يُفعَّل', cls: 'text-gray-600' };
 }
 
 /**
@@ -57,20 +57,20 @@ export default function PortalAccessCard({ studentId, studentName }) {
         `الرمز: ${issued.code}`,
         issued.kind === 'guardian' ? `رقم الهاتف: ${issued.identifier}` : `كود الطالب: ${issued.identifier}`,
         `فعّل حسابك من الرابط واختر كلمة مرور: ${portalUrl}`,
-        'الرمز صالح 7 أيام ولمرة واحدة.',
+        `الرمز صالح ${countOf(issued.valid_days || 7, ['يوماً واحداً', 'يومين', 'أيام', 'يوماً'])} ولمرة واحدة.`,
     ].join('\n');
     const wa = issued?.kind === 'guardian' && whatsappLink(data.parent_phone);
 
     return (
-        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 print:hidden">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 print:hidden">
             <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2">
                 <KeyRound className="w-5 h-5" /> بوابة أولياء الأمور
             </h2>
             {!data.enabled ? (
-                <p className="text-sm text-gray-500 mt-2">البوابة غير مفعّلة في باقة مدرستك. تواصل مع إدارة المنصة لتفعيلها.</p>
+                <p className="text-sm text-gray-600 mt-2">البوابة غير مفعّلة في باقة مدرستك. تواصل مع إدارة المنصة لتفعيلها.</p>
             ) : (
                 <>
-                    <p className="text-xs text-gray-500 mb-4">يرى ولي الأمر رسوم أبنائه وإيصالاتهم بعد تفعيل حسابه برمز منكم.</p>
+                    <p className="text-xs text-gray-600 mb-4">يرى ولي الأمر رسوم أبنائه وإيصالاتهم بعد تفعيل حسابه برمز منكم.</p>
                     <div className="space-y-3">
                         {KINDS.map(({ key, label }) => {
                             const a = data[key];
@@ -109,7 +109,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
                         <div className="mt-4 p-4 rounded-xl border-2 border-dashed border-primary-200 bg-primary-50/50">
                             <p className="text-xs text-gray-600">رمز {issued.kind === 'guardian' ? 'ولي الأمر' : 'الطالب'} (يظهر مرة واحدة فقط):</p>
                             <p className="text-3xl font-extrabold tracking-[0.3em] text-center text-gray-900 my-2" dir="ltr">{issued.code}</p>
-                            <p className="text-xs text-gray-500 text-center">صالح حتى {formatDate(issued.expires)} · لمرة واحدة</p>
+                            <p className="text-xs text-gray-600 text-center">صالح حتى {formatDate(issued.expires)} · لمرة واحدة</p>
                             <div className="mt-3 flex flex-wrap gap-2 justify-center">
                                 {wa && (
                                     <a href={`${wa}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
@@ -130,7 +130,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
                     )}
 
                     {data.events.length > 0 && (
-                        <details className="mt-4 text-xs text-gray-500">
+                        <details className="mt-4 text-xs text-gray-600">
                             <summary className="cursor-pointer font-medium text-gray-600">سجل البوابة</summary>
                             <ul className="mt-2 space-y-1">
                                 {data.events.map((e, i) => (

@@ -60,7 +60,7 @@ function FeePlanEditor({ plan, yearId, grade, onSaved, notify }) {
             <div className="overflow-x-auto">
                 <table className="w-full text-sm min-w-[640px]">
                     <thead>
-                        <tr className="text-gray-500">
+                        <tr className="text-gray-600">
                             <th className="text-right font-medium pb-2">النوع</th>
                             <th className="text-right font-medium pb-2">الوصف</th>
                             <th className="text-right font-medium pb-2 w-20">رقم القسط</th>
@@ -101,7 +101,7 @@ function FeePlanEditor({ plan, yearId, grade, onSaved, notify }) {
                     <Button onClick={save} disabled={saving || items.length === 0}>{saving ? 'جاري الحفظ...' : 'حفظ الخطة'}</Button>
                 </div>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-600">
                 تعديل الخطة لا يغيّر مطالبات صدرت سابقاً للطلاب؛ يُطبّق على القيود الجديدة فقط.
             </p>
         </div>

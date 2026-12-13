@@ -8,7 +8,7 @@ import api from '../../api';
 import BrandMark from '../../components/BrandMark';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { Field, fieldClass, Honeypot, readErrors } from '../forms';
-import { LOCALE, countWord } from '../../lib/format';
+import { LOCALE, countWord, formatMoney } from '../../lib/format';
 
 export function NotFound() {
     return (
@@ -145,6 +145,21 @@ export function gradeCount(n) {
  * The school's stages and their classes, as set up in the dashboard.
  * `cards` puts each stage in a card; `rows` lists them one under another.
  */
+/** «450,000 ج.س سنوياً · قسطان · كتب 50,000» for a grade, when the school shows its fees. */
+function gradeFee(page, grade) {
+    const fee = page.fees?.grades?.[grade];
+    if (!fee) return null;
+    const installments = fee.installments ? ` · ${fee.installments <= 2 ? countWord(fee.installments, ['قسط واحد', 'قسطان']) : `${fee.installments} أقساط`}` : '';
+    const extras = fee.extras.map((x) => ` · ${x.label} ${formatMoney(x.amount)}`).join('');
+    return `${formatMoney(fee.annual)} ج.س سنوياً${installments}${extras}`;
+}
+
+/** Where the fees come from: the school's own plan for the year, to ask about details. */
+function FeesNote({ page }) {
+    if (!page.fees) return null;
+    return <p className="mt-3 text-sm text-gray-600">الرسوم المعروضة لعام {page.fees.year} حسب خطة الرسوم في المدرسة، شاملة الإضافات المذكورة. للتفاصيل والخصومات تواصلوا مع المدرسة.</p>;
+}
+
 export function StagesList({ page, theme, variant = 'cards' }) {
     if (variant === 'rows') {
         return (
@@ -157,27 +172,33 @@ export function StagesList({ page, theme, variant = 'cards' }) {
                         </div>
                         <ul className="flex flex-wrap gap-2">
                             {s.grades.map((g) => (
-                                <li key={g} className="rounded-lg px-3 py-1.5 text-sm font-medium" style={{ background: theme.tint, color: theme.ink }}>{g}</li>
+                                <li key={g} className="rounded-lg px-3 py-1.5 text-sm font-medium" style={{ background: theme.tint, color: theme.ink }}>
+                                    {g}{gradeFee(page, g) && <span className="block text-xs font-normal">{gradeFee(page, g)}</span>}
+                                </li>
                             ))}
                         </ul>
                     </li>
                 ))}
+                {page.fees && <li className="pb-2"><FeesNote page={page} /></li>}
             </ul>
         );
     }
     return (
         <div className={`grid gap-4 ${page.stages.length > 1 ? 'sm:grid-cols-2' : ''} ${page.stages.length > 2 ? 'lg:grid-cols-3' : ''}`}>
             {page.stages.map((s) => (
-                <section key={s.value} className="rounded-2xl ring-1 ring-gray-200 bg-white p-5 shadow-sm">
+                <section key={s.value} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5">
                     <div className="flex items-baseline justify-between gap-3 pb-3 border-b border-dashed border-gray-300">
                         <h3 className="font-extrabold text-gray-900 text-lg">{s.label}</h3>
                         <span className="text-sm text-gray-600 shrink-0">{gradeCount(s.grades.length)}</span>
                     </div>
                     <ul className={`mt-3 text-gray-700 ${page.stages.length === 1 ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2' : 'space-y-2'}`}>
-                        {s.grades.map((g) => <li key={g}>{g}</li>)}
+                        {s.grades.map((g) => (
+                            <li key={g}>{g}{gradeFee(page, g) && <span className="block text-sm text-gray-600">{gradeFee(page, g)}</span>}</li>
+                        ))}
                     </ul>
                 </section>
             ))}
+            {page.fees && <div className="sm:col-span-full"><FeesNote page={page} /></div>}
         </div>
     );
 }

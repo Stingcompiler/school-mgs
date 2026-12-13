@@ -71,10 +71,10 @@ function PlatformAnalytics() {
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">إحصائيات المنصة</h1>
-                    <p className="text-gray-500 text-sm">زوار الموقع ولوحات المدارس، من أين جاؤوا وبأي أجهزة.</p>
+                    <p className="text-gray-600 text-sm">زوار الموقع ولوحات المدارس، من أين جاؤوا وبأي أجهزة.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <div className="flex rounded-xl bg-white shadow p-1">
+                    <div className="flex bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-1">
                         {SECTIONS.map((s) => (
                             <button key={s.value} onClick={() => setSection(s.value)}
                                 className={`px-3 py-1.5 rounded-lg text-sm ${section === s.value ? 'bg-primary-600 text-white' : 'text-gray-600'}`}>
@@ -82,7 +82,7 @@ function PlatformAnalytics() {
                             </button>
                         ))}
                     </div>
-                    <div className="flex rounded-xl bg-white shadow p-1">
+                    <div className="flex bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-1">
                         {PERIODS.map((p) => (
                             <button key={p.days} onClick={() => setDays(p.days)}
                                 className={`px-3 py-1.5 rounded-lg text-sm ${days === p.days ? 'bg-primary-600 text-white' : 'text-gray-600'}`}>
@@ -95,7 +95,7 @@ function PlatformAnalytics() {
 
             {/* A failed load must not leave the previous period's figures looking current. */}
             {error ? <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
-                : data ? <Report data={data} /> : <p className="text-gray-500">جاري التحميل...</p>}
+                : data ? <Report data={data} /> : <p className="text-gray-600">جاري التحميل...</p>}
         </div>
     );
 }
@@ -103,14 +103,14 @@ function PlatformAnalytics() {
 function Kpi({ label, value, delta, hint }) {
     return (
         <div className="py-1">
-            <p className="text-xs text-gray-500">{label}</p>
+            <p className="text-xs text-gray-600">{label}</p>
             <p className="text-xl font-bold text-gray-800">{formatMoney(value)}</p>
             {delta !== null && delta !== undefined && (
                 <p className={`text-xs ${delta >= 0 ? 'text-green-600' : 'text-red-600'}`} dir="ltr">
-                    {delta >= 0 ? '+' : ''}{delta}% <span className="text-gray-400">عن الفترة السابقة</span>
+                    {delta >= 0 ? '+' : ''}{delta}% <span className="text-gray-600">عن الفترة السابقة</span>
                 </p>
             )}
-            {hint && <p className="text-xs text-gray-400">{hint}</p>}
+            {hint && <p className="text-xs text-gray-600">{hint}</p>}
         </div>
     );
 }
@@ -161,7 +161,7 @@ function Report({ data }) {
                                         <Icon className="w-6 h-6 mx-auto text-primary-600" />
                                         <p className="text-sm text-gray-600 mt-1">{label}</p>
                                         <p className="text-lg font-bold text-gray-800">{pct}%</p>
-                                        <p className="text-xs text-gray-400">{row?.visitors || 0} زائر</p>
+                                        <p className="text-xs text-gray-600">{row?.visitors || 0} زائر</p>
                                     </div>
                                 );
                             })}
@@ -173,7 +173,7 @@ function Report({ data }) {
                 <Card title="ماركات الهواتف والأجهزة اللوحية">
                     {data.brands.length === 0 ? <Empty /> : <Bars rows={data.brands.map((b) => ({ key: b.key, label: b.key, value: b.visitors }))} />}
                     {data.models.length > 0 && <SubList title="أكثر الطرازات" rows={data.models} mono />}
-                    <p className="text-xs text-gray-400 mt-3">
+                    <p className="text-xs text-gray-600 mt-3">
                         يظهر طراز هواتف أندرويد عند التصفح من Chrome أو Edge الحديث؛ متصفح Safari لا يكشف طراز الآيفون.
                     </p>
                 </Card>
@@ -189,7 +189,7 @@ function Report({ data }) {
                 </Card>
 
                 <Card title="مصادر الزيارات">
-                    {data.referrers.length === 0 ? <p className="text-sm text-gray-500">كل الزيارات مباشرة (بلا موقع محيل).</p> : (
+                    {data.referrers.length === 0 ? <p className="text-sm text-gray-600">كل الزيارات مباشرة (بلا موقع محيل).</p> : (
                         <Bars rows={data.referrers.map((r) => ({ key: r.key, label: <span dir="ltr">{r.key}</span>, value: r.visitors }))} />
                     )}
                     {data.sections.length > 0 && (
@@ -198,7 +198,7 @@ function Report({ data }) {
                 </Card>
             </div>
 
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-600">
                 لا يُحفظ عنوان IP ولا أي بيانات شخصية: الزائر رقم عشوائي في متصفحه، والدولة تُستنتج من المنطقة الزمنية للجهاز
                 (أو من Cloudflare إن كان الموقع خلفه). المتصفحات المفعّل فيها «عدم التتبع» لا تُحتسب.
             </p>
@@ -208,7 +208,7 @@ function Report({ data }) {
 
 function Card({ title, children }) {
     return (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
             <h2 className="font-bold text-gray-800 mb-4">{title}</h2>
             {children}
         </div>
@@ -216,7 +216,7 @@ function Card({ title, children }) {
 }
 
 function Empty() {
-    return <p className="text-sm text-gray-500">لا توجد بيانات في هذه الفترة.</p>;
+    return <p className="text-sm text-gray-600">لا توجد بيانات في هذه الفترة.</p>;
 }
 
 function Bars({ rows, total, unit = 'زائر' }) {
@@ -228,7 +228,7 @@ function Bars({ rows, total, unit = 'زائر' }) {
                 <div key={row.key}>
                     <div className="flex justify-between text-sm">
                         <span className="text-gray-700">{row.label}</span>
-                        <span className="text-gray-500">{row.value} {unit} · {Math.round((row.value / sum) * 100)}%</span>
+                        <span className="text-gray-600">{row.value} {unit} · {Math.round((row.value / sum) * 100)}%</span>
                     </div>
                     <div className="h-2 bg-gray-100 rounded-full mt-1">
                         <div className="h-2 rounded-full bg-primary-500" style={{ width: `${(row.value / max) * 100}%` }} />
@@ -243,12 +243,12 @@ function SubList({ title, rows, mono }) {
     if (!rows.length) return null;
     return (
         <div className="mt-4 pt-4 border-t border-gray-100">
-            <p className="text-xs text-gray-500 mb-2">{title}</p>
+            <p className="text-xs text-gray-600 mb-2">{title}</p>
             <div className="flex flex-wrap gap-2">
                 {rows.map((r) => (
                     <span key={r.key} className="px-2 py-1 rounded-lg bg-gray-50 text-xs text-gray-700">
                         <span className={mono ? 'font-mono' : ''} dir={mono ? 'ltr' : undefined}>{r.key}</span>
-                        <span className="text-gray-400"> · {r.visitors}</span>
+                        <span className="text-gray-600"> · {r.visitors}</span>
                     </span>
                 ))}
             </div>
@@ -274,7 +274,7 @@ function DailyChart({ daily }) {
             </div>
             <div className="flex gap-[2px] mt-1" dir="ltr">
                 {daily.map((d, i) => (
-                    <span key={d.date} className="flex-1 text-[10px] text-gray-400 text-center">
+                    <span key={d.date} className="flex-1 text-[10px] text-gray-600 text-center">
                         {i % step === 0 ? d.date.slice(5) : ''}
                     </span>
                 ))}

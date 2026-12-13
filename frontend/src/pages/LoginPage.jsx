@@ -59,11 +59,11 @@ function LoginPage() {
           to="/"
           className="inline-flex items-center gap-2 text-primary-800 hover:underline mb-5 transition-colors"
         >
-          <span>← العودة للرئيسية</span>
+          <span>→ العودة للرئيسية</span>
         </Link>
 
         {/* Login Card */}
-        <div className="bg-white rounded-xl border border-gray-200 p-5 sm:p-8">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-md p-5 sm:p-8">
           {/* Logo */}
           <div className="text-center mb-8">
             <BrandMark className="w-14 h-14 mx-auto mb-3" />
@@ -84,7 +84,7 @@ function LoginPage() {
             {ticket ? (
               <div>
                 <label htmlFor="login-code" className="block text-gray-700 font-medium mb-2">رمز التحقق</label>
-                <p className="text-sm text-gray-500 mb-3">افتح تطبيق المصادقة في هاتفك واكتب الرمز المكوّن من 6 أرقام.</p>
+                <p className="text-sm text-gray-600 mb-3">افتح تطبيق المصادقة في هاتفك واكتب الرمز المكوّن من 6 أرقام.</p>
                 <input
                   id="login-code"
                   name="code"
@@ -100,13 +100,13 @@ function LoginPage() {
                   required
                 />
                 <button type="button" onClick={() => { setTicket(''); setCode(''); setError(''); }}
-                  className="mt-3 text-sm text-gray-500 hover:text-gray-700">← رجوع</button>
+                  className="mt-3 text-sm text-gray-600 hover:text-gray-700">→ رجوع</button>
               </div>
             ) : (<>
             <div>
               <label htmlFor="login-username" className="block text-gray-700 font-medium mb-2">اسم المستخدم أو البريد الإلكتروني</label>
               <div className="relative">
-                <User className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <User className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" />
                 <input
                   id="login-username"
                   name="username"
@@ -127,7 +127,7 @@ function LoginPage() {
             <div>
               <label htmlFor="login-password" className="block text-gray-700 font-medium mb-2">كلمة المرور</label>
               <div className="relative">
-                <Lock className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <Lock className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" />
                 <input
                   id="login-password"
                   name="password"
@@ -152,7 +152,7 @@ function LoginPage() {
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  جاري التسجيل...
+                  جارٍ الدخول…
                 </span>
               ) : (
                 ticket ? 'تأكيد' : 'تسجيل الدخول'
@@ -162,6 +162,10 @@ function LoginPage() {
           <div className="text-center mt-5">
             <Link to="/forgot-password" className="text-sm text-primary-700 hover:underline">نسيت كلمة المرور؟</Link>
           </div>
+          {/* Parents often land here first: their sign-in is the school's portal, not this page. */}
+          <p className="mt-4 border-t border-gray-100 pt-4 text-center text-sm text-gray-700">
+            ولي أمر أو طالب؟ <Link to="/portal" className="font-bold text-primary-700 underline">ادخل من بوابة أولياء الأمور</Link>
+          </p>
         </div>
       </div>
     </div >

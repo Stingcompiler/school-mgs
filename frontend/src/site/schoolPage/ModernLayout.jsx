@@ -140,7 +140,7 @@ export default function ModernLayout({ page, theme, wa, facts }) {
                             </div>
                         )}
                         {page.accept_messages && (
-                            <div className={`${contact ? 'lg:col-span-3' : 'lg:col-span-5'} rounded-2xl bg-white p-6 shadow-sm`}>
+                            <div className={`${contact ? 'lg:col-span-3' : 'lg:col-span-5'} bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6`}>
                                 <h3 className="text-xl font-extrabold text-gray-900 mb-5">راسل إدارة المدرسة</h3>
                                 <MessageForm slug={page.slug} theme={theme} />
                             </div>

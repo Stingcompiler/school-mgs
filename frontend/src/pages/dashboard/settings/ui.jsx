@@ -3,7 +3,7 @@
 
 export function Card({ title, children, actions }) {
     return (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="font-bold text-gray-800">{title}</h2>
                 {actions}

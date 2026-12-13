@@ -11,9 +11,9 @@ const TEXT_FIELDS = ['tagline', 'about', 'admissions_note', 'phone', 'whatsapp',
 
 function Section({ title, hint, children }) {
     return (
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <section className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
             <h2 className="font-bold text-gray-800">{title}</h2>
-            {hint && <p className="text-sm text-gray-500 mt-1">{hint}</p>}
+            {hint && <p className="text-sm text-gray-600 mt-1">{hint}</p>}
             <div className="mt-5 space-y-4">{children}</div>
         </section>
     );
@@ -34,7 +34,7 @@ function Toggle({ checked, onChange, label, hint }) {
             <input type="checkbox" className="mt-1 w-4 h-4 accent-green-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
             <span>
                 <span className="block text-sm font-medium text-gray-800">{label}</span>
-                {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+                {hint && <span className="block text-xs text-gray-600">{hint}</span>}
             </span>
         </label>
     );
@@ -58,7 +58,7 @@ function ImageSlot({ kind, label, url, wide, onUpload, onRemove, busy }) {
             </div>
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onUpload(kind, f); }} />
-            <p className="text-xs text-gray-400 mt-1">JPG أو PNG أو WEBP، حتى 3 ميغابايت.</p>
+            <p className="text-xs text-gray-600 mt-1">JPG أو PNG أو WEBP، حتى 3 ميغابايت.</p>
         </div>
     );
 }
@@ -88,6 +88,7 @@ export default function SchoolPageEditor() {
             show_stages: data.show_stages,
             show_student_count: data.show_student_count,
             show_group: data.show_group,
+            show_fees: data.show_fees,
             admissions_open: data.admissions_open,
             accept_messages: data.accept_messages,
         });
@@ -160,7 +161,7 @@ export default function SchoolPageEditor() {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">صفحة المدرسة</h1>
-                    <p className="text-gray-500 mt-1">صفحة تعريفية لمدرستك على المنصة برابط خاص، تشاركها مع أولياء الأمور.</p>
+                    <p className="text-gray-600 mt-1">صفحة تعريفية لمدرستك على المنصة برابط خاص، تشاركها مع أولياء الأمور.</p>
                 </div>
                 {page.live && (
                     <a href={page.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white shadow text-primary-700 font-bold text-sm">
@@ -191,11 +192,11 @@ export default function SchoolPageEditor() {
             ) : (
                 <div className={`rounded-2xl p-5 flex flex-col sm:flex-row gap-4 sm:items-center justify-between ${page.live ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-white border border-gray-200'}`}>
                     <div className="flex gap-3 min-w-0">
-                        <Globe className={`w-6 h-6 shrink-0 ${page.live ? 'text-primary-600' : 'text-gray-400'}`} />
+                        <Globe className={`w-6 h-6 shrink-0 ${page.live ? 'text-primary-600' : 'text-gray-600'}`} />
                         <div className="min-w-0">
                             <p className="font-bold text-gray-800">{page.live ? 'الصفحة منشورة' : 'الصفحة غير منشورة'}</p>
                             <p className="text-sm text-gray-600 mt-1 truncate" dir="ltr">{publicUrl}</p>
-                            <p className="text-xs text-gray-500 mt-1">
+                            <p className="text-xs text-gray-600 mt-1">
                                 {access.source === 'addon' ? 'مفعّلة كإضافة على باقتك' : access.source === 'plan' ? 'مضمّنة في باقتك' : 'مفعّلة'}
                             </p>
                         </div>
@@ -257,6 +258,10 @@ export default function SchoolPageEditor() {
                     <input className={inputClass} type="text" inputMode="numeric" min="1800" max="2100" value={form.founded_year} onChange={set('founded_year')} />
                 </Label>
                 <Toggle checked={form.show_stages} onChange={setFlag('show_stages')} label="إظهار المراحل والصفوف" hint="تُؤخذ من مراحل المدرسة وصفوفها المفعّلة في الإعدادات، وتتحدّث معها." />
+                {form.show_stages && (
+                    <Toggle checked={form.show_fees} onChange={setFlag('show_fees')} label="إظهار الرسوم الدراسية"
+                        hint="الرسوم السنوية لكل صف وعدد أقساطه من خطط الرسوم في الإعدادات للعام الحالي، وتتحدّث معها." />
+                )}
                 <Toggle checked={form.show_student_count} onChange={setFlag('show_student_count')} label="إظهار عدد الطلاب" hint="عدد المسجلين في العام الحالي." />
                 <Toggle checked={form.show_group} onChange={setFlag('show_group')} label="إظهار مدارس المجموعة"
                     hint="روابط لمدارس المالك نفسه التي نُشرت صفحاتها (باقة المؤسسات). لا يظهر شيء إن لم توجد." />

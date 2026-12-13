@@ -111,7 +111,7 @@ export function PortalFees() {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-xl font-extrabold text-gray-900">{data.student.name}</h1>
-                    {e && <p className="text-gray-500">{e.grade} · {e.status_display}</p>}
+                    {e && <p className="text-gray-600">{e.grade} · {e.status_display}</p>}
                 </div>
                 <Link to={`/portal/${school.slug}/students/${studentId}/results`}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white shadow-sm text-sm font-bold text-gray-700">
@@ -126,15 +126,15 @@ export function PortalFees() {
             </div>
 
             {!e ? (
-                <p className="bg-white rounded-3xl p-8 text-center text-gray-500">لا يوجد قيد دراسي لهذا الطالب بعد.</p>
+                <p className="bg-white rounded-3xl p-8 text-center text-gray-600">لا يوجد قيد دراسي لهذا الطالب بعد.</p>
             ) : (
                 <>
                     <FeeSummary totals={e.totals} />
                     <p className="text-sm text-gray-600 -mt-2">العام الدراسي <bdi>{e.year}</bdi></p>
 
-                    <section className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <section className="bg-white rounded-3xl shadow-sm overflow-hidden">
                         <h2 className="px-5 pt-5 pb-3 font-bold text-gray-900">الأقساط والرسوم</h2>
-                        {e.charges.length === 0 ? <p className="px-5 pb-5 text-gray-500">لا توجد رسوم مسجلة.</p> : (
+                        {e.charges.length === 0 ? <p className="px-5 pb-5 text-gray-600">لا توجد رسوم مسجلة.</p> : (
                             <ul className="divide-y divide-gray-100">
                                 {e.charges.map((c) => {
                                     const st = chargeState(c);
@@ -143,7 +143,7 @@ export function PortalFees() {
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0">
                                                     <p className="font-bold text-gray-800">{c.description}</p>
-                                                    <p className="text-xs text-gray-500 mt-0.5">
+                                                    <p className="text-xs text-gray-600 mt-0.5">
                                                         {c.due_date ? `يستحق في ${formatDate(c.due_date)}` : 'بلا موعد محدد'}
                                                         {Number(c.discount) > 0 && ` · خصم ${formatMoney(c.discount)}`}
                                                     </p>
@@ -162,22 +162,22 @@ export function PortalFees() {
                         )}
                     </section>
 
-                    <section className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <section className="bg-white rounded-3xl shadow-sm overflow-hidden">
                         <h2 className="px-5 pt-5 pb-3 font-bold text-gray-900">الإيصالات</h2>
-                        {e.receipts.length === 0 ? <p className="px-5 pb-5 text-gray-500">لا توجد إيصالات في هذا العام.</p> : (
+                        {e.receipts.length === 0 ? <p className="px-5 pb-5 text-gray-600">لا توجد إيصالات في هذا العام.</p> : (
                             <ul className="divide-y divide-gray-100">
                                 {e.receipts.map((r) => (
                                     <li key={r.id}>
                                         <Link to={`/portal/${school.slug}/receipts/${r.id}`} className="flex items-center gap-3 px-5 py-4 hover:bg-gray-50">
                                             <FileText className="w-5 h-5 shrink-0" style={{ color: theme.main }} />
                                             <span className="flex-1 min-w-0">
-                                                <span className={`block font-bold ${r.voided ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
+                                                <span className={`block font-bold ${r.voided ? 'text-gray-600 line-through' : 'text-gray-800'}`}>
                                                     {formatMoney(r.amount)} ج.س
                                                 </span>
                                                 <span className="block text-xs text-gray-600">إيصال رقم <bdi dir="ltr">{r.number}</bdi> · {formatDate(r.paid_at)} · {r.method_display}</span>
                                             </span>
                                             {r.voided && <span className="text-xs font-bold text-red-600">ملغى</span>}
-                                            <ChevronLeft className="w-5 h-5 text-gray-400" />
+                                            <ChevronLeft className="w-5 h-5 text-gray-600" />
                                         </Link>
                                     </li>
                                 ))}
@@ -207,7 +207,7 @@ export function PortalReceipt() {
     if (!r) return <Spinner />;
     const Row = ({ label, value }) => (
         <div className="flex justify-between gap-4 py-2 border-b border-gray-100 text-sm">
-            <span className="text-gray-500">{label}</span><span className="font-medium text-gray-800 text-left">{value}</span>
+            <span className="text-gray-600">{label}</span><span className="font-medium text-gray-800 text-left">{value}</span>
         </div>
     );
     return (

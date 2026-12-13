@@ -73,14 +73,14 @@ function Platform() {
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
     if (!data && failed) return <LoadError message={failed} onRetry={retry} />;
-    if (!data) return <div className="p-10 text-center text-gray-500">جاري التحميل...</div>;
+    if (!data) return <div className="p-10 text-center text-gray-600">جاري التحميل...</div>;
 
     return (
         <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">لوحة التشغيل</h1>
-                <p className="text-gray-500">المدارس المشتركة، حالة اشتراكاتها، والإيرادات.</p>
+                <p className="text-gray-600">المدارس المشتركة، حالة اشتراكاتها، والإيرادات.</p>
             </div>
 
             {data.unpriced_plans > 0 && (
@@ -92,7 +92,7 @@ function Platform() {
             <div className="flex gap-2 border-b border-gray-200">
                 {TABS.map((t) => (
                     <button key={t.key} onClick={() => setTab(t.key)}
-                        className={`px-4 py-2 -mb-px border-b-2 text-sm font-medium ${tab === t.key ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-500'}`}>
+                        className={`px-4 py-2 -mb-px border-b-2 text-sm font-medium ${tab === t.key ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-600'}`}>
                         {t.label}
                     </button>
                 ))}
@@ -130,7 +130,7 @@ function Overview({ data }) {
                 </Link>
             )}
             {attention.length > 0 && (
-                <div className="bg-white rounded-xl border border-gray-200 p-6">
+                <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                     <h2 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
                         <AlertTriangle className="w-5 h-5 text-amber-500" /> تحتاج متابعة
                     </h2>
@@ -138,7 +138,7 @@ function Overview({ data }) {
                         {attention.map((row) => (
                             <Link key={row.id} to={`/dashboard/schools/${row.id}`} className="py-2 flex flex-wrap items-center justify-between gap-2 hover:bg-gray-50 px-2 rounded-lg">
                                 <span className="font-medium text-gray-800">{row.name}</span>
-                                <span className="flex items-center gap-3 text-sm text-gray-500">
+                                <span className="flex items-center gap-3 text-sm text-gray-600">
                                     <StatusBadge status={row.status} />
                                     {row.status !== 'complimentary' && <span>ينتهي {formatDate(row.period_end)}</span>}
                                     {row.max_students && row.usage.students >= row.max_students * 0.9 && (
@@ -160,7 +160,7 @@ function Overview({ data }) {
             </dl>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white rounded-xl border border-gray-200 p-6">
+                <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                     <h2 className="font-bold text-gray-800 mb-4">الاشتراكات حسب الحالة</h2>
                     <div className="flex flex-wrap gap-3">
                         {STATUS_ORDER.map((key) => (
@@ -170,27 +170,27 @@ function Overview({ data }) {
                             </div>
                         ))}
                     </div>
-                    <p className="text-xs text-gray-400 mt-4">
+                    <p className="text-xs text-gray-600 mt-4">
                         بعد انتهاء الاشتراك تُمنح المدرسة {data.grace_days} أيام سماح، ثم تصبح للقراءة فقط حتى التجديد.
                     </p>
                 </div>
-                <div className="bg-white rounded-xl border border-gray-200 p-6">
+                <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                     <h2 className="font-bold text-gray-800 mb-4">المحصّل آخر ستة أشهر</h2>
                     <div className="flex items-end gap-1 sm:gap-3 h-32">
                         {months.map((m) => (
                             <div key={m.month} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
-                                <span className="text-[10px] text-gray-500 mb-1 max-w-full truncate">{Number(m.total) ? formatMoney(m.total) : ''}</span>
+                                <span className="text-[10px] text-gray-600 mb-1 max-w-full truncate">{Number(m.total) ? formatMoney(m.total) : ''}</span>
                                 <div className="w-full rounded-t-md bg-primary-500" style={{ height: `${(Number(m.total) / peak) * 100}%`, minHeight: Number(m.total) ? 4 : 1 }} />
-                                <span className="text-[10px] text-gray-500 mt-1 max-w-full truncate">{monthLabel(m.month)}</span>
+                                <span className="text-[10px] text-gray-600 mt-1 max-w-full truncate">{monthLabel(m.month)}</span>
                             </div>
                         ))}
                     </div>
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-x-auto">
                 <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-500">
+                    <thead className="bg-gray-50 text-gray-600">
                         <tr>
                             <th className="text-right p-3">المدرسة</th>
                             <th className="text-right p-3">الباقة</th>
@@ -206,14 +206,14 @@ function Overview({ data }) {
                             <tr key={row.id} className={row.is_active ? '' : 'opacity-50'}>
                                 <td className="p-3">
                                     <Link to={`/dashboard/schools/${row.id}`} className="font-medium text-primary-700 hover:underline">{row.name}</Link>
-                                    {!row.is_active && <span className="mr-2 text-xs text-gray-500">(موقوفة)</span>}
+                                    {!row.is_active && <span className="mr-2 text-xs text-gray-600">(موقوفة)</span>}
                                 </td>
                                 <td className="p-3">{row.plan || '—'}</td>
                                 <td className="p-3"><StatusBadge status={row.status} /></td>
                                 <td className="p-3">{daysText(row)}</td>
                                 <td className="p-3"><Usage used={row.usage.students} limit={row.max_students} /></td>
                                 <td className="p-3"><Usage used={row.usage.staff} limit={row.max_staff} /></td>
-                                <td className="p-3 text-gray-500">{row.last_login ? formatDate(row.last_login) : 'لم يدخل أحد'}</td>
+                                <td className="p-3 text-gray-600">{row.last_login ? formatDate(row.last_login) : 'لم يدخل أحد'}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -266,9 +266,9 @@ function Plans({ plans, reload, notify }) {
 
     return (
         <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-x-auto">
                 <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-500">
+                    <thead className="bg-gray-50 text-gray-600">
                         <tr>
                             <th className="text-right p-3">الباقة</th>
                             <th className="text-right p-3">السعر الشهري</th>
@@ -283,7 +283,7 @@ function Plans({ plans, reload, notify }) {
                             <tr key={plan.id} className={plan.is_active ? '' : 'opacity-50'}>
                                 <td className="p-3">
                                     <p className="font-medium text-gray-800">{plan.name}{!plan.is_active && ' (موقوفة)'}</p>
-                                    <p className="text-xs text-gray-500">{plan.description}</p>
+                                    <p className="text-xs text-gray-600">{plan.description}</p>
                                     {plan.includes_page && <p className="text-xs text-primary-700">+ صفحة تعريفية للمدرسة</p>}
                                     {plan.includes_portal && <p className="text-xs text-primary-700">+ بوابة أولياء الأمور</p>}
                                     {plan.includes_multi_school && <p className="text-xs text-primary-700">+ إدارة أكثر من مدرسة (Enterprise)</p>}
@@ -303,12 +303,12 @@ function Plans({ plans, reload, notify }) {
                     </tbody>
                 </table>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-600">
                 الباقة الموقوفة لا تُعرض للمدارس الجديدة، والمدارس المشتركة فيها تبقى عليها. تغيير السعر لا يغيّر المدفوع سابقاً.
             </p>
 
             {editing ? (
-                <form onSubmit={save} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <form onSubmit={save} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                     <label className="text-sm text-gray-600">اسم الباقة
                         <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={smallInputClass} />
                     </label>
@@ -351,17 +351,17 @@ function Plans({ plans, reload, notify }) {
 }
 
 export function Events({ events }) {
-    if (!events.length) return <p className="text-gray-500 text-sm">لا توجد عمليات بعد.</p>;
+    if (!events.length) return <p className="text-gray-600 text-sm">لا توجد عمليات بعد.</p>;
     return (
-        <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm divide-y divide-gray-100">
             {events.map((e) => (
                 <div key={e.id} className="p-3 flex flex-wrap justify-between gap-2 text-sm">
                     <div>
                         <span className="font-medium text-gray-800">{PLATFORM_EVENT_LABELS[e.action] || e.action}</span>
-                        {e.school_name && <span className="text-gray-500"> · {e.school_name}</span>}
-                        {e.details && <p className="text-xs text-gray-500 mt-0.5">{e.details}</p>}
+                        {e.school_name && <span className="text-gray-600"> · {e.school_name}</span>}
+                        {e.details && <p className="text-xs text-gray-600 mt-0.5">{e.details}</p>}
                     </div>
-                    <span className="text-xs text-gray-400">{e.user_name} · {new Date(e.created_at).toLocaleString(LOCALE)}</span>
+                    <span className="text-xs text-gray-600">{e.user_name} · {new Date(e.created_at).toLocaleString(LOCALE)}</span>
                 </div>
             ))}
         </div>

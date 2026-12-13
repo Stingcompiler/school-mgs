@@ -1882,6 +1882,52 @@ class SchoolPageTests(TestCase):
         self.admin.patch('/api/school-page/', {'accept_messages': False}, format='json')
         self.assertEqual(self.public.post(url, {'name': 'x', 'phone': '0912345678', 'message': 'y'}, format='json').status_code, 404)
 
+    def test_page_shows_fees_from_the_dashboard_only_when_chosen(self):
+        self.console.patch(f'/api/schools/{self.school.id}/subscription/', {'page_addon': True}, format='json')
+        self.publish()
+        token = activate(self.school)
+        try:
+            year = AcademicYear.objects.get(is_current=True)  # made with the school
+            grade = GradeLevel.objects.filter(is_active=True).first()
+            plan = FeePlan.objects.create(academic_year=year, grade_level=grade)
+            for n in (1, 2):
+                FeePlanItem.objects.create(plan=plan, kind='tuition', installment_number=n, description=f'القسط {n}', amount=200000)
+            FeePlanItem.objects.create(plan=plan, kind='books', description='كتب', amount=50000)
+        finally:
+            deactivate(token)
+        # Another school's current plans never show here.
+        other = School.objects.create(name='أخرى', slug='other-fees')
+        token = activate(other)
+        try:
+            oy = AcademicYear.objects.create(name='2026-2027', start_date=datetime.date(2026, 7, 1),
+                                             end_date=datetime.date(2027, 6, 30), is_current=True)
+            og = GradeLevel.objects.create(stage='primary', name=grade.name, order=99)
+            op = FeePlan.objects.create(academic_year=oy, grade_level=og)
+            FeePlanItem.objects.create(plan=op, kind='tuition', installment_number=1, description='x', amount=1)
+        finally:
+            deactivate(token)
+        self.assertIsNone(self.public.get('/api/public/schools/rowad/').data['fees'])  # off by default
+        self.admin.patch('/api/school-page/', {'show_fees': True}, format='json')
+        fees = self.public.get('/api/public/schools/rowad/').data['fees']
+        self.assertEqual(fees['year'], year.name)
+        self.assertEqual(fees['grades'][grade.name]['annual'], '450000.00')
+        self.assertEqual(fees['grades'][grade.name]['installments'], 2)
+        self.assertEqual(fees['grades'][grade.name]['extras'], [{'label': 'كتب', 'amount': '50000.00'}])
+
+    def test_uploads_are_shrunk_to_webp(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = io.BytesIO()
+        Image.new('RGB', (4000, 2000), (20, 120, 60)).save(buf, 'JPEG')
+        cover = SimpleUploadedFile('cover.jpg', buf.getvalue(), content_type='image/jpeg')
+        res = self.admin.post('/api/school-page/image/', {'kind': 'cover', 'file': cover}, format='multipart')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data['cover'].endswith('.webp'))
+        page = SchoolPage.objects.get(school=self.school)
+        with Image.open(page.cover.path) as img:
+            self.assertEqual((img.format, img.size), ('WEBP', (1600, 800)))
+
     def test_logo_upload_checks_the_file(self):
         import io
         from PIL import Image

@@ -17,7 +17,7 @@ export default function SchoolCard({ school: s }) {
                     {s.admissions_open && <span className="font-bold text-xs" style={{ color: theme.ink }}>التسجيل مفتوح</span>}
                 </div>
                 {s.tagline && <p className="text-sm text-gray-600 mt-1 line-clamp-2">{s.tagline}</p>}
-                {s.plan && <p className="mt-2 text-xs text-gray-500">الباقة · {s.plan}</p>}
+                {s.plan && <p className="mt-2 text-xs text-gray-600">الباقة · {s.plan}</p>}
             </div>
         </Link>
     );

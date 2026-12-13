@@ -169,12 +169,12 @@ function PayrollRun() {
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
                 <div>
-                    <Link to="/dashboard/expenses" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-primary-600 mb-2">
+                    <Link to="/dashboard/expenses" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-600 mb-2">
                         <ArrowRight className="w-4 h-4" /> المصروفات والرواتب
                     </Link>
                     <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${PAYROLL_STATUS_STYLES[run.status]}`}>{run.status_display}</span>
-                    <p className="text-sm text-gray-500 mt-2">
+                    <p className="text-sm text-gray-600 mt-2">
                         {run.approved_by_name && `اعتمده ${run.approved_by_name} · `}
                         {run.paid_on && `صُرف ${formatDate(run.paid_on)} (${run.paid_method_display}) بواسطة ${run.paid_by_name}`}
                     </p>
@@ -213,7 +213,7 @@ function PayrollRun() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-sm overflow-x-auto print:shadow-none">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-x-auto print:shadow-none">
                 <table className="w-full text-sm border-collapse">
                     <thead>
                         <tr className="bg-gray-50 text-gray-600">

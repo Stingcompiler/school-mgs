@@ -63,31 +63,31 @@ function ReportCard() {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-gray-200 p-8 print:shadow-none print:p-0 space-y-6">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-8 print:shadow-none print:p-0 space-y-6">
                 <div className="text-center border-b border-gray-200 pb-4">
                     <h1 className="text-xl font-bold text-gray-900">{schoolName}</h1>
                     <p className="text-gray-600 mt-1">كشف درجات الطالب</p>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-                    <div><p className="text-gray-500">الطالب</p><p className="font-bold text-gray-900">{card.student.name}</p></div>
-                    <div><p className="text-gray-500">الكود</p><p className="font-bold text-gray-900 font-mono">{card.student.code}</p></div>
-                    <div><p className="text-gray-500">العام الدراسي</p><p className="font-bold text-gray-900">{card.year || '-'}</p></div>
+                    <div><p className="text-gray-600">الطالب</p><p className="font-bold text-gray-900">{card.student.name}</p></div>
+                    <div><p className="text-gray-600">الكود</p><p className="font-bold text-gray-900 font-mono">{card.student.code}</p></div>
+                    <div><p className="text-gray-600">العام الدراسي</p><p className="font-bold text-gray-900">{card.year || '-'}</p></div>
                     <div>
-                        <p className="text-gray-500">الصف</p>
+                        <p className="text-gray-600">الصف</p>
                         <p className="font-bold text-gray-900">{card.grade || '-'}{card.specialization && ` — ${card.specialization}`}</p>
                     </div>
                 </div>
 
                 {card.exams.length === 0 && (
-                    <p className="text-center text-gray-500 py-8">لا توجد نتائج منشورة لهذا الطالب في هذا العام.</p>
+                    <p className="text-center text-gray-600 py-8">لا توجد نتائج منشورة لهذا الطالب في هذا العام.</p>
                 )}
 
                 {card.exams.map((exam) => (
                     <div key={exam.id} className="print:break-inside-avoid">
                         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                             <h2 className="font-bold text-gray-800">{exam.name}</h2>
-                            <span className="text-sm text-gray-500">{exam.kind_display}{exam.exam_date && ` · ${formatDate(exam.exam_date)}`}</span>
+                            <span className="text-sm text-gray-600">{exam.kind_display}{exam.exam_date && ` · ${formatDate(exam.exam_date)}`}</span>
                         </div>
                         <table className="w-full text-sm border border-gray-200">
                             <thead className="bg-gray-50 print:bg-transparent">

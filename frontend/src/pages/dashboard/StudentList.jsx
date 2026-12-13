@@ -166,11 +166,11 @@ function StudentList() {
             </div>
 
             {/* Filters */}
-            <div className="bg-white rounded-xl p-4 border border-gray-200">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4">
                 <div className="flex flex-col xl:flex-row gap-3">
                     {/* Search */}
                     <div className="flex-1 min-w-0 relative">
-                        <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                        <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" />
                         <input
                             type="text"
                             aria-label="بحث عن طالب"
@@ -226,7 +226,7 @@ function StudentList() {
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col min-h-48">
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden flex flex-col min-h-48">
                 {loading ? (
                     <div className="flex-1 flex items-center justify-center">
                         <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary-500 border-t-transparent"></div>
@@ -235,7 +235,7 @@ function StudentList() {
                     <LoadError message="تعذّر تحميل سجل الطلاب" onRetry={loadStudents} />
                 ) : students.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-16">
-                        <p className="text-gray-500 mb-4">{filtered ? 'لم نعثر على طالب بهذه البيانات.' : 'لا يوجد طلاب في سجل العام الحالي.'}</p>
+                        <p className="text-gray-600 mb-4">{filtered ? 'لم نعثر على طالب بهذه البيانات.' : 'لا يوجد طلاب في سجل العام الحالي.'}</p>
                         {filtered && <button type="button" className="font-bold text-primary-700 underline" onClick={() => {
                             setSearch(''); setLevelFilter(''); setSpecFilter(''); setYearFilter('');
                         }}>مسح المرشحات</button>}
@@ -254,7 +254,7 @@ function StudentList() {
                                                     {gradeLabel(student)}
                                                 </span>
                                             </div>
-                                            <p className="text-xs text-gray-500 font-mono mb-2">{student.student_code}</p>
+                                            <p className="text-xs text-gray-600 font-mono mb-2">{student.student_code}</p>
                                             {showMoney && (
                                                 <div className="flex flex-wrap gap-x-3 text-sm text-gray-600">
                                                     <span>المدفوع {formatMoney(student.total_paid)} ج.س</span>
@@ -290,13 +290,13 @@ function StudentList() {
                             <table className="w-full">
                                 <thead>
                                     <tr className="bg-gray-50 border-b border-gray-100">
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الكود</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الاسم</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الصف</th>
-                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">التخصص</th>
-                                        {showMoney && <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">المدفوع</th>}
-                                        <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-500">الزي</th>
-                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-500">الإجراءات</th>
+                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-600">الكود</th>
+                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-600">الاسم</th>
+                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-600">الصف</th>
+                                        <th className="hidden lg:table-cell px-4 py-4 text-right text-sm font-medium text-gray-600">التخصص</th>
+                                        {showMoney && <th className="px-4 py-4 text-right text-sm font-medium text-gray-600">المدفوع</th>}
+                                        <th className="hidden xl:table-cell px-4 py-4 text-right text-sm font-medium text-gray-600">الزي</th>
+                                        <th className="px-4 py-4 text-right text-sm font-medium text-gray-600">الإجراءات</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
@@ -305,7 +305,7 @@ function StudentList() {
                                             <td className="px-4 py-4 text-sm font-mono text-gray-600">{student.student_code}</td>
                                             <td className="px-4 py-4">
                                                 <Link className="font-bold text-gray-800 hover:underline" to={`/dashboard/students/${student.id}`}>{student.name}</Link>
-                                                <p className="text-sm text-gray-500">{student.parent_name}</p>
+                                                <p className="text-sm text-gray-600">{student.parent_name}</p>
                                             </td>
                                             <td className="px-4 py-4">
                                                 <span className="px-3 py-1 rounded-full bg-primary-100 text-primary-700 text-sm font-medium">
@@ -325,7 +325,7 @@ function StudentList() {
                                             {showMoney && (
                                                 <td className="px-4 py-4">
                                                     <p className="font-bold text-primary-600">{formatMoney(student.total_paid)} ج.س</p>
-                                                    <p className="text-sm text-gray-500">المتبقي: {formatMoney(student.remaining_amount)}</p>
+                                                    <p className="text-sm text-gray-600">المتبقي: {formatMoney(student.remaining_amount)}</p>
                                                 </td>
                                             )}
                                             <td className="hidden xl:table-cell px-4 py-4">
@@ -367,7 +367,7 @@ function StudentList() {
 
                         {/* Pagination Controls */}
                         <div className="border-t border-gray-100 p-4 bg-gray-50 flex flex-col sm:flex-row items-center justify-between gap-4">
-                            <span className="text-sm text-gray-500">
+                            <span className="text-sm text-gray-600">
                                 صفحة {currentPage} من {totalPages}
                             </span>
 

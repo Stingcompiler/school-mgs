@@ -4,6 +4,8 @@ page and directory, the editor for the school's admin, and messages
 visitors send from a page (they land in the school's inbox).
 """
 
+from decimal import Decimal
+
 from django import forms
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers, status, views
@@ -13,7 +15,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import leads, subscriptions
-from .models import ContactMessage, GradeLevel, School, SchoolOwnership, SchoolPage, StaffProfile
+from .models import (
+    FEE_KINDS, AcademicYear, ContactMessage, FeePlan, GradeLevel, School, SchoolOwnership, SchoolPage, StaffProfile,
+)
 from .permissions import ADMIN, RolePermission
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -44,6 +48,35 @@ def _stages_with_grades(school):
         entry = stages.setdefault(stage.pk, {'value': stage.kind or str(stage.pk), 'label': stage.name, 'grades': []})
         entry['grades'].append(grade.name)
     return list(stages.values())
+
+
+def _fees(school):
+    """
+    This year's fee plan of each grade, as set up in the dashboard: the annual
+    total, the number of instalments and the extras (books, uniform...).
+    A public view: the school and its current year are filtered explicitly.
+    """
+    year = AcademicYear._base_manager.filter(school=school, is_current=True).first()
+    if year is None:
+        return None
+    labels = dict(FEE_KINDS)
+    plans = (FeePlan._base_manager.filter(academic_year=year, grade_level__school=school, grade_level__is_active=True)
+             .select_related('grade_level').prefetch_related('items'))
+    grades = {}
+    for plan in plans:
+        items = list(plan.items.all())
+        if not items:
+            continue
+        extras = {}
+        for i in items:
+            if i.kind != 'tuition':
+                extras[labels.get(i.kind, i.kind)] = extras.get(labels.get(i.kind, i.kind), Decimal('0')) + i.amount
+        grades[plan.grade_level.name] = {
+            'annual': str(sum((i.amount for i in items), Decimal('0'))),
+            'installments': sum(1 for i in items if i.kind == 'tuition'),
+            'extras': [{'label': k, 'amount': str(v)} for k, v in extras.items()],
+        }
+    return {'year': year.name, 'grades': grades} if grades else None
 
 
 def _group_pages(page):
@@ -98,9 +131,12 @@ def public_payload(page):
         'stages': [],
         'group': [],
         'students': None,
+        'fees': None,
     }
     if page.show_stages:
         data['stages'] = _stages_with_grades(school)
+        if page.show_fees:
+            data['fees'] = _fees(school)
     if page.show_group:
         data['group'] = _group_pages(page)
     if page.show_student_count:
@@ -195,7 +231,7 @@ class SchoolPageSerializer(serializers.ModelSerializer):
     class Meta:
         model = SchoolPage
         fields = ['is_published', 'tagline', 'about', 'founded_year', 'theme', 'layout', 'logo', 'cover', 'highlights',
-                  'show_stages', 'show_student_count', 'show_group', 'admissions_open', 'admissions_note', 'phone', 'whatsapp',
+                  'show_stages', 'show_student_count', 'show_group', 'show_fees', 'admissions_open', 'admissions_note', 'phone', 'whatsapp',
                   'email', 'address', 'map_url', 'facebook_url', 'accept_messages', 'updated_at']
         read_only_fields = ['updated_at']
         extra_kwargs = {'founded_year': {'min_value': 1800, 'max_value': 2100}}
@@ -245,6 +281,25 @@ class SchoolPageView(views.APIView):
         return Response(_editor_payload(page))
 
 
+# Phone photos are often 3-5 MB; parents open these pages on paid mobile data.
+MAX_SIDE = {'cover': 1600, 'logo': 512}
+
+
+def _shrink(upload, kind):
+    """The image resized to fit MAX_SIDE and saved as WebP (much smaller than JPEG/PNG)."""
+    import io
+    from django.core.files.base import ContentFile
+    from PIL import Image, ImageOps
+    upload.seek(0)
+    image = ImageOps.exif_transpose(Image.open(upload))  # phone photos carry their rotation in EXIF
+    image.thumbnail((MAX_SIDE[kind], MAX_SIDE[kind]))
+    keep_alpha = image.mode in ('RGBA', 'LA') or (image.mode == 'P' and 'transparency' in image.info)
+    image = image.convert('RGBA' if keep_alpha else 'RGB')
+    out = io.BytesIO()
+    image.save(out, 'WEBP', quality=82, method=4)
+    return ContentFile(out.getvalue(), name=f'{kind}.webp')
+
+
 class SchoolPageImageView(views.APIView):
     """POST a logo or cover (multipart: kind, file); DELETE ?kind= removes it."""
     permission_classes = [RolePermission]
@@ -272,8 +327,8 @@ class SchoolPageImageView(views.APIView):
             raise ValidationError({'file': 'الصيغ المقبولة: JPG أو PNG أو WEBP.'})
         page = get_page(request.school)
         old = getattr(page, kind)
-        upload.seek(0)
-        getattr(page, kind).save(upload.name, upload, save=True)
+        small = _shrink(upload, kind)
+        getattr(page, kind).save(small.name, small, save=True)
         if old and old.name != getattr(page, kind).name:
             old.storage.delete(old.name)
         return Response(_editor_payload(page))

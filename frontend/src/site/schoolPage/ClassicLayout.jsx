@@ -12,7 +12,7 @@ export default function ClassicLayout({ page, theme, wa, facts }) {
                 {page.cover && <img src={page.cover} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" />}
                 <div className="relative max-w-5xl mx-auto px-4 sm:px-6 py-7">
                     <div className="flex items-center justify-between text-sm text-white/80">
-                        <Link to="/schools" className="hover:text-white">← مدارس {PLATFORM_NAME}</Link>
+                        <Link to="/schools" className="hover:text-white">→ مدارس {PLATFORM_NAME}</Link>
                         {page.admissions_open && <span className="rounded-full bg-white/15 px-3 py-1 font-bold text-white">التسجيل مفتوح</span>}
                     </div>
                     <div className={`${page.cover ? 'mt-14' : 'mt-6'} flex flex-col sm:flex-row sm:items-end gap-4`}>

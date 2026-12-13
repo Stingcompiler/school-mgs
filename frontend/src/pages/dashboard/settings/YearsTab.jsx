@@ -86,7 +86,7 @@ export function YearsTab({ notify }) {
         <div className="space-y-6">
             <Card title="الأعوام الدراسية">
                 <div className="divide-y divide-gray-100">
-                    {years.length === 0 && <p className="text-gray-500 py-4">لا توجد أعوام بعد.</p>}
+                    {years.length === 0 && <p className="text-gray-600 py-4">لا توجد أعوام بعد.</p>}
                     {years.map((y) => (
                         <div key={y.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                             <div>
@@ -94,7 +94,7 @@ export function YearsTab({ notify }) {
                                     {y.name}
                                     {y.is_current && <span className="mr-2 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs">الحالي</span>}
                                 </p>
-                                <p className="text-sm text-gray-500">{formatDate(y.start_date)} — {formatDate(y.end_date)}</p>
+                                <p className="text-sm text-gray-600">{formatDate(y.start_date)} — {formatDate(y.end_date)}</p>
                             </div>
                             {!y.is_current && <Button variant="light" onClick={() => makeCurrent(y)}>اجعله العام الحالي</Button>}
                         </div>
@@ -185,7 +185,7 @@ export function GradesTab({ notify }) {
                     أنشئ مراحل مدرستك كما تسميها (مرحلة واحدة، أو رياض وأساس ومتوسط وثانوي…) وأضف صفوف كل مرحلة.
                     ترتيب الصف يحدد الصف التالي عند النقل، حتى لو كان في المرحلة التالية.
                 </p>
-                {active.length === 0 && <p className="text-sm text-gray-500 mb-4">لا توجد مراحل مفعّلة بعد.</p>}
+                {active.length === 0 && <p className="text-sm text-gray-600 mb-4">لا توجد مراحل مفعّلة بعد.</p>}
                 <div className="space-y-4">
                     {active.map((stage) => (
                         <StageCard key={stage.id} stage={stage} grades={grades.filter((g) => g.school_stage === stage.id)}
@@ -211,7 +211,7 @@ export function GradesTab({ notify }) {
                     <div className="divide-y divide-gray-100">
                         {inactive.map((stage) => (
                             <div key={stage.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-gray-700">{stage.name} <span className="text-xs text-gray-400">· {stage.grade_count} صف</span></span>
+                                <span className="text-gray-700">{stage.name} <span className="text-xs text-gray-600">· {stage.grade_count} صف</span></span>
                                 <div className="flex gap-2">
                                     <Button variant="light" onClick={() => run(() => api.updateStage(stage.id, { is_active: true }), 'فُعّلت المرحلة')}>
                                         تفعيل
@@ -272,19 +272,19 @@ function StageCard({ stage, grades, allGrades, run }) {
                 <Layers className="w-5 h-5 text-primary-600" />
                 <input value={name} readOnly={readOnly} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
                     aria-label="اسم المرحلة" className="flex-1 min-w-40 bg-transparent font-bold text-gray-800 px-2 py-1 rounded-lg border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white outline-none" />
-                <label className="text-xs text-gray-500 flex items-center gap-1">الترتيب
+                <label className="text-xs text-gray-600 flex items-center gap-1">الترتيب
                     <input type="text" inputMode="numeric" min="0" value={order} readOnly={readOnly} onChange={(e) => setOrder(e.target.value)} onBlur={saveStage}
                         className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-sm bg-white" />
                 </label>
-                <button data-write type="button" onClick={turnOff} className="text-xs text-gray-500 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
+                <button data-write type="button" onClick={turnOff} className="text-xs text-gray-600 hover:text-red-600 px-2 py-1">إيقاف المرحلة</button>
             </div>
             <div className="divide-y divide-gray-100">
-                {grades.length === 0 && <p className="p-3 text-sm text-gray-500">لا توجد صفوف في هذه المرحلة بعد.</p>}
+                {grades.length === 0 && <p className="p-3 text-sm text-gray-600">لا توجد صفوف في هذه المرحلة بعد.</p>}
                 {grades.map((g) => (
                     <div key={g.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                            <span className="text-xs text-gray-400 font-mono w-8">{g.order}</span>
-                            <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-400'}`}>{g.name}</span>
+                            <span className="text-xs text-gray-600 font-mono w-8">{g.order}</span>
+                            <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-600'}`}>{g.name}</span>
                         </div>
                         <div className="flex items-center gap-4 text-sm">
                             <label className="flex items-center gap-1 text-gray-600">
@@ -302,11 +302,11 @@ function StageCard({ stage, grades, allGrades, run }) {
                 ))}
             </div>
             <form onSubmit={addGrade} className="p-3 border-t border-gray-100 flex flex-wrap items-end gap-2">
-                <label className="text-xs text-gray-500 flex-1 min-w-40">صف جديد في {stage.name}
+                <label className="text-xs text-gray-600 flex-1 min-w-40">صف جديد في {stage.name}
                     <input required value={grade.name} onChange={(e) => setGrade({ ...grade, name: e.target.value })}
                         placeholder="اسم الصف" className={smallInputClass} />
                 </label>
-                <label className="text-xs text-gray-500 w-24">الترتيب
+                <label className="text-xs text-gray-600 w-24">الترتيب
                     <input type="text" inputMode="numeric" min="1" value={grade.order} placeholder={String(nextOrder())}
                         onChange={(e) => setGrade({ ...grade, order: e.target.value })} className={smallInputClass} />
                 </label>

@@ -23,7 +23,7 @@ function StagePicker({ stages, value, onChange, required }) {
                 </label>
             ))}
             {!value.length && (
-                <span className={`text-xs self-center ${required ? 'text-red-600' : 'text-gray-500'}`}>
+                <span className={`text-xs self-center ${required ? 'text-red-600' : 'text-gray-600'}`}>
                     {required ? 'اختر مرحلة واحدة على الأقل' : 'كل المراحل'}
                 </span>
             )}
@@ -91,8 +91,8 @@ export function UsersTab({ notify }) {
                 {users.map((u) => (
                     <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
-                                {u.first_name || u.username} <span className="text-xs text-gray-400 font-mono">@{u.username}</span>
+                            <p className={`font-medium ${u.is_active ? 'text-gray-800' : 'text-gray-600 line-through'}`}>
+                                {u.first_name || u.username} <span className="text-xs text-gray-600 font-mono">@{u.username}</span>
                             </p>
                             {u.stages?.length > 0 && (
                                 <p className="text-xs text-primary-700 mt-0.5">المراحل: {u.stages.map((s) => s.name).join('، ')}</p>
@@ -104,7 +104,7 @@ export function UsersTab({ notify }) {
                                             && update(u, { stages: ids }, 'حُفظت المراحل')} />
                                 </div>
                             )}
-                            <p className="text-xs text-gray-500">
+                            <p className="text-xs text-gray-600">
                                 آخر دخول: {u.last_login ? formatDate(u.last_login) : '—'}
                                 {' · '}
                                 {u.email

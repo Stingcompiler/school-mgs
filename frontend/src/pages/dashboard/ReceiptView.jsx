@@ -52,7 +52,7 @@ function ReceiptView() {
 
     const Row = ({ label, value, strong }) => (
         <div className="flex justify-between py-2 border-b border-gray-100 print:border-gray-300">
-            <span className="text-gray-500 print:text-black">{label}</span>
+            <span className="text-gray-600 print:text-black">{label}</span>
             <span className={strong ? 'font-bold text-gray-900' : 'font-medium text-gray-800'}>{value}</span>
         </div>
     );
@@ -120,7 +120,7 @@ function ReceiptView() {
                 </div>
             )}
 
-            <div className="relative overflow-hidden bg-white rounded-xl p-8 border border-gray-200 print:shadow-none print:border print:border-gray-800">
+            <div className="relative overflow-hidden bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-8 print:shadow-none print:border print:border-gray-800">
                 {receipt.voided_at && (
                     <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
                         <span className="-rotate-12 border-4 border-red-500/60 text-red-500/60 text-6xl font-extrabold px-8 py-2 rounded-2xl">ملغى</span>

@@ -11,14 +11,14 @@ export default function AuthCard({ title, subtitle, error, success, children }) 
         <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-16" dir="rtl">
             <div className="w-full max-w-md relative z-10">
                 <Link to="/login" className="inline-flex items-center gap-2 text-primary-800 hover:underline mb-5 transition-colors">
-                    <span>← العودة لتسجيل الدخول</span>
+                    <span>→ العودة لتسجيل الدخول</span>
                 </Link>
-                <div className="bg-white rounded-xl border border-gray-200 p-5 sm:p-8">
+                <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-md p-5 sm:p-8">
                     <div className="text-center mb-8">
                         <BrandMark className="w-14 h-14 mx-auto mb-3" />
                         <p className="text-sm font-bold text-primary-700 mb-4">{PLATFORM_NAME}</p>
                         <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
-                        {subtitle && <p className="text-gray-500 mt-2">{subtitle}</p>}
+                        {subtitle && <p className="text-gray-600 mt-2">{subtitle}</p>}
                     </div>
                     {error && (
                         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">

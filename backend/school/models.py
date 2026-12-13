@@ -1220,6 +1220,8 @@ class SchoolPage(models.Model):
     show_student_count = models.BooleanField(default=False)
     # Links to the owner's other schools with a live page (Enterprise groups). Off until the school turns it on.
     show_group = models.BooleanField(default=False)
+    # Each grade's fees this year, from the dashboard's fee plans (never typed twice).
+    show_fees = models.BooleanField(default=False)
     admissions_open = models.BooleanField(default=False)
     admissions_note = models.CharField(max_length=300, blank=True)
     phone = models.CharField(max_length=30, blank=True)

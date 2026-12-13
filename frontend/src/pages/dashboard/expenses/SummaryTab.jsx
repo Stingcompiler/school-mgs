@@ -50,7 +50,7 @@ export function SummaryTab() {
                     {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
                 </select>
                 <button onClick={() => window.print()} className={`${btn} bg-gray-100 text-gray-700 print:hidden`}>طباعة</button>
-                <p className="text-xs text-gray-500 basis-full">
+                <p className="text-xs text-gray-600 basis-full">
                     على أساس نقدي: ما دخل الخزينة وما خرج منها فعلاً. الرواتب تُحسب في شهر صرفها، وخصم السلف لا يُحسب مرتين.
                 </p>
             </div>
@@ -61,17 +61,17 @@ export function SummaryTab() {
                     <div className="divide-y divide-gray-200 border-y border-gray-200">
                         {cards.map((c) => (
                             <div key={c.label} className="flex items-baseline justify-between gap-3 py-2">
-                                <p className="text-sm text-gray-500">{c.label}</p>
+                                <p className="text-sm text-gray-600">{c.label}</p>
                                 <p className={`font-bold ${c.className}`}><span dir="ltr">{formatMoney(c.value)}</span> ج.س</p>
                             </div>
                         ))}
                     </div>
                     <Card title="حسب الشهر">
-                        {data.months.length === 0 ? <p className="text-gray-500 text-sm">لا توجد حركة في هذا العام.</p> : (
+                        {data.months.length === 0 ? <p className="text-gray-600 text-sm">لا توجد حركة في هذا العام.</p> : (
                             <div className="overflow-x-auto">
                                 <table className="w-full text-sm">
                                     <thead>
-                                        <tr className="text-gray-500 border-b border-gray-100">
+                                        <tr className="text-gray-600 border-b border-gray-100">
                                             <th className="text-right font-medium py-2">الشهر</th>
                                             <th className="text-right font-medium py-2">الداخل</th>
                                             <th className="text-right font-medium py-2">المصروفات</th>

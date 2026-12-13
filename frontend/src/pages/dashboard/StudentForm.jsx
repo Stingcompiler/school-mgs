@@ -131,14 +131,14 @@ function StudentForm() {
                     <h1 className="text-2xl font-bold text-gray-800">
                         {isEdit ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد'}
                     </h1>
-                    <p className="text-gray-500">
+                    <p className="text-gray-600">
                         {isEdit ? 'تعديل بيانات الطالب الحالية' : 'إدخال بيانات طالب جديد'}
                     </p>
                 </div>
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-6">
+            <form onSubmit={handleSubmit} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 space-y-6">
                 {error && (
                     <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
                         <AlertCircle className="w-5 h-5 flex-shrink-0" />
@@ -149,8 +149,8 @@ function StudentForm() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Student Code */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">كود الطالب *</label>
-                        <input
+                        <label htmlFor="student-1" className="block text-gray-700 font-medium mb-2">كود الطالب *</label>
+                        <input id="student-1"
                             type="text"
                             name="student_code"
                             value={formData.student_code}
@@ -163,8 +163,8 @@ function StudentForm() {
 
                     {/* Name */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">اسم الطالب *</label>
-                        <input
+                        <label htmlFor="student-2" className="block text-gray-700 font-medium mb-2">اسم الطالب *</label>
+                        <input id="student-2"
                             type="text"
                             name="name"
                             value={formData.name}
@@ -177,8 +177,8 @@ function StudentForm() {
 
                     {/* Phone */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">هاتف الطالب</label>
-                        <input
+                        <label htmlFor="student-3" className="block text-gray-700 font-medium mb-2">هاتف الطالب</label>
+                        <input id="student-3"
                             type="tel"
                             inputMode="tel"
                             dir="ltr"
@@ -193,8 +193,8 @@ function StudentForm() {
 
                     {/* Parent Name */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">اسم ولي الأمر *</label>
-                        <input
+                        <label htmlFor="student-4" className="block text-gray-700 font-medium mb-2">اسم ولي الأمر *</label>
+                        <input id="student-4"
                             type="text"
                             name="parent_name"
                             value={formData.parent_name}
@@ -206,8 +206,8 @@ function StudentForm() {
 
                     {/* Parent Phone */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">هاتف ولي الأمر *</label>
-                        <input
+                        <label htmlFor="student-5" className="block text-gray-700 font-medium mb-2">هاتف ولي الأمر *</label>
+                        <input id="student-5"
                             type="tel"
                             inputMode="tel"
                             dir="ltr"
@@ -223,32 +223,33 @@ function StudentForm() {
 
                     {/* Grade (current-year enrollment) */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">
+                        <label htmlFor="student-grade" className="block text-gray-700 font-medium mb-2">
                             الصف الدراسي {currentYear ? `(${currentYear.name})` : ''} *
                         </label>
                         {hasCurrentEnrollment ? (
                             <>
                                 <select
+                                    id="student-grade"
                                     name="grade_level"
                                     value={formData.grade_level}
                                     onChange={handleChange}
                                     disabled={gradeLocked}
                                     required
-                                    className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${gradeLocked ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+                                    className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${gradeLocked ? 'bg-gray-50 text-gray-600 cursor-not-allowed' : ''}`}
                                 >
                                     {grades.map((g) => (
                                         <option key={g.id} value={g.id}>{g.name}</option>
                                     ))}
                                 </select>
                                 {gradeLocked && (
-                                    <p className="text-xs text-gray-500 mt-1">لا يمكن تغيير الصف بعد تسجيل مدفوعات لهذا العام.</p>
+                                    <p className="text-xs text-gray-600 mt-1">لا يمكن تغيير الصف بعد تسجيل مدفوعات لهذا العام.</p>
                                 )}
                                 {!isEdit && !currentYear && (
                                     <p className="text-xs text-red-600 mt-1">لا يوجد عام دراسي حالي؛ أنشئه من الإعدادات.</p>
                                 )}
                             </>
                         ) : (
-                            <p className="text-sm text-gray-500 py-3">
+                            <p className="text-sm text-gray-600 py-3">
                                 الطالب غير مقيد في العام الحالي؛ يمكن قيده من صفحة الطالب.
                             </p>
                         )}
@@ -256,16 +257,17 @@ function StudentForm() {
 
                     {/* Specialization */}
                     <div>
-                        <label className="block text-gray-700 font-medium mb-2">
+                        <label htmlFor="student-spec" className="block text-gray-700 font-medium mb-2">
                             التخصص
-                            {!selectedGrade?.has_specialization && <span className="text-xs text-gray-400 mr-2">(لا يوجد تخصص لهذا الصف)</span>}
+                            {!selectedGrade?.has_specialization && <span className="text-xs text-gray-600 mr-2">(لا يوجد تخصص لهذا الصف)</span>}
                         </label>
                         <select
+                            id="student-spec"
                             name="specialization"
                             value={formData.specialization}
                             onChange={handleChange}
                             disabled={!hasCurrentEnrollment || gradeLocked || !selectedGrade?.has_specialization}
-                            className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${!selectedGrade?.has_specialization ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+                            className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${!selectedGrade?.has_specialization ? 'bg-gray-50 text-gray-600 cursor-not-allowed' : ''}`}
                         >
                             <option value="Gen">عام</option>
                             <option value="Sci">علمي</option>
@@ -276,8 +278,8 @@ function StudentForm() {
 
                 {/* Address */}
                 <div>
-                    <label className="block text-gray-700 font-medium mb-2">العنوان</label>
-                    <textarea
+                    <label htmlFor="student-6" className="block text-gray-700 font-medium mb-2">العنوان</label>
+                    <textarea id="student-6"
                         name="address"
                         value={formData.address}
                         onChange={handleChange}

@@ -96,7 +96,7 @@ export default function AccountSecurity() {
                             في التطبيق اختر «إضافة حساب» ثم امسح هذا الرمز:
                             <div className="mt-3 flex flex-col sm:flex-row items-start gap-4">
                                 {qr && <img src={qr} alt="رمز QR لإضافة الحساب إلى تطبيق المصادقة" className="w-44 h-44 rounded-xl bg-white p-2 ring-1 ring-gray-200" />}
-                                <div className="text-xs text-gray-500">
+                                <div className="text-xs text-gray-600">
                                     <p className="flex items-center gap-1"><Smartphone className="w-4 h-4" /> تتصفح من الهاتف نفسه؟</p>
                                     <a href={setup.uri} className="text-primary-700 underline font-bold">افتح في تطبيق المصادقة</a>
                                     <p className="mt-2">أو اكتب هذا المفتاح يدوياً:</p>
@@ -130,8 +130,8 @@ function Panel({ children }) {
             <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-800 mb-2">
                 <ShieldCheck className="w-7 h-7 text-primary-600" /> أمان الحساب
             </h1>
-            <p className="text-gray-500 mb-6">التحقق بخطوتين لحساب مشغّل المنصة.</p>
-            <div className="bg-white rounded-2xl shadow-sm p-6">{children}</div>
+            <p className="text-gray-600 mb-6">التحقق بخطوتين لحساب مشغّل المنصة.</p>
+            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">{children}</div>
         </div>
     );
 }
