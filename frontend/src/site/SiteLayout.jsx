@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
+import { ArrowLeft, Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
 import ColorModeSwitch from '../components/ColorModeSwitch';
@@ -29,69 +29,99 @@ function Header() {
     const [open, setOpen] = useState(false);
     const { pathname, hash } = useLocation();
     const menuButton = useRef(null);
+    const closeButton = useRef(null);
+    const wasOpen = useRef(false);
 
     useEffect(() => setOpen(false), [pathname, hash]);
 
-    // Escape closes the menu and gives focus back to its button.
+    // The phone menu covers the screen: the page behind neither scrolls nor
+    // takes focus, Escape closes it, and focus returns to the menu button.
     useEffect(() => {
-        if (!open) return undefined;
-        const onKey = (e) => {
-            if (e.key === 'Escape') { setOpen(false); menuButton.current?.focus(); }
-        };
+        if (!open) {
+            if (wasOpen.current) menuButton.current?.focus();
+            wasOpen.current = false;
+            return undefined;
+        }
+        wasOpen.current = true;
+        const onKey = (e) => e.key === 'Escape' && setOpen(false);
         document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+        const overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const page = document.querySelector('.site-page > main');
+        if (page) page.inert = true;
+        const timer = setTimeout(() => closeButton.current?.focus(), 30);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('keydown', onKey);
+            document.body.style.overflow = overflow;
+            if (page) page.inert = false;
+        };
     }, [open]);
 
     // "المزايا" is a section of the home page, never the "current" page.
     const linkClass = (to) => ({ isActive }) =>
-        `px-3 py-2 rounded-lg text-sm font-medium transition-colors ${isActive && !to.includes('#') ? 'text-primary-700' : 'text-gray-600 hover:text-primary-700'}`;
+        `px-3 py-2 rounded-lg text-sm font-medium transition-colors ${isActive && !to.includes('#') ? 'text-primary-700' : 'text-gray-700 hover:text-primary-700'}`;
+
+    const brand = (
+        <Link to="/" className="flex items-center gap-2.5 shrink-0">
+            <BrandMark className="w-9 h-9" />
+            <span className="font-extrabold text-lg text-gray-900">{PLATFORM_NAME}</span>
+        </Link>
+    );
 
     return (
         <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-                <Link to="/" className="flex items-center gap-2.5 shrink-0">
-                    <BrandMark className="w-9 h-9" />
-                    <span className="font-extrabold text-lg text-gray-900">{PLATFORM_NAME}</span>
-                </Link>
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                {brand}
 
-                <nav className="hidden xl:flex items-center gap-1 whitespace-nowrap">
+                <nav className="hidden xl:flex items-center gap-1 whitespace-nowrap" aria-label="أقسام الموقع">
                     {LINKS.map((l) => (
                         <NavLink key={l.to} to={l.to} end className={linkClass(l.to)}>{l.label}</NavLink>
                     ))}
                 </nav>
 
-                <div className="hidden xl:flex items-center gap-2 whitespace-nowrap">
-                    <ColorModeSwitch />
-                    <Link to="/portal" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
-                    <Link to="/login" className="px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
-                    <Link to="/trial" className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                    <ColorModeSwitch className="hidden md:inline-flex" labelClass="hidden 2xl:inline" />
+                    <Link to="/portal" className="hidden xl:inline-flex px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">ولي الأمر</Link>
+                    <Link to="/login" className="hidden xl:inline-flex px-3 py-2 text-sm font-bold text-gray-700 hover:text-primary-700">دخول المدارس</Link>
+                    <Link to="/trial" className="px-3 sm:px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-bold hover:bg-primary-800 transition-colors">
                         اطلب تجربة
                     </Link>
-                </div>
-
-                {/* On phones and tablets the main action stays in view, not only inside the menu. */}
-                <div className="xl:hidden flex items-center gap-1">
-                    <Link to="/trial" className="px-3 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold whitespace-nowrap">اطلب تجربة</Link>
-                    <button ref={menuButton} className="p-2 -ml-2 text-gray-700" onClick={() => setOpen((v) => !v)}
-                        aria-label="القائمة" aria-expanded={open} aria-controls="site-menu">
-                        {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                    <button ref={menuButton} className="xl:hidden p-2 -ml-2 text-gray-800" onClick={() => setOpen(true)}
+                        aria-label="فتح القائمة" aria-expanded={open} aria-controls="site-menu">
+                        <Menu className="w-6 h-6" />
                     </button>
                 </div>
             </div>
 
             {open && (
-                <div id="site-menu" className="xl:hidden border-t border-gray-100 bg-white px-4 pb-4 menu-in">
-                    {LINKS.map((l) => (
-                        <Link key={l.to} to={l.to} className="block py-3 text-gray-700 font-medium border-b border-gray-50">{l.label}</Link>
-                    ))}
-                    <div className="pt-4">
-                        <p className="text-sm text-gray-700">ألوان الواجهة</p>
-                        <ColorModeSwitch className="mt-2 flex-wrap" />
+                <div id="site-menu" role="dialog" aria-modal="true" aria-label="القائمة"
+                    className="xl:hidden fixed inset-0 z-50 flex flex-col bg-white backdrop-in">
+                    <div className="h-16 shrink-0 px-4 sm:px-6 flex items-center justify-between border-b border-gray-200">
+                        {brand}
+                        <button ref={closeButton} className="p-2 -ml-2 text-gray-800" onClick={() => setOpen(false)} aria-label="إغلاق القائمة">
+                            <X className="w-6 h-6" />
+                        </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 pt-4">
+                    <nav className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 menu-in" aria-label="أقسام الموقع">
+                        <ul className="divide-y divide-gray-200 border-b border-gray-200">
+                            {LINKS.map((l) => (
+                                <li key={l.to}>
+                                    <Link to={l.to} className="flex items-center justify-between py-4 text-xl font-bold text-gray-900">
+                                        {l.label} <ArrowLeft className="w-5 h-5 text-gray-600" aria-hidden />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="pt-6">
+                            <p className="text-sm font-bold text-gray-700">ألوان الواجهة</p>
+                            <ColorModeSwitch className="mt-2 flex-wrap" />
+                        </div>
+                    </nav>
+                    <div className="shrink-0 grid grid-cols-2 gap-2 px-4 sm:px-6 py-4 border-t border-gray-200">
                         <Link to="/login" className={btnGhost}>دخول المدارس</Link>
-                        <Link to="/portal" className={btnGhost}>دخول ولي الأمر</Link>
-                        <Link to="/trial" className={`${btnPrimary} col-span-2`}>اطلب تجربة</Link>
+                        <Link to="/portal" className={btnGhost}>ولي الأمر</Link>
+                        <Link to="/trial" className={`${btnPrimary} col-span-2`}>اطلب تجربة مجانية</Link>
                     </div>
                 </div>
             )}
@@ -176,11 +206,13 @@ export default function SiteLayout({ children }) {
 /** The heading block shared by the website's inner pages. */
 export function PageHero({ eyebrow, title, children }) {
     return (
-        <section className="border-b border-dashed border-gray-300">
-            <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-14 pb-10 text-center">
-                {eyebrow && <p className="text-primary-700 font-bold text-sm mb-3">{eyebrow}</p>}
-                <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 leading-tight">{title}</h1>
-                {children && <div className="mt-4 text-gray-600 text-lg leading-8">{children}</div>}
+        <section className="border-b border-gray-200">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-10 sm:pt-16 sm:pb-12">
+                {eyebrow && (
+                    <p className="mb-4 inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-sm font-bold text-primary-800">{eyebrow}</p>
+                )}
+                <h1 className="max-w-3xl text-[2.1rem] leading-[1.25] sm:text-5xl font-extrabold text-gray-900">{title}</h1>
+                {children && <div className="mt-4 max-w-2xl text-lg leading-8 text-gray-700">{children}</div>}
             </div>
         </section>
     );
