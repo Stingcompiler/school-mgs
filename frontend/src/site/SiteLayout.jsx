@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowLeft, Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
-import { PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
+import { MAKER, PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
 import ColorModeSwitch from '../components/ColorModeSwitch';
 
 const LINKS = [
@@ -186,7 +186,8 @@ function Footer() {
                 </div>
             </div>
             <div className="border-t border-white/10 py-5 text-center text-xs">
-                © {new Date().getFullYear()} {PLATFORM_NAME} · صُنع في السودان
+                © {new Date().getFullYear()} {PLATFORM_NAME} · مدعوم من{' '}
+                <a href={MAKER.url} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-300 hover:text-white underline underline-offset-4">{MAKER.name}</a>
             </div>
         </footer>
     );

@@ -3,6 +3,8 @@ export const PLATFORM_NAME = 'سبورة المقرن';
 export const PLATFORM_NAME_EN = 'Saboura Mogran';
 export const PLATFORM_TAGLINE = 'حيث تلتقي إدارة مدرستك';
 export const TRIAL_DAYS = 30;
+// The company behind the platform, credited in the site footer.
+export const MAKER = { name: 'ستينج سيستمز', url: 'https://stingdev.pro/' };
 
 // Contact channels shown on the website; leave one empty to hide it.
 // whatsapp: international digits only, e.g. '249912345678'.
