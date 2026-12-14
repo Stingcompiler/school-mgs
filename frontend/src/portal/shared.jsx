@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { GraduationCap, Loader2, Bell, BellOff, Paperclip, Phone, Share } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import ColorModeSwitch from '../components/ColorModeSwitch';
-import { PLATFORM_NAME } from '../lib/brand';
+import { MAKER, PLATFORM_NAME } from '../lib/brand';
 import { formatMoney } from '../lib/format';
 import { themeOf } from '../lib/schoolThemes';
 import { ATTACH_ACCEPT, ATTACH_MAX } from '../lib/openBlob';
@@ -32,6 +32,10 @@ export function Footer() {
             <Link to="/" className="inline-flex items-center gap-1.5 hover:text-gray-600">
                 <BrandMark className="w-4 h-4" /> تعمل على {PLATFORM_NAME}
             </Link>
+            <p>
+                مدعوم من{' '}
+                <a href={MAKER.url} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-700 underline underline-offset-4 hover:text-gray-900">{MAKER.name}</a>
+            </p>
         </footer>
     );
 }
