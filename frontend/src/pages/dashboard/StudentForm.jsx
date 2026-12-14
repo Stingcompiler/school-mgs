@@ -37,7 +37,7 @@ function StudentForm() {
                     setFormData((prev) => ({ ...prev, grade_level: prev.grade_level || g[0].id }));
                 }
             })
-            .catch(() => setError('تعذر تحميل الصفوف الدراسية'));
+            .catch(() => setError('تعذر تحميل الصفوف، فلا يمكن حفظ الطالب الآن. أعد تحميل الصفحة.'));
         if (isEdit) {
             loadStudent();
         }
@@ -111,7 +111,7 @@ function StudentForm() {
             }
             navigate('/dashboard/students');
         } catch (err) {
-            setError(errorText(err, 'فشل حفظ بيانات الطالب'));
+            setError(errorText(err, 'تعذر حفظ بيانات الطالب'));
         } finally {
             setLoading(false);
         }
@@ -300,7 +300,7 @@ function StudentForm() {
                         {loading ? (
                             <span className="flex items-center gap-2">
                                 <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                                جاري الحفظ...
+                                جارٍ الحفظ…
                             </span>
                         ) : (
                             <>

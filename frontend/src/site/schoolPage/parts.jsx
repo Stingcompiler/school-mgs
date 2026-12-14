@@ -157,7 +157,7 @@ function gradeFee(page, grade) {
 /** Where the fees come from: the school's own plan for the year, to ask about details. */
 function FeesNote({ page }) {
     if (!page.fees) return null;
-    return <p className="mt-3 text-sm text-gray-600">الرسوم المعروضة لعام {page.fees.year} حسب خطة الرسوم في المدرسة، شاملة الإضافات المذكورة. للتفاصيل والخصومات تواصلوا مع المدرسة.</p>;
+    return <p className="mt-3 text-sm text-gray-600">رسوم عام {page.fees.year} شاملة الإضافات المذكورة. للخصومات والتفاصيل تواصلوا مع المدرسة.</p>;
 }
 
 export function StagesList({ page, theme, variant = 'cards' }) {

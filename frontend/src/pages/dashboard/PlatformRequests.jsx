@@ -266,7 +266,7 @@ export default function PlatformRequests() {
             setData(res);
             setSelectedId((id) => (id && res.results.some((r) => r.id === id) ? id : res.results[0]?.id ?? null));
         })
-        .catch(() => notify('error', 'تعذر تحميل الطلبات')), [filter]);
+        .catch(() => notify('error', 'تعذر تحميل الطلبات. أعد تحميل الصفحة.')), [filter]);
 
     useEffect(() => {
         if (!isPlatformAdmin) return undefined;

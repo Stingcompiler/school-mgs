@@ -59,15 +59,15 @@ function Messages() {
     };
 
     const deleteMessage = async (id) => {
-        if (!confirm('هل أنت متأكد من حذف هذه الرسالة؟')) return;
+        if (!confirm('حذف رسالة الزائر؟')) return;
 
         try {
             await api.deleteContactMessage(id);
             setMessages(prev => prev.filter(m => m.id !== id));
-            setToast({ type: 'success', message: 'تم حذف الرسالة بنجاح' });
+            setToast({ type: 'success', message: 'حُذفت الرسالة' });
             if (expandedId === id) setExpandedId(null);
         } catch (error) {
-            setToast({ type: 'error', message: 'فشل حذف الرسالة' });
+            setToast({ type: 'error', message: 'تعذر حذف الرسالة. أعد المحاولة.' });
         }
         setTimeout(() => setToast(null), 3000);
     };

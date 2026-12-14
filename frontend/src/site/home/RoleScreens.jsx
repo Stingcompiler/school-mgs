@@ -114,7 +114,7 @@ export default function RoleScreens() {
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-20">
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900">شاشة لكل دور</h2>
                 <p className="mt-3 max-w-2xl text-lg leading-8 text-gray-700">
-                    يفتح كل موظف على عمله اليومي، ويرى ما تسمح به صلاحيته فقط.
+                    يدخل كل موظف على شاشة عمله.
                 </p>
                 <div role="tablist" aria-label="الأدوار" className="mt-8 flex flex-wrap gap-2">
                     {ROLES.map(({ key, label, icon: Icon }) => (

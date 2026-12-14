@@ -50,7 +50,7 @@ function ResetPassword() {
     return (
         <AuthCard
             title="تعيين كلمة مرور جديدة"
-            subtitle={username ? <>للحساب <span className="font-mono" dir="ltr">{username}</span></> : 'جاري التحقق من الرابط...'}
+            subtitle={username ? <>للحساب <span className="font-mono" dir="ltr">{username}</span></> : 'جارٍ التحقق من الرابط…'}
             error={error}
             success={done}
         >
@@ -68,7 +68,7 @@ function ResetPassword() {
                     </label>
                     <p className="text-xs text-gray-600">8 أحرف على الأقل، ولا تكون أرقاماً فقط أو كلمة شائعة.</p>
                     <button type="submit" disabled={loading} className={authButtonClass}>
-                        {loading ? 'جاري الحفظ...' : 'حفظ كلمة المرور'}
+                        {loading ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}
                     </button>
                 </form>
             )}

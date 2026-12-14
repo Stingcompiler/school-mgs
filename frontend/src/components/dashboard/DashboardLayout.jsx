@@ -306,7 +306,7 @@ function SubscriptionBanner({ subscription, isAdmin }) {
     let text = null;
     if (status === 'expired') {
         tone = 'bg-red-50 text-red-800 border-red-200';
-        text = 'انتهى اشتراك المدرسة: يمكنكم الاطلاع على كل البيانات وطباعتها، أما أزرار الإضافة والتعديل فمعطّلة حتى التجديد.';
+        text = 'انتهى اشتراك المدرسة: العرض والطباعة متاحان، والإضافة والتعديل معطّلان حتى التجديد.';
     } else if (status === 'grace') {
         tone = 'bg-amber-50 text-amber-800 border-amber-200';
         text = `انتهى الاشتراك وأنتم في فترة سماح حتى ${formatDate(graceEnds)}. بعدها يصبح النظام للقراءة فقط.`;

@@ -229,11 +229,11 @@ function StudentDetail() {
                         <div className="hidden print:flex gap-4 mb-4 pb-4 border-b border-gray-200">
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الزي</p>
-                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم' : 'لم يتم التسليم'}</p>
+                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم' : 'لم يُسلّم بعد'}</p>
                             </div>
                             <div className="flex-1 p-2 border border-gray-300 rounded text-center">
                                 <p className="text-sm font-bold mb-1">حالة الكتب</p>
-                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم' : 'لم يتم التسليم'}</p>
+                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم' : 'لم يُسلّم بعد'}</p>
                             </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -358,7 +358,7 @@ function StudentDetail() {
                                 <>
                                     <FeeSummary totals={enrollment.totals} />
                                     {Number(enrollment.totals.credit) > 0 && (
-                                        <p className="text-sm text-accent-700 mb-3">رصيد دائن غير مخصص: {formatMoney(enrollment.totals.credit)} ج.س</p>
+                                        <p className="text-sm text-accent-700 mb-3">مبلغ مدفوع لم يُخصَّص لمطالبة: {formatMoney(enrollment.totals.credit)} ج.س</p>
                                     )}
 
                                     {enrollment.charges.length === 0 ? (
@@ -437,7 +437,7 @@ function StudentDetail() {
                             <DeliveryStatus title="الكتب" status={student.book_status} />
                         </dl>
                         {(!student.uniform_status?.is_delivered || !student.book_status?.is_delivered) && (
-                            <p className="text-sm text-gray-600">يتم التسليم بعد سداد القسط الأول كاملاً.</p>
+                            <p className="text-sm text-gray-600">يُسلَّم الزي والكتب بعد سداد القسط الأول كاملاً.</p>
                         )}
                     </section>
 

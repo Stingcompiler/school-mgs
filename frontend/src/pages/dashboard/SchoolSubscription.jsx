@@ -57,7 +57,7 @@ function SchoolSubscription() {
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
     if (loadError && !sub) return <LoadError message={loadError} onRetry={load} />;
-    if (!sub || !school) return <div className="p-10 text-center text-gray-600">جاري التحميل...</div>;
+    if (!sub || !school) return <div className="p-10 text-center text-gray-600">جارٍ التحميل…</div>;
 
     // True when it worked, so a form can close.
     const run = async (fn, success) => {
@@ -322,7 +322,7 @@ function AdminAccess({ schoolId, notify, onSent }) {
         <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
             <h2 className="flex items-center gap-2 font-bold text-gray-800"><KeyRound className="w-5 h-5 text-primary-600" /> حسابات مديري المدرسة</h2>
             <p className="text-sm text-gray-600 mt-1 mb-4">
-                لمدير لا يستطيع الدخول: رابط لمرة واحدة يعيّن به كلمة مرور جديدة بنفسه. لا تُعرض هنا أي بيانات من داخل المدرسة.
+                إن تعذّر على المدير الدخول، أرسل له رابطاً لمرة واحدة يعيّن به كلمة مرور جديدة. لا تظهر هنا بيانات المدرسة.
             </p>
             {!admins.some((a) => a.is_active) && (
                 <form onSubmit={create} className="mb-4 p-4 rounded-xl bg-gray-50 space-y-3">

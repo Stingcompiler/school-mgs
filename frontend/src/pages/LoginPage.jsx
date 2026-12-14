@@ -39,7 +39,7 @@ function LoginPage() {
       // Operators start on the platform's own dashboard.
       navigate(from || (user?.is_platform_admin ? '/dashboard/platform' : '/dashboard'), { replace: true });
     } catch (err) {
-      setError(err.message || 'فشل تسجيل الدخول');
+      setError(err.message || 'تعذر الدخول. تحقق من اسم المستخدم وكلمة المرور.');
       if (ticket && err.status === 401 && /انتهت/.test(err.message || '')) {
         setTicket('');
         setCode('');

@@ -67,7 +67,7 @@ function ExamList({ notify }) {
         setLoadError('');
         api.getExams({ year, grade, status })
             .then(setExams)
-            .catch((err) => (first ? setLoadError(errorText(err, 'تعذر تحميل الامتحانات')) : notify('error', 'تعذر تحميل الامتحانات')))
+            .catch((err) => (first ? setLoadError(errorText(err, 'تعذر تحميل الامتحانات')) : notify('error', 'تعذر تحديث قائمة الامتحانات. أعد تحميل الصفحة.')))
             .finally(() => setLoading(false));
     };
     useEffect(() => { load(); }, [year, grade, status, attempt]);
@@ -357,7 +357,7 @@ function Curriculum({ notify }) {
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <h2 className="font-bold text-gray-800 mb-1">تكليف المعلمين</h2>
                 <p className="text-sm text-gray-600 mb-4">
-                    المعلم حساب واحد لكل المراحل: يرى صفوفه وطلابها في لوحته، وامتحانات صفوفه فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حسابات المعلمين من الإعدادات ← المستخدمون.
+                    يرى المعلم صفوفه وطلابها وامتحاناتها فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حساباتهم من الإعدادات ← المستخدمون.
                 </p>
                 <div className="divide-y divide-gray-100">
                     {assignments.length === 0 && <p className="text-gray-600 py-2 text-sm">لا توجد تكليفات.</p>}
@@ -447,7 +447,7 @@ function Exams() {
             <Toast toast={toast} />
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">الامتحانات والنتائج</h1>
-                <p className="text-gray-600">رصد الدرجات ثم المراجعة والاعتماد والنشر</p>
+                <p className="text-gray-600">رصد ← مراجعة ← اعتماد ← نشر</p>
             </div>
             {canManage && (
                 <div className="flex flex-wrap gap-2">

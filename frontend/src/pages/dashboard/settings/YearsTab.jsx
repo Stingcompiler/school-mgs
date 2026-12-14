@@ -14,7 +14,7 @@ export function YearsTab({ notify }) {
     const [promote, setPromote] = useState({ from: '', to: '' });
     const [busy, setBusy] = useState(false);
 
-    const load = () => api.getAcademicYears().then(setYears).catch(() => notify('error', 'تعذر تحميل الأعوام'));
+    const load = () => api.getAcademicYears().then(setYears).catch(() => notify('error', 'تعذر تحميل الأعوام الدراسية. أعد تحميل الصفحة.'));
     useEffect(() => { load(); }, []);
 
     useEffect(() => {
@@ -154,7 +154,7 @@ export function GradesTab({ notify }) {
 
     const load = () => Promise.all([api.getStages(), api.getGradeLevels()])
         .then(([s, g]) => { setStages(s); setGrades(g); })
-        .catch(() => notify('error', 'تعذر تحميل المراحل'));
+        .catch(() => notify('error', 'تعذر تحميل المراحل. أعد تحميل الصفحة.'));
     useEffect(() => { load(); }, []);
 
     const run = async (fn, success) => {

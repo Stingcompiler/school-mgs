@@ -54,7 +54,7 @@ export default function CorporateLayout({ page, theme, wa }) {
 
             <section id="top" className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-10 grid lg:grid-cols-[1.3fr_1fr] gap-10 items-end">
                 <div>
-                    {page.admissions_open && <p className="text-sm font-bold" style={{ color: theme.ink }}>التسجيل مفتوح للعام الجديد</p>}
+                    {page.admissions_open && <p className="text-sm font-bold" style={{ color: theme.ink }}>التسجيل مفتوح</p>}
                     <h1 className="mt-3 text-4xl sm:text-5xl font-extrabold text-gray-900 leading-[1.2]">{page.name}</h1>
                     {page.tagline && <p className="mt-4 text-xl text-gray-700 leading-9">{page.tagline}</p>}
                 </div>
@@ -110,14 +110,14 @@ export default function CorporateLayout({ page, theme, wa }) {
 
                 {page.stages.length > 0 && (
                     <section id="stages" className="scroll-mt-24">
-                        <Title kicker="البرامج الدراسية" theme={theme}>المراحل والصفوف</Title>
+                        <Title kicker="المراحل" theme={theme}>المراحل والصفوف</Title>
                         <StagesList page={page} theme={theme} variant="rows" />
                     </section>
                 )}
 
                 {page.highlights.length > 0 && (
                     <section id="highlights" className="scroll-mt-24">
-                        <Title kicker="لماذا نحن" theme={theme}>ما يميزنا</Title>
+                        <Title kicker="مزايا المدرسة" theme={theme}>ما يميزنا</Title>
                         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
                             {page.highlights.map((h, i) => (
                                 <div key={i} className="border-t border-gray-300 pt-4">

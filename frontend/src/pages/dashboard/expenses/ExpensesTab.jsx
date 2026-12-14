@@ -123,7 +123,7 @@ export function ExpensesTab({ notify }) {
                         <input value={form.reference} required={form.method !== 'cash'} onChange={(e) => setForm({ ...form, reference: e.target.value })} className={smallInputClass} dir="ltr" />
                     </label>
                     <button type="submit" disabled={saving} className={`${btn} bg-primary-700 text-white col-span-2 lg:col-span-1 disabled:opacity-50`}>
-                        <Plus className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : 'تسجيل'}
+                        <Plus className="w-4 h-4" /> {saving ? 'جارٍ الحفظ…' : 'تسجيل'}
                     </button>
                 </form>
                 )}

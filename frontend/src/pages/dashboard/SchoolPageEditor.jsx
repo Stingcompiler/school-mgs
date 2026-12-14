@@ -178,7 +178,7 @@ export default function SchoolPageEditor() {
                         <div>
                             <p className="font-bold text-gray-800">الصفحة التعريفية غير مفعّلة في باقتك</p>
                             <p className="text-sm text-gray-600 mt-1">
-                                تأتي مع الباقات الأعلى، أو تُضاف إلى باقتك الحالية. يمكنك تجهيز الصفحة الآن، وتظهر للزوار فور التفعيل.
+                                ضمن الباقات الأعلى، أو إضافة على باقتك. جهّز الصفحة الآن، وتظهر للزوار عند التفعيل.
                             </p>
                         </div>
                     </div>
@@ -264,7 +264,7 @@ export default function SchoolPageEditor() {
                 )}
                 <Toggle checked={form.show_student_count} onChange={setFlag('show_student_count')} label="إظهار عدد الطلاب" hint="عدد المسجلين في العام الحالي." />
                 <Toggle checked={form.show_group} onChange={setFlag('show_group')} label="إظهار مدارس المجموعة"
-                    hint="روابط لمدارس المالك نفسه التي نُشرت صفحاتها (باقة المؤسسات). لا يظهر شيء إن لم توجد." />
+                    hint="روابط لصفحات مدارس المالك الأخرى المنشورة (باقة المؤسسات)." />
             </Section>
 
             <Section title="ما يميز المدرسة" hint="حتى ست نقاط تظهر كبطاقات.">

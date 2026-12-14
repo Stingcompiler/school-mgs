@@ -42,7 +42,7 @@ export default function ContactPage() {
             <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20 grid lg:grid-cols-3 gap-8 items-start">
                 <div className="lg:col-span-2 bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 sm:p-8 relative">
                     {code ? (
-                        <SubmittedCard code={code} title="وصلتنا رسالتك!">
+                        <SubmittedCard code={code} title="وصلتنا رسالتك.">
                             سنرد عليك على الرقم <span dir="ltr" className="font-bold">{form.phone}</span> خلال يوم عمل.
                         </SubmittedCard>
                     ) : (
@@ -73,7 +73,7 @@ export default function ContactPage() {
 
                 <aside className="space-y-4">
                     {[
-                        { to: '/trial', icon: CalendarCheck, title: 'تريد تجربة المنصة؟', text: 'احجز تجربتك المجانية مباشرة.' },
+                        { to: '/trial', icon: CalendarCheck, title: 'تريد تجربة المنصة؟', text: 'اطلب تجربة مجانية.' },
                         { to: '/trial?type=demo', icon: MessagesSquare, title: 'تفضّل أن نشرح لك؟', text: 'اطلب عرضاً توضيحياً مع فريقنا.' },
                         { to: '/track', icon: Search, title: 'أرسلت طلباً من قبل؟', text: 'تابع حالته برقم الطلب وهاتفك.' },
                     ].map(({ to, icon: Icon, title, text }) => (

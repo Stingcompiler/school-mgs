@@ -29,7 +29,7 @@ const KINDS = {
     },
     quote: {
         title: 'اطلب تسعيرة',
-        eyebrow: 'السعر المناسب لمدرستك · خلال يوم عمل',
+        eyebrow: 'السعر خلال يوم عمل',
         intro: 'اختر الباقة وأخبرنا بعدد طلابك تقريباً، ونرسل لك السعر على هاتفك (واتساب إن وُجد) خلال يوم عمل، بلا التزام.',
         submit: 'اطلب التسعيرة',
         done: 'استلمنا طلب التسعيرة.',
@@ -138,7 +138,7 @@ export default function TrialRequest() {
                     {code ? (
                         <SubmittedCard code={code} title={copy.done}>
                             سيتواصل معك فريقنا على الرقم <span dir="ltr" className="font-bold">{form.phone}</span> خلال يوم عمل
-                            {{ demo: ' لتحديد موعد العرض.', quote: ' بالسعر المناسب لمدرستك.' }[kind] || ' لتجهيز مدرستك.'}
+                            {{ demo: ' لتحديد موعد العرض.', quote: ' لإرسال السعر.' }[kind] || ' لتجهيز مدرستك.'}
                             {form.email && <><br />وأرسلنا تأكيداً إلى بريدك.</>}
                         </SubmittedCard>
                     ) : (
@@ -152,7 +152,7 @@ export default function TrialRequest() {
                                 ))}
                             </div>
 
-                            <p className="text-sm text-gray-600 mb-4">ثلاثة حقول فقط تكفي <span className="text-red-500">*</span>، والباقي اختياري.</p>
+                            <p className="text-sm text-gray-600 mb-4">المطلوب ثلاثة حقول فقط <span className="text-red-500">*</span>، والباقي اختياري.</p>
                             <div className="grid sm:grid-cols-2 gap-4">
                                 <Field label="اسم المدرسة" required error={errors.school_name} className="sm:col-span-2">
                                     <input name="school_name" className={fieldClass} value={form.school_name} onChange={set('school_name')} placeholder="مثال: مدارس النيلين الخاصة" maxLength={150} />

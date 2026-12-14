@@ -101,12 +101,12 @@ function StudentList() {
 
         try {
             await api.deleteStudent(id);
-            showToast('success', 'تم حذف الطالب بنجاح');
+            showToast('success', 'حُذف الطالب');
             // Reload current page
             loadStudents();
         } catch (error) {
             console.error('Failed to delete student:', error);
-            showToast('error', error.message && error.message !== 'An error occurred' ? error.message : 'فشل حذف الطالب');
+            showToast('error', error.message && error.message !== 'An error occurred' ? error.message : 'تعذر حذف الطالب');
         } finally {
             setConfirmDialog({ isOpen: false, studentId: null });
         }

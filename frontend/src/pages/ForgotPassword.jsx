@@ -35,7 +35,7 @@ function ForgotPassword() {
                             className={`${authInputClass} mt-2`} dir="ltr" autoComplete="username" />
                     </label>
                     <button type="submit" disabled={loading} className={authButtonClass}>
-                        {loading ? 'جاري الإرسال...' : 'إرسال رابط الاستعادة'}
+                        {loading ? 'جارٍ الإرسال…' : 'إرسال رابط الاستعادة'}
                     </button>
                 </form>
             )}

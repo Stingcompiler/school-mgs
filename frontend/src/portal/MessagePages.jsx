@@ -140,7 +140,7 @@ export function PortalNewMessage() {
                 <AttachInput file={file} setFile={setFile} setError={setError} />
                 {error && <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3">{error}</p>}
                 <button type="submit" disabled={busy || !topic || !student} className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-xl text-white font-bold disabled:opacity-60" style={{ background: theme.main }}>
-                    <Send className="w-4 h-4" /> {busy ? 'جاري الإرسال...' : 'إرسال'}
+                    <Send className="w-4 h-4" /> {busy ? 'جارٍ الإرسال…' : 'إرسال'}
                 </button>
             </form>
         </div>
@@ -227,7 +227,7 @@ export function PortalConversation() {
             </div>
             {c.status === 'closed' ? (
                 <p className="text-sm text-gray-600 bg-white rounded-2xl px-4 py-3">
-                    أُغلقت هذه المحادثة. إن احتجت شيئاً آخر{' '}
+                    أُغلقت هذه المحادثة. لسؤال آخر{' '}
                     <Link to={`/portal/${school.slug}/messages/new`} className="font-bold underline" style={{ color: theme.ink }}>ابدأ رسالة جديدة</Link>.
                 </p>
             ) : !c.enabled ? (
@@ -239,7 +239,7 @@ export function PortalConversation() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <AttachInput file={file} setFile={setFile} setError={setSendError} />
                         <button type="submit" disabled={busy} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-bold disabled:opacity-60" style={{ background: theme.main }}>
-                            <Send className="w-4 h-4" /> {busy ? 'جاري الإرسال...' : 'إرسال'}
+                            <Send className="w-4 h-4" /> {busy ? 'جارٍ الإرسال…' : 'إرسال'}
                         </button>
                     </div>
                     {sendError && <p role="alert" className="text-sm text-red-600">{sendError}</p>}

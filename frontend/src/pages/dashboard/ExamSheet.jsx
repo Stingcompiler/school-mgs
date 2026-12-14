@@ -148,7 +148,7 @@ function ExamSheet() {
         }
         try {
             await api.examTransition(id, action, reason);
-            notify('success', 'تم');
+            notify('success', { submit: 'أُرسل الامتحان للمراجعة', approve: 'اعتُمدت النتيجة', return: 'أُعيد الامتحان للرصد', publish: 'نُشرت النتيجة', reopen: 'أُعيد فتح الامتحان' }[action] || 'حُفظ');
             load();
         } catch (err) {
             notify('error', errorText(err, 'تعذر تنفيذ الإجراء'));
@@ -241,7 +241,7 @@ function ExamSheet() {
                 <div className="flex flex-wrap gap-2">
                     {editing && (
                         <button data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
-                            <Save className="w-4 h-4" /> {saving ? 'جاري الحفظ...' : `حفظ${dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}`}
+                            <Save className="w-4 h-4" /> {saving ? 'جارٍ الحفظ…' : `حفظ${dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}`}
                         </button>
                     )}
                     {isStaff && exam.status === 'draft' && (

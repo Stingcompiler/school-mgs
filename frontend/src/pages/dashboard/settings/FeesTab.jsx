@@ -98,7 +98,7 @@ function FeePlanEditor({ plan, yearId, grade, onSaved, notify }) {
                 <p className="text-sm text-gray-700">الإجمالي: <span className="font-bold">{formatMoney(total)} ج.س</span></p>
                 <div className="flex gap-2">
                     {plan && <Button variant="light" onClick={apply}>إصدار للطلاب بلا مطالبات</Button>}
-                    <Button onClick={save} disabled={saving || items.length === 0}>{saving ? 'جاري الحفظ...' : 'حفظ الخطة'}</Button>
+                    <Button onClick={save} disabled={saving || items.length === 0}>{saving ? 'جارٍ الحفظ…' : 'حفظ الخطة'}</Button>
                 </div>
             </div>
             <p className="text-xs text-gray-600">
@@ -121,7 +121,7 @@ export function FeesTab({ notify }) {
             setGrades(g);
             const current = y.find((x) => x.is_current) || y[0];
             if (current) setYearId(String(current.id));
-        }).catch(() => notify('error', 'تعذر التحميل'));
+        }).catch(() => notify('error', 'تعذر تحميل خطط الرسوم. أعد تحميل الصفحة.'));
     }, []);
 
     const loadPlans = () => yearId && api.getFeePlans(yearId).then(setPlans).catch(() => {});

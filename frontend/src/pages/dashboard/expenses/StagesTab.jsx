@@ -94,7 +94,7 @@ export function StagesTab() {
                         </table>
                     </div>
                     {isOwner && !general && (
-                        <p className="text-xs text-gray-600 mt-3">تعرض مرحلة واحدة؛ اختر «كل المراحل» أعلى الصفحة لترى إجمالي المدرسة.</p>
+                        <p className="text-xs text-gray-600 mt-3">هذا تقرير مرحلة واحدة. لإجمالي المدرسة اختر «كل المراحل» أعلى الصفحة.</p>
                     )}
                 </Card>
             )}

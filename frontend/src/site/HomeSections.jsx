@@ -33,7 +33,7 @@ export function PricingSection() {
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-20">
                 <SectionHead
                     title="باقات المدارس"
-                    text="كل الباقات تشمل إدارة المدرسة كاملة، وتختلف في عدد الطلاب والموظفين والإضافات."
+                    text="كل الباقات تشمل القيد والرسوم والامتحانات والرواتب، وتختلف في عدد الطلاب والموظفين والإضافات."
                     link={{ to: '/pricing', label: 'قارن الباقات' }}
                 />
                 {error ? <div className="mt-6"><LoadError message="تعذر تحميل الباقات" onRetry={retry} /></div> : plans.length > 0 && (

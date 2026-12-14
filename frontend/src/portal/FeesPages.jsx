@@ -28,7 +28,7 @@ export function PortalHome() {
                 </section>
             )}
             {me.students.length === 0 ? (
-                <p className="py-6 text-gray-600">لا يوجد طلاب مرتبطون بهذا الحساب. تحقق مع المدرسة من رقم الهاتف المسجّل في ملف الطالب.</p>
+                <p className="py-6 text-gray-600">لا يظهر أي طالب في حسابك. اطلب من المدرسة مراجعة رقم هاتف ولي الأمر في ملف الطالب.</p>
             ) : (
                 <div className="divide-y divide-gray-200 border-y border-gray-200">
                     {me.students.map((s) => {
@@ -40,7 +40,7 @@ export function PortalHome() {
                         return (
                             <section key={s.id} className="py-5">
                                 <h2 className="text-lg font-bold text-gray-900">{s.name}</h2>
-                                <p className="text-sm text-gray-600">{e ? `${e.grade} · ${e.year}` : 'لا يوجد قيد دراسي'} · <bdi>{s.student_code}</bdi></p>
+                                <p className="text-sm text-gray-600">{e ? `${e.grade} · ${e.year}` : 'لا يوجد قيد'} · <bdi>{s.student_code}</bdi></p>
                                 {studentAccount && <div>{resultLink}</div>}
                                 {me.can_see_fees && e && (
                                     <dl className="mt-3 text-sm">
@@ -126,7 +126,7 @@ export function PortalFees() {
             </div>
 
             {!e ? (
-                <p className="bg-white rounded-3xl p-8 text-center text-gray-600">لا يوجد قيد دراسي لهذا الطالب بعد.</p>
+                <p className="bg-white rounded-3xl p-8 text-center text-gray-600">لا يوجد قيد لهذا الطالب بعد.</p>
             ) : (
                 <>
                     <FeeSummary totals={e.totals} />
@@ -258,8 +258,8 @@ export function PortalReceipt() {
                         ))}
                     </div>
                 )}
-                <Row label="إجمالي المدفوع للعام عند الإصدار" value={`${formatMoney(r.total_paid)} ج.س`} />
-                <Row label="المتبقي للعام عند الإصدار" value={`${formatMoney(r.remaining_amount)} ج.س`} />
+                <Row label="المدفوع للعام حتى هذا الإيصال" value={`${formatMoney(r.total_paid)} ج.س`} />
+                <Row label="المتبقي للعام بعد هذا الإيصال" value={`${formatMoney(r.remaining_amount)} ج.س`} />
             </div>
         </div>
     );

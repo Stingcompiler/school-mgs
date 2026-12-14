@@ -70,7 +70,7 @@ export function ContactSchool({ school }) {
     return (
         <a href={`tel:${school.phone}`} className="flex items-center gap-3 bg-white/70 rounded-2xl p-4 text-sm text-gray-600">
             <Phone className="w-4 h-4 shrink-0" />
-            <span>لأي استفسار عن الرسوم اتصل بالمدرسة: <span dir="ltr" className="font-bold">{school.phone}</span></span>
+            <span>للاستفسار اتصل بالمدرسة: <span dir="ltr" className="font-bold">{school.phone}</span></span>
         </a>
     );
 }
@@ -98,7 +98,7 @@ export function NotifyCard({ theme }) {
         return (
             <div className="flex gap-3 bg-white/70 rounded-2xl p-4 text-sm text-gray-600">
                 <Share className="w-4 h-4 mt-0.5 shrink-0" style={{ color: theme.main }} />
-                <span>لتصلك إشعارات ردود المدرسة على الآيفون: اضغط زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية»، وافتح البوابة من أيقونتها.</span>
+                <span>للإشعارات على الآيفون: في Safari اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتح البوابة من أيقونتها.</span>
             </div>
         );
     }
@@ -113,7 +113,7 @@ export function NotifyCard({ theme }) {
     if (state === 'denied') {
         return (
             <p className="flex gap-2 text-sm text-gray-600 bg-white/70 rounded-2xl p-4">
-                <BellOff className="w-4 h-4 mt-0.5 shrink-0" /> الإشعارات محظورة في هذا المتصفح. اسمح بها من إعدادات الموقع إن أردتها.
+                <BellOff className="w-4 h-4 mt-0.5 shrink-0" /> الإشعارات موقوفة في هذا المتصفح. لتشغيلها اسمح بها من إعدادات الموقع.
             </p>
         );
     }

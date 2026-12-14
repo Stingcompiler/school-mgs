@@ -32,7 +32,7 @@ function ReportCard() {
     useEffect(() => {
         setCard(null);
         setError('');
-        api.getReportCard(id, year).then(setCard).catch(() => setError('تعذر تحميل كشف الدرجات'));
+        api.getReportCard(id, year).then(setCard).catch(() => setError('تعذر تحميل كشف الدرجات. أعد تحميل الصفحة.'));
     }, [id, year, attempt]);
 
     if (error) return <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />;

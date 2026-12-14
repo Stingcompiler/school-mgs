@@ -117,8 +117,8 @@ function DashboardHome() {
                     <h2 className="font-bold text-gray-800">امتحانات بانتظار الاعتماد</h2>
                     {stats?.exams?.awaiting_review?.map((exam) => <Link key={exam.id} to={`/dashboard/exams/${exam.id}`}
                         className="block py-2 border-b border-gray-200 text-gray-800 hover:underline">{exam.name} · {exam.grade_level__name}</Link>)}
-                    {stats?.exams?.submitted === 0 && <p className="mt-1 text-sm text-gray-600">لا توجد امتحانات بانتظار الاعتماد.</p>}
-                    <Link to="/dashboard/exams?status=submitted" className="inline-flex py-2 text-sm font-bold text-primary-700 underline">عرض الامتحانات بانتظار الاعتماد</Link>
+                    {stats?.exams?.submitted === 0 && <p className="mt-1 text-sm text-gray-600">لا شيء الآن.</p>}
+                    <Link to="/dashboard/exams?status=submitted" className="inline-flex py-2 text-sm font-bold text-primary-700 underline">عرضها في صفحة الامتحانات</Link>
                 </section>
             )}
             {hasRole('admin', 'finance', 'registrar') && (
