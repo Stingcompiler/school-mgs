@@ -73,14 +73,13 @@ function Platform() {
 
     if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
     if (!data && failed) return <LoadError message={failed} onRetry={retry} />;
-    if (!data) return <div className="p-10 text-center text-gray-600">جاري التحميل...</div>;
+    if (!data) return <div className="p-10 text-center text-gray-600">جارٍ التحميل…</div>;
 
     return (
         <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
                 <h1 className="text-2xl font-bold text-gray-800">لوحة التشغيل</h1>
-                <p className="text-gray-600">المدارس المشتركة، حالة اشتراكاتها، والإيرادات.</p>
             </div>
 
             {data.unpriced_plans > 0 && (

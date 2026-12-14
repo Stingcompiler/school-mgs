@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowLeft, Mail, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
-import { MAKER, PLATFORM_CONTACT, PLATFORM_NAME, PLATFORM_TAGLINE } from '../lib/brand';
+import { MAKER, PLATFORM_CONTACT, PLATFORM_NAME } from '../lib/brand';
 import ColorModeSwitch from '../components/ColorModeSwitch';
 
 const LINKS = [
@@ -162,7 +162,7 @@ function Footer() {
                         <span className="font-extrabold text-lg text-white">{PLATFORM_NAME}</span>
                     </div>
                     <p className="text-sm leading-7 max-w-sm">
-                        {PLATFORM_TAGLINE}. نظام سحابي لإدارة المدارس السودانية: الطلاب والرسوم والامتحانات والرواتب في مكان واحد.
+                        نظام لإدارة المدارس السودانية: القيد والرسوم والنتائج والرواتب.
                     </p>
                     <ContactChannels className="mt-4 text-sm" />
                 </div>
@@ -175,7 +175,7 @@ function Footer() {
                     </ul>
                 </div>
                 <div>
-                    <h4 className="text-white font-bold mb-3">ابدأ معنا</h4>
+                    <h4 className="text-white font-bold mb-3">الطلبات</h4>
                     <ul className="space-y-2 text-sm">
                         <li><Link to="/trial" className="hover:text-white">اطلب تجربة مجانية</Link></li>
                         <li><Link to="/trial?type=demo" className="hover:text-white">اطلب عرضاً توضيحياً</Link></li>

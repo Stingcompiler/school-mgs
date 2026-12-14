@@ -66,7 +66,7 @@ export function FamilyMessages() {
                 {failed ? (
                     <LoadError message="تعذر تحميل الرسائل" onRetry={() => setAttempt((n) => n + 1)} />
                 ) : data === null ? (
-                    <p className="p-8 text-center text-gray-600">جاري التحميل...</p>
+                    <p className="p-8 text-center text-gray-600">جارٍ التحميل…</p>
                 ) : data.conversations.length === 0 ? (
                     <div className="p-10 text-center text-gray-600">
                         <MessagesSquare className="w-10 h-10 mx-auto text-gray-300" />
@@ -141,7 +141,7 @@ export function FamilyConversation() {
     };
 
     if (error) return <p className="bg-white rounded-2xl p-8 text-center text-red-600">{error}</p>;
-    if (!c) return <p className="p-8 text-center text-gray-600">جاري التحميل...</p>;
+    if (!c) return <p className="p-8 text-center text-gray-600">جارٍ التحميل…</p>;
     const s = c.student_card;
     const portalUrl = `${window.location.origin}${c.portal_link}`;
     const wa = whatsappLink(s.parent_phone);
@@ -212,7 +212,7 @@ export function FamilyConversation() {
                                 </div>
                                 <button type="submit" data-write disabled={busy}
                                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium disabled:opacity-50">
-                                    <Send className="w-4 h-4" /> {busy ? 'جاري الإرسال...' : 'إرسال الرد'}
+                                    <Send className="w-4 h-4" /> {busy ? 'جارٍ الإرسال…' : 'إرسال الرد'}
                                 </button>
                             </div>
                         </form>

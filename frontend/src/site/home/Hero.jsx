@@ -61,7 +61,7 @@ export default function Hero() {
                         <span className="text-primary-700">من القيد حتى الشهادة</span>
                     </h1>
                     <p className="mt-6 text-lg sm:text-xl leading-9 text-gray-700 max-w-xl">
-                        {PLATFORM_NAME} تسجّل الطلاب، وتحصّل الرسوم نقداً أو ببنكك بإيصالات مرقّمة، وتنشر النتائج لأولياء الأمور، وتصرف الرواتب. وحين ينقطع الإنترنت تعرض آخر بياناتها ويواصل المعلم رصد الدرجات.
+                        {PLATFORM_NAME} تسجّل الطلاب، وتحصّل الرسوم نقداً أو ببنكك بإيصالات مرقّمة، وتنشر النتائج لأولياء الأمور، وتصرف الرواتب.
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <Link to="/trial" className={btnPrimary}>

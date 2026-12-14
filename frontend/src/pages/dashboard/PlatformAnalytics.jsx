@@ -95,7 +95,7 @@ function PlatformAnalytics() {
 
             {/* A failed load must not leave the previous period's figures looking current. */}
             {error ? <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
-                : data ? <Report data={data} /> : <p className="text-gray-600">جاري التحميل...</p>}
+                : data ? <Report data={data} /> : <p className="text-gray-600">جارٍ التحميل…</p>}
         </div>
     );
 }

@@ -119,7 +119,7 @@ def confirm(uidb64, token, password):
     emails.send(
         [user.email], 'تم تغيير كلمة المرور', school=_school_name(user),
         title='تم تغيير كلمة المرور', greeting=f'مرحباً {_name(user)}،',
-        paragraphs=['تم تغيير كلمة مرور حسابك بنجاح. يمكنك الدخول الآن بكلمة المرور الجديدة.'],
+        paragraphs=['يمكنك الدخول الآن بكلمة المرور الجديدة.'],
         facts=[('اسم الدخول', user.username)],
         button_label='الدخول إلى الحساب', button_url=f'{emails.site_url()}/login' if emails.site_url() else '',
         note='إن لم تكن أنت من غيّرها فتواصل مع إدارة المدرسة فوراً.',

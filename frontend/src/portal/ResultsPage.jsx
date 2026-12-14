@@ -67,7 +67,7 @@ export function PortalResults() {
             {data.exams.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 text-center text-gray-600">
                     <Award className="w-10 h-10 mx-auto text-gray-300" />
-                    <p className="mt-3">لم تُعلن نتائج بعد لهذا العام. تظهر هنا فور اعتمادها ونشرها من المدرسة.</p>
+                    <p className="mt-3">لا توجد نتائج منشورة لهذا العام بعد. تظهر هنا حين تنشرها المدرسة.</p>
                 </div>
             ) : data.exams.slice().reverse().map((exam) => {
                 const outcome = OUTCOME_LABELS[exam.outcome];

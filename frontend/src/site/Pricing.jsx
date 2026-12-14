@@ -111,8 +111,8 @@ export default function Pricing() {
                         ))}
                     </ul>
                     <p className="mt-6 text-sm text-gray-600 leading-7">
-                        الدفع بالتحويل البنكي أو بنكك أو نقداً، شهرياً أو لعدة أشهر مقدماً. مجمّع مدارس أو احتياج خاص؟{' '}
-                        <Link to="/contact" className="text-primary-700 font-bold">تواصل معنا</Link> لعرض يناسبك.
+                        الدفع بالتحويل البنكي أو بنكك أو نقداً، شهرياً أو لعدة أشهر مقدماً. لديك أكثر من مدرسة؟{' '}
+                        <Link to="/contact" className="text-primary-700 font-bold">تواصل معنا</Link> لتسعيرة خاصة.
                     </p>
                 </div>
             </section>

@@ -48,7 +48,7 @@ function RequestSchool({ onDone }) {
             {state?.error && <p className="sm:col-span-2 text-sm text-red-600">{state.error}</p>}
             <div className="sm:col-span-2 flex gap-2">
                 <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
-                    {state === 'sending' ? 'جاري الإرسال...' : 'إرسال الطلب'}
+                    {state === 'sending' ? 'جارٍ الإرسال…' : 'إرسال الطلب'}
                 </button>
                 <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl bg-white text-gray-600 text-sm">إلغاء</button>
             </div>
@@ -81,7 +81,7 @@ function RequestUpgrade({ onDone }) {
     return (
         <form onSubmit={send} className="mt-4 p-4 rounded-xl bg-violet-50 grid sm:grid-cols-2 gap-3">
             <p className="sm:col-span-2 text-sm text-violet-900">
-                إدارة أكثر من مدرسة من حساب واحد متاحة في <b>باقة المؤسسات (Enterprise)</b>: لكل مدرسة اشتراكها وبياناتها، وتتنقّل بينها
+                إدارة أكثر من مدرسة من حساب واحد متاحة في <b>باقة المؤسسات</b>: لكل مدرسة اشتراكها وبياناتها، وتتنقّل بينها
                 من أعلى لوحتك مع لوحة تجمع أرقامها. اطلب ترقية باقتك وسنتواصل معك.
             </p>
             <label className="text-sm text-gray-600">هاتف للتواصل
@@ -93,7 +93,7 @@ function RequestUpgrade({ onDone }) {
             {state?.error && <p className="sm:col-span-2 text-sm text-red-600">{state.error}</p>}
             <div className="sm:col-span-2 flex gap-2">
                 <button disabled={state === 'sending'} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium disabled:opacity-50">
-                    {state === 'sending' ? 'جاري الإرسال...' : 'طلب الترقية'}
+                    {state === 'sending' ? 'جارٍ الإرسال…' : 'طلب الترقية'}
                 </button>
                 <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl bg-white text-gray-600 text-sm">إلغاء</button>
             </div>

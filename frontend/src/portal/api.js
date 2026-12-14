@@ -37,7 +37,7 @@ function errorFrom(data, status) {
 
 // No connection, or the server could not be reached: said in Arabic, and
 // marked so pages show a retry instead of treating it as a sign-out.
-const OFFLINE = 'تعذر الاتصال بالمدرسة. تحقق من الإنترنت ثم أعد المحاولة.';
+const OFFLINE = 'لا يوجد اتصال. تحقق من الإنترنت وحاول مرة أخرى.';
 
 function offlineError() {
     const error = new Error(OFFLINE);

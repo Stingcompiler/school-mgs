@@ -39,7 +39,7 @@ export function UsersTab({ notify }) {
     const blank = { username: '', first_name: '', email: '', password: '', role: isOwner ? 'registrar' : 'teacher', stages: [] };
     const [form, setForm] = useState(blank);
 
-    const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل المستخدمين'));
+    const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل الحسابات. أعد تحميل الصفحة.'));
     useEffect(() => {
         load();
         api.getStages().then((s) => setStages(s.filter((x) => x.is_active))).catch(() => {});

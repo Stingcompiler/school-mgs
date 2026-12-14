@@ -8,7 +8,7 @@ function reminder(family, schoolName, year) {
     const names = family.students.map((s) => s.student_name).join(' و');
     const overdue = Number(family.overdue) > 0 ? `، منه ${formatMoney(family.overdue)} ج.س متأخر السداد` : '';
     return `السلام عليكم ورحمة الله. نذكّركم بأن المتبقي من رسوم ${names} في ${schoolName} لعام ${year} `
-        + `هو ${formatMoney(family.remaining)} ج.س${overdue}. للاستفسار يسعدنا تواصلكم مع المدرسة. شكراً لكم.`;
+        + `هو ${formatMoney(family.remaining)} ج.س${overdue}. للاستفسار تواصلوا مع المدرسة.`;
 }
 
 /**

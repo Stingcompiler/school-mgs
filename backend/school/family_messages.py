@@ -67,7 +67,7 @@ def _clean_attachment(upload):
         raise ValidationError({'error': 'المرفق أكبر من 3 ميجابايت.'})
     ext = upload.name.rsplit('.', 1)[-1].lower() if '.' in upload.name else ''
     if ext not in CONTENT_TYPES:
-        raise ValidationError({'error': 'المرفق يكون صورة (JPG أو PNG أو WEBP) أو ملف PDF.'})
+        raise ValidationError({'error': 'أرفق صورة (JPG أو PNG أو WEBP) أو ملف PDF فقط.'})
     if ext == 'pdf':
         head = upload.read(5)
         upload.seek(0)
@@ -149,7 +149,7 @@ def _notify_school(conversation):
     emails.send(
         to, f'رسالة جديدة: {conversation.subject}', school=school.name,
         title='رسالة جديدة من ولي أمر',
-        paragraphs=['وصلت رسالة جديدة من بوابة أولياء الأمور. افتحها من لوحة المدرسة للرد عليها.'],
+        paragraphs=['افتح الرسائل في لوحة المدرسة للرد.'],
         facts=[('الطالب', conversation.student.name), ('الموضوع', conversation.get_topic_display()),
                ('العنوان', conversation.subject)],
         button_label='فتح الرسائل', button_url=f'{site}/dashboard/family-messages' if site else '',
@@ -161,9 +161,9 @@ def _notify_school(conversation):
 def _family_can_write(account):
     school = account.school
     if subscriptions.is_read_only(school):
-        raise PermissionDenied('لا يمكن إرسال رسائل حالياً. تواصل مع المدرسة مباشرة.')
+        raise PermissionDenied('لا يمكن إرسال رسائل حالياً. اتصل بالمدرسة.')
     if not school.portal_messages:
-        raise PermissionDenied(school.portal_messages_notice or 'الرسائل متوقفة مؤقتاً من المدرسة.')
+        raise PermissionDenied(school.portal_messages_notice or 'أوقفت المدرسة الرسائل حالياً.')
 
 
 def _portal_conversation(account, pk):
@@ -223,7 +223,7 @@ class PortalConversationsView(PortalView):
         upload = _clean_attachment(request.FILES.get('attachment'))
         since = timezone.now() - datetime.timedelta(days=1)
         if Conversation.objects.filter(school=account.school, account=account, created_at__gte=since).count() >= NEW_PER_DAY:
-            raise ValidationError({'error': f'الحد {NEW_PER_DAY} محادثات جديدة في اليوم. أكمل في محادثة قائمة أو حاول غداً.'})
+            raise ValidationError({'error': f'الحد {NEW_PER_DAY} محادثات جديدة في اليوم. اكتب في محادثة سابقة أو حاول غداً.'})
         with transaction.atomic():
             conv = Conversation.objects.create(school=account.school, student=student, account=account,
                                                topic=topic, subject=subject)
@@ -255,7 +255,7 @@ class PortalReplyView(PortalView):
         _family_can_write(account)
         conv = _portal_conversation(account, pk)
         if conv.status == Conversation.STATUS_CLOSED:
-            raise ValidationError({'error': 'أغلقت المدرسة هذه المحادثة. ابدأ محادثة جديدة إن احتجت.'})
+            raise ValidationError({'error': 'أغلقت المدرسة هذه المحادثة. لسؤال آخر ابدأ رسالة جديدة.'})
         body = _clean_text(request.data, 'body', 4000, 'نص الرسالة')
         upload = _clean_attachment(request.FILES.get('attachment'))
         with transaction.atomic():
@@ -382,7 +382,7 @@ class FamilyMessageActionView(StaffMessagesBase):
             if conv.account is not None:
                 account, office = conv.account, OFFICE.get(get_role(request.user), 'المدرسة')
                 transaction.on_commit(lambda: push.notify(
-                    account, conv.school.name, f'ردّت {office} على رسالتكم: {conv.subject}',
+                    account, conv.school.name, f'رد جديد من {office}: {conv.subject}',
                     f'/portal/{conv.school.slug}/messages/{conv.pk}'))
         elif action == 'close':
             conv.status = Conversation.STATUS_CLOSED

@@ -41,8 +41,8 @@ export function YearTimeline() {
     return (
         <section className="border-b border-gray-200">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-20">
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900">العام الدراسي في مكان واحد</h2>
-                <p className="mt-3 max-w-2xl text-lg leading-8 text-gray-700">من أول يوم تسجيل حتى آخر كشف رواتب، كل خطوة تبني على ما قبلها.</p>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900">العام الدراسي خطوة بخطوة</h2>
+                <p className="mt-3 max-w-2xl text-lg leading-8 text-gray-700">قيد الطالب يُنشئ أقساطه، ودرجاته المعتمدة تُخرج شهادته.</p>
                 <Reveal as="ol" className="mt-10 grid gap-6 md:grid-cols-5 md:gap-4">
                     {steps.map(([Icon, title, text], i) => (
                         <li key={title} className="relative flex gap-4 md:block">
@@ -69,18 +69,18 @@ export function YearTimeline() {
 /** What is built around how schools in Sudan work. */
 export function BuiltForSudan() {
     const items = [
-        [Languages, 'يفهم الكتابة كما تُكتب', '«احمد» تجد «أحمد»، و«امنه» تجد «آمنة»، والأرقام العربية ٠٩١٢ تُقرأ كما هي.'],
-        [MessageCircle, 'واتساب في كل مكان', 'إرسال الإيصال، وتذكير الأسرة بالمتأخرات، وروابط التواصل مع المدرسة.'],
-        [Users, 'الأسرة قبل الطالب', 'الإخوة في شاشة واحدة بما على كل منهم، وخصم بنسبة على أقساط العام.'],
+        [Languages, 'بحث يتجاوز الهمزات', '«احمد» تجد «أحمد»، و«امنه» تجد «آمنة»، وتُقبل الأرقام العربية مثل ٠٩١٢.'],
+        [MessageCircle, 'الإرسال على واتساب', 'إرسال الإيصال، وتذكير الأسرة بالمتأخرات، وروابط التواصل مع المدرسة.'],
+        [Users, 'الإخوة في شاشة واحدة', 'ما على كل أخ، وخصم الإخوة بنسبة من أقساط العام.'],
         [Smartphone, 'مصمّم للهاتف', 'كل شاشة تعمل على هاتف عادي وبيانات جوال محدودة.'],
-        [Printer, 'مطبوعات صادقة', 'كشف الدرجات والرواتب يُطبع «مسودة — غير معتمد» حتى يُعتمد، وبأماكن للتوقيع.'],
+        [Printer, 'مسودة حتى الاعتماد', 'كشف الدرجات والرواتب يُطبع «مسودة — غير معتمد» حتى يُعتمد، وبأماكن للتوقيع.'],
         [FileText, 'إقفال الصندوق يومياً', 'مجموع اليوم لكل طريقة دفع، والمُلغى محسوب وحده.'],
     ];
     return (
         <section className="border-b border-gray-200 bg-white">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-20">
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900">صُنعت لمدارس السودان</h2>
-                <p className="mt-3 max-w-2xl text-lg leading-8 text-gray-700">تفاصيل يحتاجها مكتب المدرسة كل يوم، في الشاشات نفسها.</p>
+                <p className="mt-3 max-w-2xl text-lg leading-8 text-gray-700">واتساب وبنكك والأسماء كما يكتبها الناس.</p>
                 <Reveal className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
                     {items.map(([Icon, title, text]) => (
                         <div key={title} className="flex gap-4">
@@ -104,7 +104,7 @@ export function ClosingBand() {
             <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 lg:py-20 text-center">
                 <h2 className="text-3xl sm:text-4xl font-extrabold">جرّبها على صفوف مدرستك</h2>
                 <p className="mt-4 text-lg leading-8 text-white/85">
-                    {TRIAL_DAYS} يوماً مجاناً دون بطاقة دفع. نجهّز صفوف مدرستك خلال يوم عمل، وتواصل بالبيانات نفسها عند الاشتراك.
+                    {TRIAL_DAYS} يوماً مجاناً، ثم تشترك وتواصل ببياناتك نفسها.
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     <Link to="/trial" className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-bold text-primary-900 hover:bg-primary-50">

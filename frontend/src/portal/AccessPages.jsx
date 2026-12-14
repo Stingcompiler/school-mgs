@@ -28,7 +28,7 @@ export function PortalSchools() {
                 <div className="text-center">
                     <BrandMark className="w-14 h-14 mx-auto" />
                     <h1 className="mt-4 text-2xl font-extrabold text-gray-900">بوابة أولياء الأمور والطلاب</h1>
-                    <p className="mt-2 text-gray-600">اختر مدرستك لتسجيل الدخول ومتابعة الرسوم والإيصالات.</p>
+                    <p className="mt-2 text-gray-600">اختر مدرستك لمتابعة الرسوم والنتائج والرسائل.</p>
                 </div>
                 <label className="relative block mt-8">
                     <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" />
@@ -37,7 +37,7 @@ export function PortalSchools() {
                 </label>
                 {failed ? <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
                     : schools === null ? <Spinner /> : shown.length === 0 ? (
-                    <p className="text-center text-gray-600 py-16">لا توجد مدرسة بهذا الاسم مفعّلة فيها البوابة.</p>
+                    <p className="text-center text-gray-600 py-16">لا توجد مدرسة بهذا الاسم في البوابة. تحقق من الاسم.</p>
                 ) : (
                     <ul className="mt-4 space-y-2">
                         {shown.map((s) => (
@@ -74,7 +74,7 @@ export function PortalFrame() {
             <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 text-center" dir="rtl">
                 <AlertTriangle className="w-10 h-10 text-amber-500" />
                 <p className="mt-4 font-bold text-gray-800">{error || 'بوابة أولياء الأمور غير متاحة لهذه المدرسة حالياً.'}</p>
-                <p className="mt-2 text-sm text-gray-600">للاستفسار تواصل مع المدرسة مباشرة.</p>
+                <p className="mt-2 text-sm text-gray-600">للاستفسار تواصل مع المدرسة.</p>
                 <Link to="/portal" className="mt-6 text-sm font-bold text-gray-600 underline">اختيار مدرسة أخرى</Link>
             </div>
         );
@@ -179,7 +179,7 @@ export function PortalSignIn() {
                 </label>
                 {error && <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3">{error}</p>}
                 <button type="submit" disabled={busy} className="w-full py-3.5 rounded-xl text-white font-bold disabled:opacity-60" style={{ background: theme.main }}>
-                    {busy ? 'جاري الدخول...' : 'تسجيل الدخول'}
+                    {busy ? 'جارٍ الدخول…' : 'تسجيل الدخول'}
                 </button>
             </form>
             <div className="mt-4 bg-white/70 rounded-2xl p-4 text-sm text-gray-600 space-y-2">
@@ -233,7 +233,7 @@ export function PortalActivate() {
                     <input value={code} onChange={(e) => setCode(toLatinDigits(e.target.value).replace(/\D/g, '').slice(0, 6))} required
                         inputMode="numeric" autoComplete="one-time-code" dir="ltr" placeholder="••••••"
                         className={`${field} text-center tracking-[0.5em] text-lg font-bold`} />
-                    <span className="block text-xs text-gray-600 mt-1">6 أرقام تعطيك إياها المدرسة، صالحة {countOf(school.code_valid_days || 7, ['يوماً واحداً', 'يومين', 'أيام', 'يوماً'])} ولمرة واحدة.</span>
+                    <span className="block text-xs text-gray-600 mt-1">6 أرقام من المدرسة، صالحة {countOf(school.code_valid_days || 7, ['يوماً واحداً', 'يومين', 'أيام', 'يوماً'])} ولمرة واحدة.</span>
                 </label>
                 <label className="block">
                     <span className="block text-sm font-bold text-gray-700 mb-1.5">كلمة مرور جديدة</span>
@@ -248,7 +248,7 @@ export function PortalActivate() {
                 </label>
                 {error && <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3">{error}</p>}
                 <button type="submit" disabled={busy} className="w-full py-3.5 rounded-xl text-white font-bold disabled:opacity-60" style={{ background: theme.main }}>
-                    {busy ? 'جاري التفعيل...' : 'تفعيل والدخول'}
+                    {busy ? 'جارٍ التفعيل…' : 'تفعيل والدخول'}
                 </button>
             </form>
             <p className="mt-4 text-center text-sm">

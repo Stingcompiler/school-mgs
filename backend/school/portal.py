@@ -53,7 +53,7 @@ REFRESH_LIFETIME = datetime.timedelta(days=30)
 CODE_LIFETIME = datetime.timedelta(days=7)
 MAX_FAILED = 5
 LOCK_FOR = datetime.timedelta(minutes=15)
-LOGIN_FAILED = 'بيانات الدخول غير صحيحة. بعد عدة محاولات خاطئة يُقفل الحساب 15 دقيقة.'
+LOGIN_FAILED = f'بيانات الدخول غير صحيحة. بعد {MAX_FAILED} محاولات خاطئة يُقفل الحساب 15 دقيقة.'
 ACTIVATE_FAILED = 'الرمز غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً من المدرسة.'
 NOT_ENABLED = 'بوابة أولياء الأمور غير متاحة لهذه المدرسة حالياً.'
 # Compared against when no account matches, so a missing account takes as
@@ -166,7 +166,7 @@ def account_students(account):
 def _student_of(account, student_id):
     student = account_students(account).filter(pk=student_id).first()
     if student is None:
-        raise ValidationError({'error': 'لا يوجد طالب بهذا الرقم في حسابك.'})
+        raise ValidationError({'error': 'هذا الطالب غير مرتبط بحسابك.'})
     return student
 
 
@@ -176,7 +176,7 @@ def _can_see_fees(account):
 
 def _require_fees(account):
     if not _can_see_fees(account):
-        raise PermissionDenied('الرسوم يتابعها ولي الأمر من حسابه.')
+        raise PermissionDenied('الرسوم تظهر في حساب ولي الأمر فقط.')
 
 
 def _money(value):

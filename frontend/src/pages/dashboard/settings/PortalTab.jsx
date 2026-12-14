@@ -23,7 +23,7 @@ export function PortalTab({ notify }) {
     };
 
     if (data === null) return null;
-    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-600">تعذر التحميل.</p></Card>;
+    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-600">تعذر تحميل إعدادات البوابة. أعد تحميل الصفحة.</p></Card>;
     const link = `${window.location.origin}/portal/${data.slug}`;
     const Option = ({ field, title, hint }) => (
         <label className="flex items-start gap-3 p-4 rounded-xl bg-gray-50 cursor-pointer">

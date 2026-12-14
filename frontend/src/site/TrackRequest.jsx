@@ -120,7 +120,7 @@ export default function TrackRequest() {
 
                 {!data && (
                     <p className="mt-8 text-center text-sm text-gray-600">
-                        لم ترسل طلباً بعد؟ <Link to="/trial" className="text-primary-700 font-bold">احجز تجربتك المجانية</Link>
+                        لم ترسل طلباً بعد؟ <Link to="/trial" className="text-primary-700 font-bold">اطلب تجربة مجانية</Link>
                     </p>
                 )}
             </section>
