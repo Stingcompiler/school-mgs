@@ -12,8 +12,8 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, PaymentAllocation, Receipt, Result, School, StaffProfile, Stage, Student,
-    SubjectResult, UniformStatus, FEE_KINDS,
+    GradeLevel, Payment, Receipt, Result, StaffProfile, Stage, Student, SubjectResult, UniformStatus,
+    FEE_KINDS,
 )
 from .tenancy import current_school
 from .permissions import get_role, is_platform_admin, school_for

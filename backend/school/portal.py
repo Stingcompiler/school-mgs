@@ -14,7 +14,6 @@ a one-time activation code (also used to reset a forgotten password).
 """
 
 import datetime
-import re
 import secrets
 
 from django.conf import settings
@@ -37,7 +36,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from . import subscriptions
 from .arabic import as_bool, digits_only
 from .models import (
-    AcademicYear, Conversation, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
+    AcademicYear, Conversation, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
 )
 from .exam_views import report_card
 from .permissions import ADMIN, REGISTRAR, RolePermission

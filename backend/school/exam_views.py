@@ -4,7 +4,7 @@ API for subjects, exams, score entry, the review workflow and report cards.
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef
 from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -12,8 +12,8 @@ from rest_framework.response import Response
 
 from . import exams as svc
 from .models import (
-    AcademicYear, Enrollment, Exam, ExamEvent, ExamSubject, GradeLevel, GradeSubject, Score,
-    ScoreChange, Student, Subject, TeacherAssignment,
+    AcademicYear, Enrollment, Exam, ExamSubject, GradeSubject, Score, ScoreChange, Student,
+    Subject, TeacherAssignment,
 )
 from .serializers import unique_in_school
 from .tenancy import current_school

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q, Subquery, Sum, Value,
 )
@@ -26,9 +26,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .arabic import digits_only, latin_digits, student_search
 from . import password_reset, services, subscriptions
 from .models import (
-    AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
-    TeacherAssignment,
-    PaymentAllocation, Receipt, Result, Stage, Student, SubjectResult, UniformStatus,
+    AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
+    PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment, UniformStatus,
 )
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role, is_platform_admin
@@ -1045,7 +1044,6 @@ class UpgradeRequestView(views.APIView):
     def post(self, request):
         from . import leads
         from .models import PlatformRequest
-        from .permissions import school_for
         from .subscriptions import enterprise_plan, multi_school_allowed
         user = request.user
         if not user.is_authenticated or get_role(user) != ADMIN or is_platform_admin(user):

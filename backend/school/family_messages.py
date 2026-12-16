@@ -11,7 +11,6 @@ import datetime
 import logging
 
 from django import forms
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Avg, F, Q

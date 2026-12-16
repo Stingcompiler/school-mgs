@@ -16,7 +16,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 from . import leads, subscriptions
 from .models import (
-    FEE_KINDS, AcademicYear, ContactMessage, FeePlan, GradeLevel, School, SchoolOwnership, SchoolPage, StaffProfile,
+    FEE_KINDS, AcademicYear, ContactMessage, FeePlan, GradeLevel, SchoolOwnership, SchoolPage, StaffProfile,
 )
 from .permissions import ADMIN, RolePermission
 

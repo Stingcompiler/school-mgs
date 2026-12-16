@@ -5,7 +5,6 @@ code and their phone number, so a code alone reveals nothing.
 """
 
 import logging
-import re
 import secrets
 
 from django.conf import settings
