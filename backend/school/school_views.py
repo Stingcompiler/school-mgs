@@ -269,7 +269,8 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
         if not admin.email:
             raise ValidationError({'error': NO_EMAIL})
         link = password_reset.reset_link(request, admin)
-        password_reset.send_platform_link(request, admin, link, new_account=new_account)
+        if not password_reset.send_platform_link(request, admin, link, new_account=new_account):
+            raise ValidationError({'error': 'تعذر إرسال البريد الآن (خادم البريد غير متاح أو غير مضبوط). أعد المحاولة لاحقاً.'})
         subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
         return {'sent_by_email': True, 'minutes': settings.PASSWORD_RESET_TIMEOUT // 60}
 
@@ -299,7 +300,8 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
                 admin.set_unusable_password()
                 admin.save()
                 StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
-            result = self._issue_link(request, school, admin, 'admin_created', new_account=True)
+                # Inside the transaction: if the email cannot go out, no account is left behind.
+                result = self._issue_link(request, school, admin, 'admin_created', new_account=True)
             return Response({**result, 'username': admin.username}, status=status.HTTP_201_CREATED)
         return Response([{
             'id': u.pk, 'username': u.username, 'is_active': u.is_active,

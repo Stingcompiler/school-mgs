@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.backends.base import BaseEmailBackend
 from django.template.loader import render_to_string
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,21 @@ def _text(title, greeting, paragraphs, facts, button_label, button_url, note, sc
     return '\n'.join(lines) + '\n'
 
 
+class NotSentBackend(BaseEmailBackend):
+    """
+    A server with no SMTP settings. The console backend printed every email,
+    password-reset and welcome links included, into the server journal where
+    anyone reading logs could use them. This logs only that an email was not
+    sent, and to whom.
+    """
+
+    def send_messages(self, email_messages):
+        for message in email_messages:
+            logger.warning('Email not sent (EMAIL_HOST is not set): "%s" to %s',
+                           message.subject, ', '.join(message.to))
+        return 0
+
+
 def send(to, subject, *, title, greeting='', paragraphs=(), facts=(), button_label='', button_url='',
          note='', school='', preheader='', request=None):
     """Send one email to a list of addresses. Returns True when the mail server accepted it."""
@@ -59,8 +75,8 @@ def send(to, subject, *, title, greeting='', paragraphs=(), facts=(), button_lab
     )
     message.attach_alternative(render_to_string('emails/base.html', context), 'text/html')
     try:
-        message.send(fail_silently=False)
-        return True
+        # 0 means the backend sent nothing (NotSentBackend: no SMTP settings).
+        return message.send(fail_silently=False) > 0
     except Exception:  # SMTP down or misconfigured: log it, never tell the requester.
         logger.exception('Could not send email "%s"', subject)
         return False

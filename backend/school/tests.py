@@ -206,6 +206,17 @@ class SessionAfterPasswordChangeTests(Fixture):
         self.assertEqual(other_device.post('/api/auth/refresh/').status_code, 401)
 
 
+class NotSentBackendTests(TestCase):
+    def test_a_server_without_smtp_logs_who_not_the_link(self):
+        from django.core.mail import get_connection, EmailMessage
+        connection = get_connection('school.emails.NotSentBackend')
+        with self.assertLogs('school.emails', 'WARNING') as logs:
+            EmailMessage('إعادة كلمة المرور', 'https://example.test/reset-password?uid=1&token=secret',
+                         to=['a@example.com'], connection=connection).send()
+        self.assertIn('a@example.com', logs.output[0])
+        self.assertNotIn('secret', logs.output[0])
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
