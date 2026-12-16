@@ -10,7 +10,8 @@
 # Each release lives in /opt/stingacademy/releases/<commit>-<time> with its own venv;
 # `current` points at the live one, so code and packages switch together.
 # Checks and migrations run before the switch; a release that does not answer
-# /healthz afterwards is rolled back.
+# /healthz afterwards is rolled back. A release with new migrations backs up
+# the database first: rolling the code back does not undo a migration.
 set -euo pipefail
 
 REL="${1:-}"
@@ -63,6 +64,19 @@ manage() {
 }
 log "checking and migrating"
 manage check --deploy --fail-level ERROR >/dev/null
+if ! manage migrate --check >/dev/null 2>&1; then
+  # Same place and format as the daily backup (backup.sh), so its 14-day
+  # cleanup removes these too. A failed dump stops the deploy before anything
+  # changes.
+  BACKUPS=/srv/backups/stingacademy
+  DUMP="$BACKUPS/db-predeploy-${REL:0:12}-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  log "new migrations: backing up the database to $DUMP"
+  mkdir -p "$BACKUPS"
+  chmod 700 "$BACKUPS"
+  sudo -u postgres pg_dump -Fc stingacademy > "$DUMP.tmp"
+  mv "$DUMP.tmp" "$DUMP"
+  chmod 600 "$DUMP"
+fi
 manage migrate --noinput
 manage collectstatic --noinput >/dev/null
 
