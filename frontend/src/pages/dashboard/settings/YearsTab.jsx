@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Layers, Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { errorText, formatDate, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
 import { useAuth } from '../../../context/AuthContext';
@@ -14,7 +15,14 @@ export function YearsTab({ notify }) {
     const [promote, setPromote] = useState({ from: '', to: '' });
     const [busy, setBusy] = useState(false);
 
-    const load = () => api.getAcademicYears().then(setYears).catch(() => notify('error', 'تعذر تحميل الأعوام الدراسية. أعد تحميل الصفحة.'));
+    // A failed load shows an error with a retry, never «لا توجد أعوام بعد».
+    const [loaded, setLoaded] = useState(false);
+    const [error, setError] = useState('');
+    const load = () => {
+        setError('');
+        return api.getAcademicYears().then((y) => { setYears(y); setLoaded(true); })
+            .catch((err) => setError(errorText(err, 'تعذر تحميل الأعوام الدراسية')));
+    };
     useEffect(() => { load(); }, []);
 
     useEffect(() => {
@@ -82,11 +90,13 @@ export function YearsTab({ notify }) {
         }));
     };
 
+    if (error) return <LoadError message={error} onRetry={load} />;
+
     return (
         <div className="space-y-6">
             <Card title="الأعوام الدراسية">
                 <div className="divide-y divide-gray-100">
-                    {years.length === 0 && <p className="text-gray-600 py-4">لا توجد أعوام بعد.</p>}
+                    {loaded && years.length === 0 && <p className="text-gray-600 py-4">لا توجد أعوام بعد.</p>}
                     {years.map((y) => (
                         <div key={y.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                             <div>
@@ -152,9 +162,14 @@ export function GradesTab({ notify }) {
     const [grades, setGrades] = useState([]);
     const [newStage, setNewStage] = useState({ name: '', order: '' });
 
-    const load = () => Promise.all([api.getStages(), api.getGradeLevels()])
-        .then(([s, g]) => { setStages(s); setGrades(g); })
-        .catch(() => notify('error', 'تعذر تحميل المراحل. أعد تحميل الصفحة.'));
+    const [loaded, setLoaded] = useState(false);
+    const [error, setError] = useState('');
+    const load = () => {
+        setError('');
+        return Promise.all([api.getStages(), api.getGradeLevels()])
+            .then(([s, g]) => { setStages(s); setGrades(g); setLoaded(true); })
+            .catch((err) => setError(errorText(err, 'تعذر تحميل المراحل والصفوف')));
+    };
     useEffect(() => { load(); }, []);
 
     const run = async (fn, success) => {
@@ -178,6 +193,8 @@ export function GradesTab({ notify }) {
     const active = stages.filter((s) => s.is_active);
     const inactive = stages.filter((s) => !s.is_active);
 
+    if (error) return <LoadError message={error} onRetry={load} />;
+
     return (
         <div className="space-y-6">
             <Card title="مراحل المدرسة">
@@ -185,7 +202,7 @@ export function GradesTab({ notify }) {
                     أنشئ مراحل مدرستك كما تسميها (مرحلة واحدة، أو رياض وأساس ومتوسط وثانوي…) وأضف صفوف كل مرحلة.
                     ترتيب الصف يحدد الصف التالي عند النقل، حتى لو كان في المرحلة التالية.
                 </p>
-                {active.length === 0 && <p className="text-sm text-gray-600 mb-4">لا توجد مراحل مفعّلة بعد.</p>}
+                {loaded && active.length === 0 && <p className="text-sm text-gray-600 mb-4">لا توجد مراحل مفعّلة بعد.</p>}
                 <div className="space-y-4">
                     {active.map((stage) => (
                         <StageCard key={stage.id} stage={stage} grades={grades.filter((g) => g.school_stage === stage.id)}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { FEE_KINDS, errorText, formatMoney, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
 
@@ -112,20 +113,32 @@ export function FeesTab({ notify }) {
     const [years, setYears] = useState([]);
     const [grades, setGrades] = useState([]);
     const [yearId, setYearId] = useState('');
-    const [plans, setPlans] = useState([]);
+    // null until loaded: a failed load must not read «لا توجد خطة» on every
+    // grade, or an admin may create a second plan over one that exists.
+    const [plans, setPlans] = useState(null);
+    const [error, setError] = useState('');
     const [openGrade, setOpenGrade] = useState(null);
 
-    useEffect(() => {
+    const loadSetup = () => {
+        setError('');
         Promise.all([api.getAcademicYears(), api.getGradeLevels(true)]).then(([y, g]) => {
             setYears(y);
             setGrades(g);
             const current = y.find((x) => x.is_current) || y[0];
             if (current) setYearId(String(current.id));
-        }).catch(() => notify('error', 'تعذر تحميل خطط الرسوم. أعد تحميل الصفحة.'));
-    }, []);
+            else setPlans([]);  // no year yet: nothing to load
+        }).catch((err) => setError(errorText(err, 'تعذر تحميل خطط الرسوم')));
+    };
+    useEffect(loadSetup, []);
 
-    const loadPlans = () => yearId && api.getFeePlans(yearId).then(setPlans).catch(() => {});
-    useEffect(() => { loadPlans(); setOpenGrade(null); }, [yearId]);
+    const loadPlans = () => {
+        if (!yearId) return;
+        setError('');
+        api.getFeePlans(yearId).then(setPlans).catch((err) => setError(errorText(err, 'تعذر تحميل خطط الرسوم')));
+    };
+    useEffect(() => { setPlans(null); loadPlans(); setOpenGrade(null); }, [yearId]);
+
+    if (error) return <LoadError message={error} onRetry={years.length ? loadPlans : loadSetup} />;
 
     return (
         <Card
@@ -139,6 +152,7 @@ export function FeesTab({ notify }) {
             <p className="text-sm text-gray-600 mb-4">
                 لكل صف في كل عام خطة رسوم. عند قيد طالب تُنشأ مطالباته منها تلقائياً.
             </p>
+            {plans === null ? <p className="text-sm text-gray-600">جارٍ التحميل…</p> : (
             <div className="space-y-3">
                 {grades.map((grade) => {
                     const plan = plans.find((p) => p.grade_level === grade.id);
@@ -174,6 +188,7 @@ export function FeesTab({ notify }) {
                     );
                 })}
             </div>
+            )}
         </Card>
     );
 }

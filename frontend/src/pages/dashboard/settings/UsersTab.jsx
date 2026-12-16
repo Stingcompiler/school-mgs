@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import api from '../../../api';
+import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
 import { ROLE_LABELS, errorText, formatDate, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
@@ -39,7 +40,11 @@ export function UsersTab({ notify }) {
     const blank = { username: '', first_name: '', email: '', password: '', role: isOwner ? 'registrar' : 'teacher', stages: [] };
     const [form, setForm] = useState(blank);
 
-    const load = () => api.getUsers().then(setUsers).catch(() => notify('error', 'تعذر تحميل الحسابات. أعد تحميل الصفحة.'));
+    const [error, setError] = useState('');
+    const load = () => {
+        setError('');
+        return api.getUsers().then(setUsers).catch((err) => setError(errorText(err, 'تعذر تحميل الحسابات')));
+    };
     useEffect(() => {
         load();
         api.getStages().then((s) => setStages(s.filter((x) => x.is_active))).catch(() => {});
@@ -79,6 +84,8 @@ export function UsersTab({ notify }) {
 
     // A stage manager manages the teacher accounts they created.
     const canEdit = (u) => isOwner || u.created_by === me?.username;
+
+    if (error) return <LoadError message={error} onRetry={load} />;
 
     return (
         <Card title={isOwner ? 'حسابات الموظفين' : 'حسابات المعلمين'}>
