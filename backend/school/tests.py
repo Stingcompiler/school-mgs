@@ -2363,6 +2363,21 @@ class FamilyMessageTests(PortalFixture):
         data = {'student': (student or self.s1).pk, 'topic': topic, 'subject': 'استفسار', 'body': 'السلام عليكم', **extra}
         return client.post('/api/portal/conversations/', data, format='multipart' if 'attachment' in extra else 'json')
 
+    def test_a_family_that_loses_a_student_loses_its_conversations(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        conv = self.start(parent, student=self.s2).data['id']
+        self.client.post(f'/api/family-messages/{conv}/reply/', {'body': 'رد'}, format='json')
+        self.assertEqual(len(parent.get('/api/portal/conversations/').data['conversations']), 1)
+        # The school moves P2 to another guardian's phone.
+        Student.objects.filter(pk=self.s2.pk).update(parent_phone='0988888888')
+        self.assertEqual(parent.get('/api/portal/conversations/').data['conversations'], [])
+        self.assertEqual(parent.get('/api/portal/conversations/').data['unread'], 0)
+        self.assertEqual(parent.get(f'/api/portal/conversations/{conv}/').status_code, 404)
+        self.assertEqual(parent.post(f'/api/portal/conversations/{conv}/reply/', {'body': 'x'},
+                                     format='json').status_code, 404)
+        # The school still has it.
+        self.assertEqual(self.client.get(f'/api/family-messages/{conv}/').status_code, 200)
+
     def test_topic_routes_to_the_right_office_and_reply_reaches_the_family(self):
         parent, _ = self.activate_portal(self.issue(self.s1))
         res = self.start(parent)
