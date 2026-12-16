@@ -983,6 +983,22 @@ class ExamTests(ExamFixture):
         res = self.save(exam, [(ar, other.enrollments.get(), {'score': 10})])
         self.assertEqual(res.status_code, 400)
 
+    def test_a_late_offline_save_does_not_overwrite_a_newer_correction(self):
+        exam, ar, ma, ph = self.exam()
+        # The teacher opened the sheet with no score, typed 40 offline.
+        # Meanwhile the office entered 45.
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 45})]).status_code, 200)
+        res = self.save(exam, [(ar, self.e_sci, {'score': 40, 'was': None}),
+                               (ma, self.e_sci, {'score': 30, 'was': None})])
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(len(res.data['conflicts']), 1)
+        self.assertEqual(Score.objects.get(enrollment=self.e_sci, exam_subject=ar).score, 45)
+        self.assertFalse(Score.objects.filter(exam_subject=ma).exists())  # nothing saved
+        # Saving on top of what is there now works; so do saves without `was` (older apps).
+        res = self.save(exam, [(ar, self.e_sci, {'score': 40, 'was': {'status': 'present', 'score': '45.00'}})])
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 41})]).status_code, 200)
+
     def test_results_absent_exempt_rank(self):
         exam, ar, ma, ph = self.exam()
         self.assertEqual(self.fill(exam, ar, ma, ph).status_code, 200)

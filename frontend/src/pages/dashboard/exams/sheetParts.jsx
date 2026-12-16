@@ -15,6 +15,10 @@ export function cellText(cell) {
     return formatMark(cell.score);
 }
 
+/** A score as the server holds it once saved (null: the cell is empty); sent as `was`. */
+export const wasOf = (s) => (s.status === 'present' && (s.score === '' || s.score == null)
+    ? null : { status: s.status, score: s.score === '' ? null : s.score });
+
 /** Parse a typed cell: null when valid and empty, else {status, score} or {error}. */
 export function parseCell(text, maxScore) {
     const value = (text || '').trim();

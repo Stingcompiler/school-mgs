@@ -6,7 +6,7 @@ scores, the review workflow and computing results.
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from .models import (
     Enrollment, Exam, ExamEvent, ExamSubject, GradeSubject, Score, ScoreChange, TeacherAssignment,
@@ -66,6 +66,25 @@ def subjects_user_can_enter(user, exam):
 
 # --------------------------------------------------------------- scores
 
+class ScoreConflict(APIException):
+    status_code = 409
+    default_detail = 'تغيّرت بعض الدرجات بعد أن فتحت الكشف.'
+
+
+def _matches(score, was):
+    """Whether the saved score is still what the device saw (`was`: null or {status, score})."""
+    if not isinstance(was, dict):
+        return score is None
+    if score is None or score.status != was.get('status'):
+        return False
+    if was.get('score') in (None, ''):
+        return score.score is None
+    try:
+        return score.score == Decimal(str(was['score']))
+    except Exception:
+        return False
+
+
 @transaction.atomic
 def save_scores(exam, entries, user):
     """
@@ -73,6 +92,11 @@ def save_scores(exam, entries, user):
     Only while the exam is in draft, only for subjects the user may enter,
     and only for students sitting the exam. Changes to existing scores are
     logged. Returns the number of scores created or changed.
+
+    An entry may carry `was`: the score the device showed before it was
+    edited. If the saved score has changed since (a correction made while
+    the device was offline), nothing is saved and ScoreConflict names them,
+    so a late upload never overwrites a newer correction unseen.
     """
     exam = Exam.objects.select_for_update().get(pk=exam.pk)
     if exam.status != Exam.STATUS_DRAFT:
@@ -83,6 +107,7 @@ def save_scores(exam, entries, user):
     enrollments = {e.pk: e for e in exam_enrollments(exam)}
     changed = 0
     errors = []
+    conflicts = []
 
     for i, entry in enumerate(entries):
         if not isinstance(entry, dict):
@@ -104,6 +129,10 @@ def save_scores(exam, entries, user):
             errors.append(f'السطر {i + 1}: حالة غير معروفة.')
             continue
         value = entry.get('score')
+        existing = Score.objects.filter(exam_subject=es, enrollment=enrollment).first()
+        if 'was' in entry and not _matches(existing, entry['was']):
+            conflicts.append(f'{enrollment.student.name} — {es.subject.name}')
+            continue
         if status == Score.PRESENT:
             if value in (None, ''):
                 # An empty cell clears the score (back to "not entered").
@@ -123,7 +152,6 @@ def save_scores(exam, entries, user):
         else:
             value = None
 
-        existing = Score.objects.filter(exam_subject=es, enrollment=enrollment).first()
         if existing is None:
             Score.objects.create(
                 exam_subject=es, enrollment=enrollment, status=status, score=value, entered_by=user,
@@ -141,6 +169,12 @@ def save_scores(exam, entries, user):
             existing.save()
             changed += 1
 
+    if conflicts:
+        raise ScoreConflict({
+            'error': 'تغيّرت هذه الدرجات بعد أن فتحت الكشف، فلم يُحفظ شيء: ' + '، '.join(conflicts[:10])
+                     + '. افتح الكشف من جديد لترى الدرجات الحالية، ثم أعد إدخال ما يلزم.',
+            'conflicts': conflicts,
+        })
     if errors:
         # Nothing is saved when any row is invalid.
         raise ValidationError({'scores': errors})
