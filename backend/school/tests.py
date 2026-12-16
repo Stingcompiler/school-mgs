@@ -141,6 +141,24 @@ class BadInputTests(Fixture):
         self.assertEqual(res.status_code, 200)
 
 
+class ReceiptListQueryTests(Fixture):
+    def test_receipt_list_queries_do_not_grow_per_receipt(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        _, e = self.student('Q1')
+
+        def count():
+            with CaptureQueriesContext(connection) as ctx:
+                self.assertEqual(self.client.get('/api/receipts/').status_code, 200)
+            return len(ctx.captured_queries)
+
+        self.pay(e, 1000)
+        one = count()
+        for _ in range(5):
+            self.pay(e, 1000)
+        self.assertEqual(count(), one)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
