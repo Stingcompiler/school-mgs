@@ -185,7 +185,7 @@ def discount_tuition(enrollment, percent, reason, user=None):
     says how many were limited.
     """
     if not (Decimal('0') < percent <= Decimal('100')):
-        raise ValidationError({'percent': 'النسبة بين 1 و100.'})
+        raise ValidationError({'percent': 'النسبة أكبر من صفر وحتى 100.'})
     if not (reason or '').strip():
         raise ValidationError({'reason': 'اذكر سبب الخصم (مثلاً: منحة أخوة).'})
     # Same lock as record_payment, so a payment cannot land between reading
