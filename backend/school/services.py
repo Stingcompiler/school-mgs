@@ -219,7 +219,6 @@ def _outstanding_charges(enrollment):
     return result
 
 
-@transaction.atomic
 def _reference_in_use(enrollment, reference):
     """
     Live payments of the whole school (every stage, whoever may see them)
@@ -230,6 +229,7 @@ def _reference_in_use(enrollment, reference):
             .exclude(method='cash').select_related('enrollment__student', 'receipt').order_by('paid_at'))
 
 
+@transaction.atomic
 def record_payment(enrollment, amount, method='cash', reference='', notes='',
                    charge=None, user=None, paid_at=None, allow_reused_reference=False):
     """

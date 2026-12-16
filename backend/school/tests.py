@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -101,6 +101,34 @@ class Fixture(TestCase):
         data = {'enrollment_id': enrollment.pk, 'amount': amount}
         data.update(extra)
         return (client or self.client).post('/api/payments/', data, format='json')
+
+
+class PaymentTransactionTests(TransactionTestCase):
+    """
+    Outside a test transaction, as in production: PostgreSQL refuses the row
+    locks record_payment takes unless it opens its own transaction, and a
+    failure part-way must leave no payment without its receipt.
+    """
+    serialized_rollback = True  # keep the school the data migrations create
+    setUp = Fixture.setUp
+    create_student = Fixture.create_student
+    student = Fixture.student
+    pay = Fixture.pay
+
+    def test_payment_is_recorded_in_one_transaction(self):
+        _, e = self.student('T1')
+        res = self.pay(e, 60000)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_failure_after_the_payment_row_leaves_nothing_behind(self):
+        from unittest import mock
+        _, e = self.student('T2')
+        with mock.patch('school.services._next_receipt_number', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                self.pay(e, 60000)
+        self.assertFalse(Payment.objects.exists())
+        self.assertFalse(PaymentAllocation.objects.exists())
 
 
 class EnrollmentTests(Fixture):
