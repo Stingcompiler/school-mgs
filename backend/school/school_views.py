@@ -30,6 +30,10 @@ User = get_user_model()
 
 # ------------------------------------------------------------------ plans
 
+
+NO_EMAIL = ('الحساب بلا بريد، ورابط كلمة المرور لا يُسلَّم للمنصة. يضيف مدير آخر في المدرسة بريداً '
+            'لهذا الحساب من الإعدادات، ثم أعد الإرسال.')
+
 class PlanSerializer(serializers.ModelSerializer):
     schools_count = serializers.IntegerField(read_only=True, default=0)
 
@@ -256,18 +260,18 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
                 .distinct().order_by('username'))
 
     def _issue_link(self, request, school, admin, action_name, new_account=False):
-        """A single-use link to set the password: by email if the account has one, else handed back."""
+        """
+        A single-use link to set the password, sent to the account's own email.
+        It is never handed to the operator: whoever opens it sets the password,
+        and the operator must never be able to enter a school.
+        """
         from . import password_reset
+        if not admin.email:
+            raise ValidationError({'error': NO_EMAIL})
         link = password_reset.reset_link(request, admin)
-        minutes = settings.PASSWORD_RESET_TIMEOUT // 60
-        if admin.email:
-            password_reset.send_platform_link(request, admin, link, new_account=new_account)
-            subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
-            return {'sent_by_email': True, 'minutes': minutes}
-        # No email: the operator hands the link over (WhatsApp, phone). The
-        # school's admins see a notice that it happened (UserSerializer.platform_notices).
-        subscriptions.log(action_name, request.user, school, f'{admin.username} · رابط مباشر')
-        return {'sent_by_email': False, 'link': link, 'minutes': minutes}
+        password_reset.send_platform_link(request, admin, link, new_account=new_account)
+        subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
+        return {'sent_by_email': True, 'minutes': settings.PASSWORD_RESET_TIMEOUT // 60}
 
     @action(detail=True, methods=['get', 'post'])
     def admins(self, request, pk=None):
@@ -281,13 +285,14 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
             email = str(request.data.get('email', '')).strip()
             if not username:
                 raise ValidationError({'username': 'أدخل اسم الدخول.'})
+            if not email:
+                raise ValidationError({'email': 'أدخل بريد المدير: إليه يُرسل رابط اختيار كلمة المرور.'})
             if User.objects.filter(username__iexact=username).exists():
                 raise ValidationError({'username': 'اسم الدخول مستخدم.'})
-            if email:
-                try:
-                    serializers.EmailField().run_validation(email)
-                except serializers.ValidationError:
-                    raise ValidationError({'email': 'بريد إلكتروني غير صالح.'})
+            try:
+                serializers.EmailField().run_validation(email)
+            except serializers.ValidationError:
+                raise ValidationError({'email': 'بريد إلكتروني غير صالح.'})
             with transaction.atomic():
                 admin = User(username=username, email=email,
                              first_name=str(request.data.get('first_name', '')).strip()[:150])

@@ -16,7 +16,6 @@ function Owners() {
     const [owners, setOwners] = useState(null);
     const [failed, setFailed] = useState(null);
     const [search, setSearch] = useState('');
-    const [result, setResult] = useState(null);
     const [toast, setToast] = useState(null);
     const notify = (type, message) => {
         setToast({ type, message });
@@ -38,12 +37,15 @@ function Owners() {
 
     const sendLink = async (owner) => {
         const home = owner.schools.find((s) => s.home);
-        const how = owner.email ? `سيُرسل إلى بريده (${owner.email}).` : 'الحساب بلا بريد: سيظهر الرابط هنا لتسلّمه له بنفسك.';
+        if (!owner.email) {
+            notify('error', 'الحساب بلا بريد، والرابط لا يُسلَّم للمنصة. يضيف مدير آخر في المدرسة بريداً له أولاً.');
+            return;
+        }
+        const how = `سيُرسل إلى بريده (${owner.email}).`;
         if (!window.confirm(`إرسال رابط تعيين كلمة مرور للحساب ${owner.username}؟\n${how}`)) return;
         try {
             const res = await api.sendAdminResetLink(home.id, owner.id);
-            setResult({ ...res, username: owner.username });
-            if (res.sent_by_email) notify('success', 'أُرسل الرابط إلى بريد الحساب');
+            notify('success', `أُرسل الرابط إلى بريد الحساب (صالح ${res.minutes} دقيقة)`);
         } catch (err) {
             notify('error', errorText(err, 'تعذر إنشاء الرابط'));
         }
@@ -63,19 +65,6 @@ function Owners() {
                     من لوحته فتُضاف لحسابه حين تُنشأ، أو تختاره عند إنشاء المدرسة. لا تظهر هنا أي بيانات من داخل المدارس.
                 </p>
             </div>
-
-            {result && !result.sent_by_email && (
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm space-y-2">
-                    <p className="text-amber-900">رابط لمرة واحدة للحساب <b dir="ltr">{result.username}</b>، صالح {result.minutes} دقيقة. سلّمه لصاحبه فقط:</p>
-                    <input readOnly value={result.link} dir="ltr" className="w-full px-3 py-2 rounded-lg border border-amber-200 bg-white text-xs" onFocus={(e) => e.target.select()} />
-                    <div className="flex gap-2">
-                        <button onClick={() => navigator.clipboard?.writeText(result.link).then(() => notify('success', 'نُسخ الرابط'))} className="px-3 py-1.5 rounded-lg bg-white border border-amber-200">نسخ</button>
-                        <a href={`https://wa.me/?text=${encodeURIComponent(`رابط تعيين كلمة مرور جديدة لحسابك (${result.username}):\n${result.link}`)}`}
-                            target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg bg-white border border-amber-200">واتساب</a>
-                        <button onClick={() => setResult(null)} className="px-3 py-1.5 rounded-lg text-amber-800">إخفاء</button>
-                    </div>
-                </div>
-            )}
 
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم الحساب أو المدرسة"

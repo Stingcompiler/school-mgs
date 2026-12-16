@@ -2521,7 +2521,7 @@ class OperatorTrustTests(Fixture):
 class AdminResetLinkTests(Fixture):
     """The platform helps a locked-out school admin without seeing the school's data."""
 
-    def test_reset_link_by_email_or_handed_over_and_the_school_is_told(self):
+    def test_reset_link_only_by_email_and_the_school_is_told(self):
         from django.core import mail
         url = f'/api/schools/{self.school.pk}/admins/'
         admins = self.platform.get(url).data
@@ -2537,21 +2537,18 @@ class AdminResetLinkTests(Fixture):
         self.assertEqual(mail.outbox[-1].to, ['a@example.com'])
         self.assertIn('/reset-password?uid=', mail.outbox[-1].body)
 
-        # Without one: the operator gets a single-use link to hand over.
+        # Without one: refused. The link is never handed to the operator,
+        # who could otherwise set the owner's password and enter the school.
         User.objects.filter(pk=self.admin.pk).update(email='')
+        sent = len(mail.outbox)
         res = self.platform.post(f'{url}{self.admin.pk}/reset-link/')
-        self.assertFalse(res.data['sent_by_email'])
-        link = res.data['link']
-        query = dict(part.split('=') for part in link.split('?')[1].split('&'))
-        anon = APIClient()
-        self.assertEqual(anon.post('/api/auth/password-reset/confirm/', {**query, 'password': 'Fresh-pass-2026!'},
-                                   format='json').status_code, 200)
-        self.assertEqual(anon.post('/api/auth/password-reset/confirm/', {**query, 'password': 'Other-pass-2026!'},
-                                   format='json').status_code, 400)  # single use
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn('link', res.data)
+        self.assertEqual(len(mail.outbox), sent)
 
         # The school's admins see that it happened; other staff don't.
         me = self.client.get('/api/auth/me/').data
-        self.assertEqual([n['account'] for n in me['platform_notices']], ['admin', 'admin'])
+        self.assertEqual([n['account'] for n in me['platform_notices']], ['admin'])
         _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
         self.assertEqual(finance.get('/api/auth/me/').data['platform_notices'], [])
 
@@ -2568,6 +2565,9 @@ class AdminResetLinkTests(Fixture):
         self.school_b = School.objects.get(slug='no-head')
         url = f'/api/schools/{self.school_b.pk}/admins/'
         self.assertEqual(self.platform.get(url).data, [])
+        # The first admin needs an email: the link goes there, never to the operator.
+        self.assertEqual(self.platform.post(url, {'username': 'b-head'}, format='json').status_code, 400)
+        self.assertFalse(User.objects.filter(username='b-head').exists())
         res = self.platform.post(url, {'username': 'b-head', 'email': 'head-b@example.com'}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.assertTrue(res.data['sent_by_email'])
