@@ -553,10 +553,14 @@ class StudentViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+OFFICE_ROLES = tuple(r for r in ALL_ROLES if r != TEACHER)
+
+
 class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
-        'list': ALL_ROLES, 'retrieve': ALL_ROLES,
+        # Enrollments carry fee totals; teachers have no money screen anywhere.
+        'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
     }
 

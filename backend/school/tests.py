@@ -103,6 +103,16 @@ class Fixture(TestCase):
         return (client or self.client).post('/api/payments/', data, format='json')
 
 
+class EnrollmentMoneyAccessTests(Fixture):
+    def test_teacher_cannot_read_enrollment_fee_totals(self):
+        _, e = self.student('M1')
+        _, teacher = self.make_user(StaffProfile.ROLE_TEACHER)
+        self.assertEqual(teacher.get('/api/enrollments/').status_code, 403)
+        self.assertEqual(teacher.get(f'/api/enrollments/{e.pk}/').status_code, 403)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        self.assertEqual(registrar.get(f'/api/enrollments/{e.pk}/').status_code, 200)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
