@@ -168,7 +168,12 @@ class StaffUserSerializer(serializers.ModelSerializer):
         data['stages'] = [{'id': s.pk, 'name': s.name} for s in profile.stages.all()] if profile else []
         creator = profile.created_by if profile else None
         data['created_by'] = creator.username if creator else ''
+        data['runs_other_schools'] = self._runs_other_schools(instance)
         return data
+
+    @staticmethod
+    def _runs_other_schools(user):
+        return user.school_ownerships.exclude(school=current_school()).exists()
 
     def _by_stage_manager(self):
         request = self.context.get('request')
@@ -198,6 +203,16 @@ class StaffUserSerializer(serializers.ModelSerializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError({'password': list(exc.messages)})
         request = self.context.get('request')
+        if (self.instance is not None and request and self.instance.pk != request.user.pk
+                and self._runs_other_schools(self.instance)):
+            # The account also runs other schools: taking it over from here
+            # (new password, or a new email then a reset link) would open
+            # those schools too, and deactivating it would lock them out.
+            touched = {'password', 'email', 'role'} & set(attrs) or ({'is_active'} if attrs.get('is_active') is False else set())
+            if touched:
+                raise serializers.ValidationError({'error': (
+                    'هذا الحساب يدير مدارس أخرى أيضاً، فلا تُغيَّر كلمة مروره أو بريده أو صلاحيته أو يُعطَّل من هنا. '
+                    'يغيّرها صاحب الحساب بنفسه، أو يستعيد كلمة المرور من صفحة الدخول.')})
         if self.instance is not None and request and self.instance.pk == request.user.pk:
             if attrs.get('is_active') is False:
                 raise serializers.ValidationError({'is_active': 'لا يمكنك تعطيل حسابك.'})

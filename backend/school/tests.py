@@ -159,6 +159,28 @@ class ReceiptListQueryTests(Fixture):
         self.assertEqual(count(), one)
 
 
+class CoOwnerTakeoverTests(Fixture):
+    def test_an_owner_who_runs_other_schools_is_changed_only_by_themself(self):
+        from school.models import SchoolOwnership
+        other = School.objects.create(name='مدرسة أخرى', slug='other-co')
+        co, co_client = self.make_user(StaffProfile.ROLE_ADMIN, 'co-owner')
+        SchoolOwnership.objects.create(user=co, school=other)
+        url = f'/api/users/{co.pk}/'
+        row = next(u for u in self.client.get('/api/users/').data if u['id'] == co.pk)
+        self.assertTrue(row['runs_other_schools'])
+        for data in ({'password': 'Taken-over-2026!'}, {'email': 'me@example.com'},
+                     {'role': 'finance'}, {'is_active': False}):
+            self.assertEqual(self.client.patch(url, data, format='json').status_code, 400, data)
+        co.refresh_from_db()
+        self.assertTrue(co.is_active)
+        self.assertTrue(co.check_password('pw-for-tests'))
+        # They still change their own account, and a single-school co-owner can still be helped.
+        self.assertEqual(co_client.patch(url, {'email': 'co@example.com'}, format='json').status_code, 200)
+        solo, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'solo-owner')
+        self.assertEqual(self.client.patch(f'/api/users/{solo.pk}/', {'email': 's@example.com'},
+                                           format='json').status_code, 200)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
