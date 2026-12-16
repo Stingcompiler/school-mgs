@@ -181,6 +181,31 @@ class CoOwnerTakeoverTests(Fixture):
                                            format='json').status_code, 200)
 
 
+class SessionAfterPasswordChangeTests(Fixture):
+    def sign_in(self, username):
+        client = APIClient()
+        res = client.post('/api/auth/login/', {'username': username, 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return client
+
+    def test_a_new_password_ends_other_sessions_but_not_the_changers(self):
+        user, _ = self.make_user(StaffProfile.ROLE_FINANCE, 'cashier')
+        stolen = self.sign_in('cashier')
+        self.assertEqual(stolen.post('/api/auth/refresh/').status_code, 200)
+        # The owner sets a new password for the account: the old session stops at its next refresh.
+        self.assertEqual(self.client.patch(f'/api/users/{user.pk}/', {'password': 'New-pass-2026!x'},
+                                           format='json').status_code, 200)
+        self.assertEqual(stolen.post('/api/auth/refresh/').status_code, 401)
+
+        owner, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'owner2')
+        mine = self.sign_in('owner2')
+        other_device = self.sign_in('owner2')
+        self.assertEqual(mine.patch(f'/api/users/{owner.pk}/', {'password': 'Own-new-2026!x'},
+                                    format='json').status_code, 200)
+        self.assertEqual(mine.post('/api/auth/refresh/').status_code, 200)  # gets fresh cookies
+        self.assertEqual(other_device.post('/api/auth/refresh/').status_code, 401)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
