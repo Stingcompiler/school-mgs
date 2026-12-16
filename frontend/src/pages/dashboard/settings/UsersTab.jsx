@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import api from '../../../api';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
-import { ROLE_LABELS, errorText, formatDate, smallInputClass } from '../../../lib/format';
+import { ROLE_LABELS, errorText, formatDate, inputClass, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
 
 // ------------------------------------------------------------------ users
@@ -77,9 +78,22 @@ export function UsersTab({ notify }) {
         if (email !== null && email.trim() !== (u.email || '')) update(u, { email: email.trim() }, 'تم حفظ البريد');
     };
 
-    const resetPassword = (u) => {
-        const password = window.prompt(`كلمة مرور جديدة لـ ${u.username} (8 أحرف على الأقل):`);
-        if (password) update(u, { password }, 'تم تغيير كلمة المرور');
+    // A real dialog, not window.prompt: the password is masked, typed twice,
+    // and checked for length before it is sent.
+    const [pwFor, setPwFor] = useState(null);
+    const [pw, setPw] = useState({ first: '', again: '', error: '', busy: false });
+    const resetPassword = (u) => { setPw({ first: '', again: '', error: '', busy: false }); setPwFor(u); };
+    const savePassword = async () => {
+        if (pw.first.length < 8) return setPw({ ...pw, error: 'كلمة المرور 8 أحرف على الأقل.' });
+        if (pw.first !== pw.again) return setPw({ ...pw, error: 'الكلمتان غير متطابقتين. اكتبها مرة أخرى.' });
+        setPw({ ...pw, busy: true, error: '' });
+        try {
+            await api.updateUser(pwFor.id, { password: pw.first });
+            setPwFor(null);
+            notify('success', 'تم تغيير كلمة المرور');
+        } catch (err) {
+            setPw((p) => ({ ...p, busy: false, error: errorText(err, 'تعذر تغيير كلمة المرور') }));
+        }
     };
 
     // A stage manager manages the teacher accounts they created.
@@ -179,6 +193,23 @@ export function UsersTab({ notify }) {
                     </div>
                 )}
             </form>
+            <ConfirmDialog
+                isOpen={!!pwFor}
+                onClose={() => setPwFor(null)}
+                onConfirm={savePassword}
+                title={`كلمة مرور جديدة لـ ${pwFor?.username || ''}`}
+                message="تُستخدم من تسجيل الدخول القادم لهذا الحساب."
+                confirmLabel="حفظ كلمة المرور"
+                busy={pw.busy}
+                error={pw.error}
+            >
+                <label className="block text-sm text-gray-700 mb-1" htmlFor="new-password">كلمة المرور (8 أحرف على الأقل)</label>
+                <input id="new-password" type="password" autoComplete="new-password" value={pw.first}
+                    onChange={(e) => setPw({ ...pw, first: e.target.value })} className={inputClass} />
+                <label className="block text-sm text-gray-700 mt-3 mb-1" htmlFor="new-password-again">أعد كتابتها</label>
+                <input id="new-password-again" type="password" autoComplete="new-password" value={pw.again}
+                    onChange={(e) => setPw({ ...pw, again: e.target.value })} className={inputClass} />
+            </ConfirmDialog>
         </Card>
     );
 }
