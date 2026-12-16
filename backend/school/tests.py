@@ -256,6 +256,16 @@ class PayrollDateTests(Fixture):
         self.assertIn('أكبر من صفر', str(res.data))
 
 
+class TrialDaysTests(TestCase):
+    def test_the_website_promises_the_trial_the_server_gives(self):
+        import re
+        from pathlib import Path
+        brand = Path(__file__).resolve().parents[2] / 'frontend' / 'src' / 'lib' / 'brand.js'
+        match = re.search(r'export const TRIAL_DAYS = (\d+);', brand.read_text())
+        self.assertIsNotNone(match, 'TRIAL_DAYS not found in brand.js')
+        self.assertEqual(int(match.group(1)), subscriptions.TRIAL_DAYS)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row

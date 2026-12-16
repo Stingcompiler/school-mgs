@@ -21,7 +21,9 @@ from .models import (
     AcademicYear, Enrollment, Plan, PlatformEvent, School, StaffProfile, Subscription, SubscriptionPayment,
 )
 
-TRIAL_DAYS = getattr(settings, 'SUBSCRIPTION_TRIAL_DAYS', 30)
+# The website promises this many days (frontend/src/lib/brand.js TRIAL_DAYS);
+# TrialDaysTests fails if the two differ.
+TRIAL_DAYS = 30
 GRACE_DAYS = getattr(settings, 'SUBSCRIPTION_GRACE_DAYS', 7)
 
 TRIAL, ACTIVE, GRACE, EXPIRED, COMPLIMENTARY = 'trial', 'active', 'grace', 'expired', 'complimentary'
