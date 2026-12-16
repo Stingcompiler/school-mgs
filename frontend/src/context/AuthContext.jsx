@@ -15,6 +15,10 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         api.onSessionExpired = () => {
+            // The server refused the session (not just unreachable): drop the
+            // saved copy so the next person at a shared computer cannot read
+            // it offline.
+            forgetData();
             setSessionExpired(true);
         };
         checkAuth();
