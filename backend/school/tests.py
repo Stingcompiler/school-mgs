@@ -2266,6 +2266,11 @@ class PortalTests(PortalFixture):
                                format='json')
         self.assertFalse(res.data['student']['is_active'])
         self.assertEqual(client.get('/api/portal/me/').status_code, 401)
+        # A new code does not switch a stopped account back on; «إعادة تفعيل» does.
+        res = self.client.post(f'/api/students/{self.s2.pk}/portal/', {'kind': 'student', 'action': 'code'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        from school.models import PortalAccount
+        self.assertFalse(PortalAccount.objects.get(student=self.s2).is_active)
 
     def test_other_school_with_same_phone_stays_apart(self):
         other = School.objects.create(name='أخرى', slug='other')

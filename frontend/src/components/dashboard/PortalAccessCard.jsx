@@ -86,10 +86,13 @@ export default function PortalAccessCard({ studentId, studentName }) {
                                         <p className="mt-2 text-xs text-amber-700">رقم هاتف ولي الأمر غير صالح. صحّحه من «تعديل» أولاً.</p>
                                     ) : (
                                         <div className="mt-2 flex flex-wrap gap-2">
-                                            <button data-write disabled={busy} onClick={() => act(key, 'code')}
-                                                className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 font-medium disabled:opacity-50">
-                                                {a?.activated ? 'رمز لإعادة التعيين' : 'إصدار رمز دخول'}
-                                            </button>
+                                            {/* A stopped account is switched back on only by «إعادة تفعيل», never by a new code. */}
+                                            {(!a || a.is_active) && (
+                                                <button data-write disabled={busy} onClick={() => act(key, 'code')}
+                                                    className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 font-medium disabled:opacity-50">
+                                                    {a?.activated ? 'رمز لإعادة التعيين' : 'إصدار رمز دخول'}
+                                                </button>
+                                            )}
                                             {a && (
                                                 <button data-write disabled={busy} onClick={() => act(key, a.is_active ? 'disable' : 'enable')}
                                                     className={`px-3 py-1.5 rounded-lg font-medium disabled:opacity-50 ${a.is_active ? 'bg-red-50 text-red-600' : 'bg-gray-200 text-gray-700'}`}>

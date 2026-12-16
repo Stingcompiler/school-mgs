@@ -657,6 +657,11 @@ class StudentPortalView(views.APIView):
         if not subscriptions.portal_enabled(request.school):
             raise ValidationError({'error': 'بوابة أولياء الأمور غير مفعّلة في باقة مدرستك. '
                                             'تواصل مع إدارة المنصة لتفعيلها.'})
+        if account is not None and not account.is_active:
+            # A code used to switch a disabled account back on as a side
+            # effect; the school disabled it on purpose, so it is enabled only
+            # by «تفعيل».
+            raise ValidationError({'error': 'هذا الحساب معطّل. فعّله أولاً، ثم أصدر الرمز.'})
         with transaction.atomic():
             if account is None:
                 if kind == PortalAccount.KIND_GUARDIAN:
@@ -678,7 +683,6 @@ class StudentPortalView(views.APIView):
             account.code_expires_at = timezone.now() + CODE_LIFETIME
             account.failed_attempts = 0
             account.locked_until = None
-            account.is_active = True
             account.save()
             _log(account, 'code_issued', request.user)
         return Response({
