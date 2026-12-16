@@ -112,6 +112,21 @@ class EnrollmentMoneyAccessTests(Fixture):
         _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
         self.assertEqual(registrar.get(f'/api/enrollments/{e.pk}/').status_code, 200)
 
+    def test_academic_staff_see_the_student_but_not_the_money(self):
+        s, e = self.student('M2')
+        self.pay(e, 50000)
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+        self.assertEqual(academic.get(f'/api/enrollments/{e.pk}/').status_code, 403)
+        data = academic.get(f'/api/students/{s.pk}/').data
+        self.assertEqual(data['student_code'], 'M2')
+        self.assertNotIn('receipts', data)
+        self.assertNotIn('totals', data['enrollments'][0])
+        self.assertNotIn('charges', data['enrollments'][0])
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        data = registrar.get(f'/api/students/{s.pk}/').data
+        self.assertEqual(len(data['receipts']), 1)
+        self.assertIn('totals', data['enrollments'][0])
+
 
 class BadInputTests(Fixture):
     """Values a person mistyped get a 400 with an Arabic message, not a server error."""

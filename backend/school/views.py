@@ -580,14 +580,15 @@ class StudentViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-OFFICE_ROLES = tuple(r for r in ALL_ROLES if r != TEACHER)
+# The roles that see a student's fees and balances (StudentDetailSerializer.MONEY_ROLES).
+STUDENT_MONEY_ROLES = (ADMIN, REGISTRAR, FINANCE)
 
 
 class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
-        # Enrollments carry fee totals; teachers have no money screen anywhere.
-        'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
+        # Enrollments carry fee totals: only the people who handle a student's money.
+        'list': STUDENT_MONEY_ROLES, 'retrieve': STUDENT_MONEY_ROLES,
         'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
     }
 

@@ -16,7 +16,7 @@ from .models import (
     FEE_KINDS,
 )
 from .tenancy import current_school
-from .permissions import get_role, is_platform_admin, school_for
+from .permissions import effective_role, get_role, is_platform_admin, school_for
 from . import services
 
 User = get_user_model()
@@ -708,7 +708,27 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         e = obj.enrollment_for()
         return e.pk if e else None
 
+    # Who sees a student's fees, payments and balances on this page; the
+    # same people the student screen shows them to (canSeeFinance).
+    MONEY_ROLES = (StaffProfile.ROLE_ADMIN, StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_REGISTRAR)
+
+    def _sees_money(self):
+        request = self.context.get('request')
+        return request is not None and effective_role(request.user) in self.MONEY_ROLES
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not self._sees_money():
+            # Academic staff and teachers work on grades, not on money.
+            data.pop('receipts', None)
+            for enrollment in data['enrollments']:
+                enrollment.pop('charges', None)
+                enrollment.pop('totals', None)
+        return data
+
     def get_receipts(self, obj):
+        if not self._sees_money():
+            return []
         receipts = obj.receipts.select_related(
             'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
             'payment__received_by', 'payment__voided_by',
