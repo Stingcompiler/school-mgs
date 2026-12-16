@@ -232,6 +232,30 @@ class NotSentBackendTests(TestCase):
         self.assertNotIn('secret', logs.output[0])
 
 
+class PayrollDateTests(Fixture):
+    def test_payroll_year_and_paid_date_are_checked(self):
+        from school.models import Employee
+        Employee.objects.create(school=self.school, name='موظف', base_salary=100000)
+        for year in (26, 99999):
+            res = self.client.post('/api/payroll-runs/', {'year': year, 'month': 1}, format='json')
+            self.assertEqual(res.status_code, 400, year)
+        res = self.client.post('/api/payroll-runs/', {'year': 2026, 'month': 1}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        run = res.data['id']
+        self.client.post(f'/api/payroll-runs/{run}/approve/')
+        tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        res = self.client.post(f'/api/payroll-runs/{run}/pay/', {'paid_on': tomorrow}, format='json')
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post(f'/api/payroll-runs/{run}/pay/', {'paid_on': timezone.localdate().isoformat()}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def test_discount_message_says_what_is_allowed(self):
+        _, e = self.student('DM1')
+        res = self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': '0', 'reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('أكبر من صفر', str(res.data))
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
