@@ -1494,6 +1494,23 @@ class SubscriptionTests(Fixture):
         self.assertEqual(len(detail['payments']), 2)
         self.assertIn('payment_voided', [e['action'] for e in detail['events']])
 
+    def test_void_puts_the_plan_back_and_keeps_later_extensions(self):
+        self.set_end(10)
+        end_before = self.sub.period_end
+        plan_before = self.sub.plan_id
+        bigger = Plan.objects.get(name='المتقدمة')
+        self.assertNotEqual(bigger.pk, plan_before)
+        url = f'/api/schools/{self.school_b.pk}/payments/'
+        paid = self.platform.post(url, {'months': 1, 'amount': '80000', 'plan': bigger.pk}, format='json').data
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.plan_id, bigger.pk)
+        self.platform.post(f'/api/schools/{self.school_b.pk}/extend/', {'days': 7, 'reason': 'ظرف'}, format='json')
+        res = self.platform.post(f'{url}{paid["id"]}/void/', {'reason': 'تحويل مرتجع'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.plan_id, plan_before)
+        self.assertEqual(self.sub.period_end, end_before + datetime.timedelta(days=7))
+
     def test_paying_during_trial_starts_today(self):
         self.set_end(20, is_trial=True)
         res = self.platform.post(f'/api/schools/{self.school_b.pk}/payments/',

@@ -214,7 +214,7 @@ def record_payment(school, user, months, amount, plan=None, method='bank', refer
     payment = SubscriptionPayment.objects.create(
         school=school, plan=plan, amount=amount, months=months, method=method, reference=reference,
         period_start=start, period_end=end, previous_period_end=subscription.period_end,
-        previous_is_trial=subscription.is_trial, recorded_by=user,
+        previous_is_trial=subscription.is_trial, previous_plan=subscription.plan, recorded_by=user,
     )
     subscription.plan = plan
     subscription.is_trial = False
@@ -234,8 +234,14 @@ def void_payment(payment, user, reason):
     if latest != payment:
         raise ValidationError({'error': 'يمكن إلغاء آخر دفعة فقط.'})
     subscription = Subscription.objects.select_for_update().get(school=payment.school)
-    subscription.period_end = payment.previous_period_end
+    # Days the operator added after this payment (extend) are a separate
+    # decision: keep them on top of the period the school had before it.
+    extra = max(subscription.period_end - payment.period_end, datetime.timedelta(0))
+    subscription.period_end = payment.previous_period_end + extra
     subscription.is_trial = payment.previous_is_trial
+    # The plan goes back too, unless it was changed again since this payment.
+    if payment.previous_plan_id and subscription.plan_id == payment.plan_id:
+        subscription.plan_id = payment.previous_plan_id
     subscription.save()
     payment.voided_at = timezone.now()
     payment.void_reason = reason.strip()
