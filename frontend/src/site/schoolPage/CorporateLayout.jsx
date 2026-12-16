@@ -1,8 +1,8 @@
 /** Corporate: a dark bar with section links, the school's figures in a band, stages as rows. Suits large schools. */
 import { Link } from 'react-router-dom';
 import { ArrowLeft, KeyRound, MessageCircle } from 'lucide-react';
-import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, countWord, hasContact } from './parts';
-import { LOCALE } from '../../lib/format';
+import { ContactList, GroupSchools, Logo, MessageForm, PlatformFooter, StagesList, hasContact } from './parts';
+import { LOCALE, countWord } from '../../lib/format';
 
 function Title({ kicker, children, theme }) {
     return (

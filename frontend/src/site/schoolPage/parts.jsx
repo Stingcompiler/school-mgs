@@ -8,7 +8,7 @@ import api from '../../api';
 import BrandMark from '../../components/BrandMark';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { Field, fieldClass, Honeypot, readErrors } from '../forms';
-import { LOCALE, countWord, formatMoney } from '../../lib/format';
+import { LOCALE, countOf, countWord, formatMoney } from '../../lib/format';
 
 export function NotFound() {
     return (
@@ -133,18 +133,11 @@ export function PlatformFooter({ className = 'border-t border-gray-100 text-gray
     );
 }
 
-/** The Arabic word for a count: [one, two, three to ten, eleven and up]. */
-export { countWord };
-
 /** «صف واحد»، «صفّان»، «3 صفوف»، «11 صفاً». */
-export function gradeCount(n) {
-    return n <= 2 ? countWord(n, ['صف واحد', 'صفّان']) : `${n} ${countWord(n, [, , 'صفوف', 'صفاً'])}`;
+function gradeCount(n) {
+    return countOf(n, ['صف واحد', 'صفّان', 'صفوف', 'صفاً']);
 }
 
-/**
- * The school's stages and their classes, as set up in the dashboard.
- * `cards` puts each stage in a card; `rows` lists them one under another.
- */
 /** «450,000 ج.س سنوياً · قسطان · كتب 50,000» for a grade, when the school shows its fees. */
 function gradeFee(page, grade) {
     const fee = page.fees?.grades?.[grade];
@@ -160,6 +153,10 @@ function FeesNote({ page }) {
     return <p className="mt-3 text-sm text-gray-600">رسوم عام {page.fees.year} شاملة الإضافات المذكورة. للخصومات والتفاصيل تواصلوا مع المدرسة.</p>;
 }
 
+/**
+ * The school's stages and their classes, as set up in the dashboard.
+ * `cards` puts each stage in a card; `rows` lists them one under another.
+ */
 export function StagesList({ page, theme, variant = 'cards' }) {
     if (variant === 'rows') {
         return (
