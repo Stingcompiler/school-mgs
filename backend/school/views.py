@@ -743,7 +743,10 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
             digits = digits_only(q)
             if digits and digits == latin_digits(q).strip():
                 # A number: the receipt number itself; phones only once it is long enough to mean one.
-                match |= Q(number=int(digits))
+                # A phone number is longer than any receipt number and would
+                # overflow the integer column.
+                if len(digits) <= 9:
+                    match |= Q(number=int(digits))
                 if len(digits) >= 4:
                     match |= student_search(q, prefix='student__')
             else:

@@ -113,6 +113,26 @@ class EnrollmentMoneyAccessTests(Fixture):
         self.assertEqual(registrar.get(f'/api/enrollments/{e.pk}/').status_code, 200)
 
 
+class BadInputTests(Fixture):
+    """Values a person mistyped get a 400 with an Arabic message, not a server error."""
+
+    def test_bad_query_values_and_nan_are_rejected_not_crashed(self):
+        _, e = self.student('B1')
+        for url in ('/api/students/?grade=abc', '/api/payments/?student=x1',
+                    '/api/expenses/?from=2026-13-40', '/api/reports/arrears/?grade=zz'):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 400, url)
+            self.assertIn('error', res.data)
+        res = self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': 'NaN', 'reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+    def test_receipt_search_by_a_full_phone_number(self):
+        _, e = self.student('B2')
+        self.assertEqual(self.pay(e, 1000).status_code, 201)
+        res = self.client.get('/api/receipts/?q=249912345678901234')
+        self.assertEqual(res.status_code, 200)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row
