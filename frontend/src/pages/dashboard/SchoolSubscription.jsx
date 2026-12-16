@@ -283,7 +283,7 @@ function AdminAccess({ schoolId, notify, onSent }) {
         e.preventDefault();
         setBusy(true);
         try {
-            const res = await api.createSchoolAdmin(schoolId, form);
+            await api.createSchoolAdmin(schoolId, form);
             notify('success', 'أُنشئ الحساب وأُرسل رابط اختيار كلمة المرور إلى بريده');
             setForm({ username: '', email: '', first_name: '' });
             await loadAdmins();
