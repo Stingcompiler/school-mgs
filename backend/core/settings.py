@@ -37,7 +37,9 @@ def _load_secret_key():
 
 
 SECRET_KEY = _load_secret_key()
-DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
+# Off unless asked for: a server started without its env file must not
+# serve debug pages or drop the Secure flag on cookies.
+DEBUG = os.environ.get('DEBUG', 'false').lower() == 'true'
 
 # Allowed hosts
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
@@ -207,6 +209,24 @@ if os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true':
 # The same proxy appends the visitor's address to X-Forwarded-For (used to
 # limit failed sign-ins per address, see school/login_guard.py).
 TRUST_PROXY_IP = os.environ.get('TRUST_X_FORWARDED_PROTO', '').lower() == 'true'
+
+# ---------------------------------------------------------------- logging
+# Without this, Django sends unhandled request errors only to ADMINS by
+# email (none are set), so with DEBUG off a 500 left no trace at all.
+# Everything goes to stderr, which systemd keeps in the journal.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'plain': {'format': '%(levelname)s %(name)s: %(message)s'}},
+    'handlers': {'stderr': {'class': 'logging.StreamHandler', 'formatter': 'plain'}},
+    'root': {'handlers': ['stderr'], 'level': 'WARNING'},
+    'loggers': {
+        'django': {'handlers': ['stderr'], 'level': 'WARNING', 'propagate': False},
+        # 4xx are logged as warnings there; keep only real failures.
+        'django.request': {'handlers': ['stderr'], 'level': 'ERROR', 'propagate': False},
+        'school': {'handlers': ['stderr'], 'level': 'INFO', 'propagate': False},
+    },
+}
 
 # ---------------------------------------------------------------- email
 # Password reset emails. Set EMAIL_HOST (and the rest) on the server; without
