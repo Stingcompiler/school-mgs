@@ -188,6 +188,9 @@ def discount_tuition(enrollment, percent, reason, user=None):
         raise ValidationError({'percent': 'النسبة بين 1 و100.'})
     if not (reason or '').strip():
         raise ValidationError({'reason': 'اذكر سبب الخصم (مثلاً: منحة أخوة).'})
+    # Same lock as record_payment, so a payment cannot land between reading
+    # what was paid and saving the discount.
+    Enrollment.objects.select_for_update().get(pk=enrollment.pk)
     charges = list(Charge.objects.select_for_update().filter(enrollment=enrollment, kind='tuition'))
     if not charges:
         raise ValidationError({'percent': 'لا توجد أقساط دراسية على هذا القيد.'})

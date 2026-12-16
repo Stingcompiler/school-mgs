@@ -13,7 +13,7 @@ import TuitionDiscount from '../../components/students/TuitionDiscount';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
-import { LOCALE, errorText, formatDate, formatMoney } from '../../lib/format';
+import { LOCALE, errorText, formatDate, formatMoney, khartoumToday } from '../../lib/format';
 import {
     ArrowRight, Edit, Phone, MapPin, User, BookOpen,
     CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
@@ -141,7 +141,7 @@ function StudentDetail() {
     const enrollments = student.enrollments || [];
     const current = enrollments.find((e) => e.id === student.current_enrollment) || null;
     const shown = current || enrollments[0] || null;
-    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date());
+    const today = khartoumToday();
     // This student's own figures came from the saved copy (the network failed):
     // say so beside them, not only in the shared banner another request can clear.
     const savedAt = savedAtOf(student);

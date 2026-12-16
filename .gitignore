@@ -13,9 +13,12 @@ ENV/
 .env.local
 .env.production
 
-# Database
+# Database (and local copies of it: db.sqlite3.bak-…, dumps)
 *.sqlite3
-db.sqlite3
+*.sqlite3*
+*.bak
+*.bak-*
+*.dump
 
 # IDE
 .idea/

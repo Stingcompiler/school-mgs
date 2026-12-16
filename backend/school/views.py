@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q, Subquery, Sum, Value,
 )
@@ -26,9 +26,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .arabic import digits_only, latin_digits, student_search
 from . import password_reset, services, subscriptions
 from .models import (
-    AcademicYear, Charge, ContactMessage, School, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment, Score,
-    TeacherAssignment,
-    PaymentAllocation, Receipt, Result, Stage, Student, SubjectResult, UniformStatus,
+    AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
+    PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment, UniformStatus,
 )
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role, is_platform_admin
@@ -553,10 +552,14 @@ class StudentViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+OFFICE_ROLES = tuple(r for r in ALL_ROLES if r != TEACHER)
+
+
 class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
-        'list': ALL_ROLES, 'retrieve': ALL_ROLES,
+        # Enrollments carry fee totals; teachers have no money screen anywhere.
+        'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
     }
 
@@ -636,7 +639,19 @@ class ChargeViewSet(viewsets.ModelViewSet):
             raise ValidationError({'discount': 'منح الخصومات من صلاحية الإدارة فقط.'})
         serializer.save(created_by=self.request.user)
 
+    def _lock_enrollment(self):
+        # Payments lock the enrollment; take the same lock before comparing a
+        # charge with what has been paid against it.
+        Enrollment.objects.select_for_update().get(pk=self.get_object().enrollment_id)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        self._lock_enrollment()
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
+        self._lock_enrollment()
         charge = self.get_object()
         if charge.allocations.exists():
             return Response(
@@ -727,7 +742,10 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
             digits = digits_only(q)
             if digits and digits == latin_digits(q).strip():
                 # A number: the receipt number itself; phones only once it is long enough to mean one.
-                match |= Q(number=int(digits))
+                # A phone number is longer than any receipt number and would
+                # overflow the integer column.
+                if len(digits) <= 9:
+                    match |= Q(number=int(digits))
                 if len(digits) >= 4:
                     match |= student_search(q, prefix='student__')
             else:
@@ -1026,7 +1044,6 @@ class UpgradeRequestView(views.APIView):
     def post(self, request):
         from . import leads
         from .models import PlatformRequest
-        from .permissions import school_for
         from .subscriptions import enterprise_plan, multi_school_allowed
         user = request.user
         if not user.is_authenticated or get_role(user) != ADMIN or is_platform_admin(user):

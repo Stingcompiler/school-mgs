@@ -199,6 +199,9 @@ export function normalizeArabic(text) {
 }
 
 /** A typed amount or mark ("١٥٠٬٠٠٠", "150,000") as a number; NaN when it cannot be read. */
+/** Today's date in Khartoum as YYYY-MM-DD. toISOString() gives the UTC date, which is yesterday until 02:00. */
+export const khartoumToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date());
+
 export function parseNumber(text) {
     const clean = toLatinDigits(text).replace(/[,،٬\s]/g, '');
     return clean === '' ? NaN : Number(clean);

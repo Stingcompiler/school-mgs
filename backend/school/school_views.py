@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import analytics, subscriptions
+from .arabic import as_bool
 from .models import Plan, PlatformEvent, School, StaffProfile, Student, SubscriptionPayment
 from .permissions import PlatformAdminPermission
 from .seed import STAGES, seed_school
@@ -196,6 +197,8 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
         """The subscription with its payments and history; PATCH changes plan, notes or complimentary."""
         school = self.get_object()
         sub = subscriptions.get_subscription(school)
+        if sub is None:
+            raise NotFound('لا يوجد اشتراك لهذه المدرسة.')
         if request.method == 'PATCH':
             data = request.data
             if 'plan' in data:
@@ -204,15 +207,15 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
                     raise ValidationError({'plan': 'باقة غير موجودة.'})
                 subscriptions.change_plan(school, request.user, plan)
                 sub.refresh_from_db()
-            if 'complimentary' in data and bool(data['complimentary']) != sub.complimentary:
-                sub.complimentary = bool(data['complimentary'])
+            if 'complimentary' in data and as_bool(data['complimentary']) != sub.complimentary:
+                sub.complimentary = as_bool(data['complimentary'])
                 subscriptions.log('complimentary_on' if sub.complimentary else 'complimentary_off',
                                   request.user, school)
-            if 'page_addon' in data and bool(data['page_addon']) != sub.page_addon:
-                sub.page_addon = bool(data['page_addon'])
+            if 'page_addon' in data and as_bool(data['page_addon']) != sub.page_addon:
+                sub.page_addon = as_bool(data['page_addon'])
                 subscriptions.log('page_addon_on' if sub.page_addon else 'page_addon_off', request.user, school)
-            if 'portal_addon' in data and bool(data['portal_addon']) != sub.portal_addon:
-                sub.portal_addon = bool(data['portal_addon'])
+            if 'portal_addon' in data and as_bool(data['portal_addon']) != sub.portal_addon:
+                sub.portal_addon = as_bool(data['portal_addon'])
                 subscriptions.log('portal_addon_on' if sub.portal_addon else 'portal_addon_off',
                                   request.user, school)
             if 'notes' in data:

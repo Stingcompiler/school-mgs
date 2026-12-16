@@ -24,6 +24,23 @@ def digits_only(text):
     return re.sub(r'[^0-9]', '', latin_digits(text))
 
 
+_TRUE = {True, 1, '1', 'true', 'on', 'yes'}
+_FALSE = {False, 0, '0', 'false', 'off', 'no', ''}
+
+
+def as_bool(value):
+    """
+    A yes/no setting as sent by a JSON body or a form. bool('false') is True,
+    so a form-encoded "false" used to switch the setting on.
+    """
+    key = value.strip().lower() if isinstance(value, str) else value
+    if key in _TRUE:
+        return True
+    if key in _FALSE or key is None:
+        return False
+    raise ValueError(f'not a yes/no value: {value!r}')
+
+
 def normalize(text):
     """A search key: no hamza/ة/ى variants, no diacritics, no spaces, Latin digits, lower case."""
     text = _MARKS.sub('', latin_digits(text)).translate(_LETTERS).lower()

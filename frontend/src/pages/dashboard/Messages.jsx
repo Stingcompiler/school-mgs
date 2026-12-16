@@ -66,7 +66,7 @@ function Messages() {
             setMessages(prev => prev.filter(m => m.id !== id));
             setToast({ type: 'success', message: 'حُذفت الرسالة' });
             if (expandedId === id) setExpandedId(null);
-        } catch (error) {
+        } catch {
             setToast({ type: 'error', message: 'تعذر حذف الرسالة. أعد المحاولة.' });
         }
         setTimeout(() => setToast(null), 3000);

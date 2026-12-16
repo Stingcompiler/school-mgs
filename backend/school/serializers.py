@@ -12,8 +12,8 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, PaymentAllocation, Receipt, Result, School, StaffProfile, Stage, Student,
-    SubjectResult, UniformStatus, FEE_KINDS,
+    GradeLevel, Payment, Receipt, Result, StaffProfile, Stage, Student, SubjectResult, UniformStatus,
+    FEE_KINDS,
 )
 from .tenancy import current_school
 from .permissions import get_role, is_platform_admin, school_for
@@ -493,7 +493,15 @@ class ReceiptSerializer(serializers.ModelSerializer):
 
     def get_school_contact(self, obj):
         """Printed under the school's name: what the school set on its page, else its record."""
-        school = obj.school
+        # The same for every receipt of a school, and it costs three queries
+        # (school, page, subscription): work it out once per list, not per row.
+        cache = self.__dict__.setdefault('_contacts', {})
+        if obj.school_id not in cache:
+            cache[obj.school_id] = self._school_contact(obj.school)
+        return cache[obj.school_id]
+
+    @staticmethod
+    def _school_contact(school):
         page = getattr(school, 'page', None) if school else None
         from .subscriptions import portal_enabled
         return {

@@ -20,6 +20,8 @@ export function EmployeesTab({ notify }) {
     const [employeesError, setEmployeesError] = useState('');
     const [advancesError, setAdvancesError] = useState('');
     const [form, setForm] = useState(emptyEmployee());
+    // One save at a time: a double click used to record a salary advance twice.
+    const [saving, setSaving] = useState(false);
     const [advance, setAdvance] = useState({ employee: '', amount: '', monthly_deduction: '', given_on: today(), method: 'cash', notes: '' });
 
     const loadEmployees = () => {
@@ -37,6 +39,8 @@ export function EmployeesTab({ notify }) {
     useEffect(load, []);
 
     const run = async (fn, message) => {
+        if (saving) return false;
+        setSaving(true);
         try {
             await fn();
             notify('success', message);
@@ -45,13 +49,27 @@ export function EmployeesTab({ notify }) {
         } catch (err) {
             notify('error', errorText(err, 'تعذر الحفظ'));
             return false;
+        } finally {
+            setSaving(false);
         }
+    };
+
+    // Amounts may be typed with thousands separators or Arabic digits («١٥٠٬٠٠٠»).
+    const amountOrWarn = (text, label) => {
+        const value = parseNumber(text);
+        if (Number.isNaN(value) || value < 0) {
+            notify('error', `اكتب ${label} بالأرقام.`);
+            return null;
+        }
+        return value;
     };
 
     const addEmployee = async (e) => {
         e.preventDefault();
+        const salary = amountOrWarn(form.base_salary, 'الراتب');
+        if (salary === null) return;
         const ok = await run(() => api.saveEmployee({
-            ...form, base_salary: Number(form.base_salary), hired_on: form.hired_on || null,
+            ...form, base_salary: salary, hired_on: form.hired_on || null,
             stage: form.stage ? Number(form.stage) : null,
         }), 'تمت إضافة الموظف');
         if (ok) setForm(emptyEmployee());
@@ -70,9 +88,11 @@ export function EmployeesTab({ notify }) {
 
     const addAdvance = async (e) => {
         e.preventDefault();
+        const amount = amountOrWarn(advance.amount, 'مبلغ السلفة');
+        const deduction = amount === null ? null : amountOrWarn(advance.monthly_deduction || advance.amount, 'القسط الشهري');
+        if (amount === null || deduction === null) return;
         const ok = await run(() => api.createAdvance({
-            ...advance, employee: Number(advance.employee), amount: Number(advance.amount),
-            monthly_deduction: Number(advance.monthly_deduction || advance.amount),
+            ...advance, employee: Number(advance.employee), amount, monthly_deduction: deduction,
         }), 'تم تسجيل السلفة');
         if (ok) setAdvance({ ...advance, employee: '', amount: '', monthly_deduction: '', notes: '' });
     };
@@ -140,7 +160,7 @@ export function EmployeesTab({ notify }) {
                     <label className="text-sm text-gray-600">الراتب الأساسي
                         <input type="text" inputMode="decimal" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> موظف</button>
+                    <button type="submit" disabled={saving} className={`${btn} bg-primary-700 text-white disabled:opacity-50`}><Plus className="w-4 h-4" /> موظف</button>
                 </form>
             </Card>
 
@@ -164,7 +184,7 @@ export function EmployeesTab({ notify }) {
                     <label className="text-sm text-gray-600">التاريخ
                         <input type="date" required value={advance.given_on} onChange={(e) => setAdvance({ ...advance, given_on: e.target.value })} className={smallInputClass} />
                     </label>
-                    <button type="submit" className={`${btn} bg-primary-700 text-white`}><Plus className="w-4 h-4" /> سلفة</button>
+                    <button type="submit" disabled={saving} className={`${btn} bg-primary-700 text-white disabled:opacity-50`}><Plus className="w-4 h-4" /> سلفة</button>
                 </form>
                 {advancesError ? <LoadError message={advancesError} onRetry={loadAdvances} /> : advances && (
                 <div className="divide-y divide-gray-100 text-sm">

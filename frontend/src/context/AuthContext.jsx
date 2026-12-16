@@ -15,6 +15,10 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         api.onSessionExpired = () => {
+            // The server refused the session (not just unreachable): drop the
+            // saved copy so the next person at a shared computer cannot read
+            // it offline.
+            forgetData();
             setSessionExpired(true);
         };
         checkAuth();
@@ -122,11 +126,11 @@ export function AuthProvider({ children }) {
                         </div>
                         <h3 className="text-xl font-bold text-gray-900 mb-2">انتهت الجلسة</h3>
                         <p className="text-gray-600 mb-6">
-                            انتهت صلاحية الجلسة. سيتم تحويلك إلى صفحة تسجيل الدخول خلال 5 ثوانٍ...
+                            انتهت صلاحية الجلسة. ستنتقل إلى صفحة تسجيل الدخول خلال 5 ثوانٍ…
                         </p>
-                        <div className="w-full bg-gray-200 rounded-full h-2 mb-2 overflow-hidden">
-                            <div className="bg-red-500 h-2 rounded-full animate-progress-shrink" style={{ width: '100%', animationDuration: '5s' }}></div>
-                        </div>
+                        <a href="/login" className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold hover:bg-primary-800">
+                            تسجيل الدخول الآن
+                        </a>
                     </div>
                 </div>
             )}

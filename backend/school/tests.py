@@ -103,6 +103,62 @@ class Fixture(TestCase):
         return (client or self.client).post('/api/payments/', data, format='json')
 
 
+class EnrollmentMoneyAccessTests(Fixture):
+    def test_teacher_cannot_read_enrollment_fee_totals(self):
+        _, e = self.student('M1')
+        _, teacher = self.make_user(StaffProfile.ROLE_TEACHER)
+        self.assertEqual(teacher.get('/api/enrollments/').status_code, 403)
+        self.assertEqual(teacher.get(f'/api/enrollments/{e.pk}/').status_code, 403)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        self.assertEqual(registrar.get(f'/api/enrollments/{e.pk}/').status_code, 200)
+
+
+class BadInputTests(Fixture):
+    """Values a person mistyped get a 400 with an Arabic message, not a server error."""
+
+    def test_bad_query_values_and_nan_are_rejected_not_crashed(self):
+        _, e = self.student('B1')
+        for url in ('/api/students/?grade=abc', '/api/payments/?student=x1',
+                    '/api/expenses/?from=2026-13-40', '/api/reports/arrears/?grade=zz'):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 400, url)
+            self.assertIn('error', res.data)
+        res = self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': 'NaN', 'reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+    def test_form_encoded_false_turns_a_setting_off(self):
+        self.client.patch('/api/portal-settings/', {'portal_show_rank': True}, format='json')
+        res = self.client.patch('/api/portal-settings/', {'portal_show_rank': 'false'})  # multipart form
+        self.assertEqual(res.status_code, 200)
+        self.school.refresh_from_db()
+        self.assertFalse(self.school.portal_show_rank)
+        self.assertEqual(self.client.patch('/api/portal-settings/', {'portal_show_rank': 'maybe'}).status_code, 400)
+
+    def test_receipt_search_by_a_full_phone_number(self):
+        _, e = self.student('B2')
+        self.assertEqual(self.pay(e, 1000).status_code, 201)
+        res = self.client.get('/api/receipts/?q=249912345678901234')
+        self.assertEqual(res.status_code, 200)
+
+
+class ReceiptListQueryTests(Fixture):
+    def test_receipt_list_queries_do_not_grow_per_receipt(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        _, e = self.student('Q1')
+
+        def count():
+            with CaptureQueriesContext(connection) as ctx:
+                self.assertEqual(self.client.get('/api/receipts/').status_code, 200)
+            return len(ctx.captured_queries)
+
+        self.pay(e, 1000)
+        one = count()
+        for _ in range(5):
+            self.pay(e, 1000)
+        self.assertEqual(count(), one)
+
+
 class PaymentTransactionTests(TransactionTestCase):
     """
     Outside a test transaction, as in production: PostgreSQL refuses the row

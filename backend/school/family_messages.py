@@ -11,7 +11,6 @@ import datetime
 import logging
 
 from django import forms
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Avg, F, Q
@@ -51,7 +50,7 @@ def topics_for(role):
 
 
 def _clean_text(data, field, limit, label):
-    value = (data.get(field) or '').strip()
+    value = str(data.get(field) or '').strip()
     if not value:
         raise ValidationError({'error': f'اكتب {label}.'})
     if len(value) > limit:

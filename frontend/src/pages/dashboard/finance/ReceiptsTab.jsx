@@ -3,11 +3,10 @@ import { Link } from 'react-router-dom';
 import { FileText, Printer, Search } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
-import { PAYMENT_METHODS, countOf, errorText, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
+import { PAYMENT_METHODS, countOf, errorText, khartoumToday, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
 
 const RECEIPTS = ['إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً'];
 const PERIODS = [['today', 'اليوم'], ['month', 'هذا الشهر'], ['year', 'كل العام'], ['custom', 'فترة أخرى']];
-const khartoumToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date());
 
 /**
  * The year's receipts, opening on today's so the cashier can close the day:
