@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import LoadError from '../../components/common/LoadError';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import {
-    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, countOf, errorText, formatDate, formatMoney, monthLabel, parseNumber, smallInputClass,
+    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, countOf, errorText, formatDate, formatMoney, khartoumToday, monthLabel, parseNumber, smallInputClass,
 } from '../../lib/format';
 
 const FIELDS = [
@@ -86,8 +86,7 @@ function PayrollRun() {
 
     // The whole month's net is recorded at once: method and date are chosen,
     // not typed, so a slip cannot record the wrong one.
-    // Today in Khartoum (an ISO date from UTC would be yesterday just after midnight).
-    const pay = () => setPaying({ method: 'cash', paid_on: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Khartoum' }).format(new Date()) });
+    const pay = () => setPaying({ method: 'cash', paid_on: khartoumToday() });
     const confirmPay = async () => {
         await act('pay', paying, 'سُجّل صرف الرواتب');
         setPaying(null);

@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import api from '../../../api';
 import { useAuth } from '../../../context/AuthContext';
-import { smallInputClass } from '../../../lib/format';
+import { khartoumToday, smallInputClass } from '../../../lib/format';
 
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = khartoumToday;
 
 export const btn = 'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium';
 
