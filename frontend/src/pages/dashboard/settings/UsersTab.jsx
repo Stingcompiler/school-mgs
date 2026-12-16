@@ -97,7 +97,9 @@ export function UsersTab({ notify }) {
     };
 
     // A stage manager manages the teacher accounts they created.
-    const canEdit = (u) => isOwner || u.created_by === me?.username;
+    // An owner who also runs other schools changes their own account; taking
+    // it over from here would open those schools too.
+    const canEdit = (u) => (isOwner || u.created_by === me?.username) && !(u.runs_other_schools && u.id !== me?.id);
 
     if (error) return <LoadError message={error} onRetry={load} />;
 
@@ -130,7 +132,8 @@ export function UsersTab({ notify }) {
                                 {' · '}
                                 {u.email
                                     ? <span dir="ltr">{u.email}</span>
-                                    : <span className="text-amber-600">بلا بريد (لا يمكنه استعادة كلمة المرور)</span>}
+                                    : <span className="text-amber-700">بلا بريد (لا يمكنه استعادة كلمة المرور)</span>}
+                                {u.runs_other_schools && u.id !== me?.id && ' · يدير مدارس أخرى، ويغيّر حسابه بنفسه'}
                             </p>
                         </div>
                         {canEdit(u) && <div className="flex flex-wrap items-center gap-2">

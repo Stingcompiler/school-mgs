@@ -16,7 +16,7 @@ from .models import (
     FEE_KINDS,
 )
 from .tenancy import current_school
-from .permissions import get_role, is_platform_admin, school_for
+from .permissions import effective_role, get_role, is_platform_admin, school_for
 from . import services
 
 User = get_user_model()
@@ -168,7 +168,12 @@ class StaffUserSerializer(serializers.ModelSerializer):
         data['stages'] = [{'id': s.pk, 'name': s.name} for s in profile.stages.all()] if profile else []
         creator = profile.created_by if profile else None
         data['created_by'] = creator.username if creator else ''
+        data['runs_other_schools'] = self._runs_other_schools(instance)
         return data
+
+    @staticmethod
+    def _runs_other_schools(user):
+        return user.school_ownerships.exclude(school=current_school()).exists()
 
     def _by_stage_manager(self):
         request = self.context.get('request')
@@ -198,6 +203,16 @@ class StaffUserSerializer(serializers.ModelSerializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError({'password': list(exc.messages)})
         request = self.context.get('request')
+        if (self.instance is not None and request and self.instance.pk != request.user.pk
+                and self._runs_other_schools(self.instance)):
+            # The account also runs other schools: taking it over from here
+            # (new password, or a new email then a reset link) would open
+            # those schools too, and deactivating it would lock them out.
+            touched = {'password', 'email', 'role'} & set(attrs) or ({'is_active'} if attrs.get('is_active') is False else set())
+            if touched:
+                raise serializers.ValidationError({'error': (
+                    'هذا الحساب يدير مدارس أخرى أيضاً، فلا تُغيَّر كلمة مروره أو بريده أو صلاحيته أو يُعطَّل من هنا. '
+                    'يغيّرها صاحب الحساب بنفسه، أو يستعيد كلمة المرور من صفحة الدخول.')})
         if self.instance is not None and request and self.instance.pk == request.user.pk:
             if attrs.get('is_active') is False:
                 raise serializers.ValidationError({'is_active': 'لا يمكنك تعطيل حسابك.'})
@@ -693,7 +708,27 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         e = obj.enrollment_for()
         return e.pk if e else None
 
+    # Who sees a student's fees, payments and balances on this page; the
+    # same people the student screen shows them to (canSeeFinance).
+    MONEY_ROLES = (StaffProfile.ROLE_ADMIN, StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_REGISTRAR)
+
+    def _sees_money(self):
+        request = self.context.get('request')
+        return request is not None and effective_role(request.user) in self.MONEY_ROLES
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not self._sees_money():
+            # Academic staff and teachers work on grades, not on money.
+            data.pop('receipts', None)
+            for enrollment in data['enrollments']:
+                enrollment.pop('charges', None)
+                enrollment.pop('totals', None)
+        return data
+
     def get_receipts(self, obj):
+        if not self._sees_money():
+            return []
         receipts = obj.receipts.select_related(
             'payment__enrollment__academic_year', 'payment__enrollment__grade_level',
             'payment__received_by', 'payment__voided_by',

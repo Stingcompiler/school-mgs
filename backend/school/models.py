@@ -1074,6 +1074,9 @@ class SubscriptionPayment(models.Model):
     period_end = models.DateField()
     previous_period_end = models.DateField()
     previous_is_trial = models.BooleanField(default=False)
+    # The plan before this payment, put back if it is voided. Empty on
+    # payments recorded before it was kept.
+    previous_plan = models.ForeignKey(Plan, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
     paid_at = models.DateTimeField(default=timezone.now)
     recorded_by = models.ForeignKey('auth.User', on_delete=models.PROTECT, related_name='+')
     voided_at = models.DateTimeField(null=True, blank=True)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowRight, Copy, KeyRound, MessageCircle } from 'lucide-react';
+import { ArrowRight, KeyRound } from 'lucide-react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
@@ -268,13 +268,12 @@ function SchoolSubscription() {
 }
 
 /**
- * A school admin who can't sign in: send them a single-use link to set a
- * new password. By email when the account has one; otherwise the link is
- * shown here to hand over. The school's admins are told either way.
+ * A school admin who can't sign in: send a single-use link to set a new
+ * password, to the account's own email only. The operator never sees the
+ * link. The school's admins are told it was sent.
  */
 function AdminAccess({ schoolId, notify, onSent }) {
     const [admins, setAdmins] = useState(null);
-    const [result, setResult] = useState(null);
     const [busy, setBusy] = useState(false);
     const [form, setForm] = useState({ username: '', email: '', first_name: '' });
     const loadAdmins = () => api.getSchoolAdmins(schoolId).then(setAdmins).catch(() => setAdmins([]));
@@ -284,9 +283,8 @@ function AdminAccess({ schoolId, notify, onSent }) {
         e.preventDefault();
         setBusy(true);
         try {
-            const res = await api.createSchoolAdmin(schoolId, form);
-            setResult(res);
-            notify('success', res.sent_by_email ? 'أُنشئ الحساب وأُرسل رابط كلمة المرور إلى بريده' : 'أُنشئ الحساب');
+            await api.createSchoolAdmin(schoolId, form);
+            notify('success', 'أُنشئ الحساب وأُرسل رابط اختيار كلمة المرور إلى بريده');
             setForm({ username: '', email: '', first_name: '' });
             await loadAdmins();
             onSent();
@@ -298,23 +296,17 @@ function AdminAccess({ schoolId, notify, onSent }) {
     };
 
     const send = async (admin) => {
-        const how = admin.has_email ? 'سيُرسل الرابط إلى بريد الحساب.' : 'الحساب بلا بريد: سيظهر الرابط هنا لتسلّمه للمدير بنفسك.';
-        if (!window.confirm(`إرسال رابط تعيين كلمة مرور جديدة للحساب ${admin.username}؟\n${how}\nسيظهر لمديري المدرسة أن المنصة أرسلت الرابط.`)) return;
+        if (!window.confirm(`إرسال رابط تعيين كلمة مرور جديدة للحساب ${admin.username}؟\nسيُرسل إلى بريد الحساب.\nسيظهر لمديري المدرسة أن المنصة أرسلت الرابط.`)) return;
         setBusy(true);
         try {
             const res = await api.sendAdminResetLink(schoolId, admin.id);
-            setResult({ ...res, username: admin.username });
-            if (res.sent_by_email) notify('success', 'أُرسل الرابط إلى بريد الحساب');
+            notify('success', `أُرسل الرابط إلى بريد الحساب (صالح ${res.minutes} دقيقة)`);
             onSent();
         } catch (err) {
             notify('error', errorText(err, 'تعذر إنشاء الرابط'));
         } finally {
             setBusy(false);
         }
-    };
-
-    const copy = async () => {
-        try { await navigator.clipboard.writeText(result.link); notify('success', 'نُسخ الرابط'); } catch { /* old browser */ }
     };
 
     if (admins === null) return null;
@@ -327,16 +319,16 @@ function AdminAccess({ schoolId, notify, onSent }) {
             {!admins.some((a) => a.is_active) && (
                 <form onSubmit={create} className="mb-4 p-4 rounded-xl bg-gray-50 space-y-3">
                     <p className="text-sm text-gray-700">
-                        لا يوجد مدير نشط لهذه المدرسة. أنشئ حساب المدير الأول؛ يختار المدير كلمة المرور بنفسه من رابط يصله
-                        (إلى بريده، أو تسلّمه له إن لم يكن له بريد). بعدها يضيف هو بقية الموظفين من داخل المدرسة.
+                        لا يوجد مدير نشط لهذه المدرسة. أنشئ حساب المدير الأول؛ يختار المدير كلمة المرور بنفسه من رابط
+                        يصل إلى بريده. بعدها يضيف هو بقية الموظفين من داخل المدرسة.
                     </p>
                     <div className="grid sm:grid-cols-3 gap-3">
                         <label className="text-sm text-gray-600">اسم الدخول
                             <input required dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })}
                                 className={`${smallInputClass} mt-1 w-full`} autoComplete="off" />
                         </label>
-                        <label className="text-sm text-gray-600">البريد الإلكتروني (يُفضّل)
-                            <input type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        <label className="text-sm text-gray-600">البريد الإلكتروني
+                            <input required type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
                                 className={`${smallInputClass} mt-1 w-full`} autoComplete="off" />
                         </label>
                         <label className="text-sm text-gray-600">اسم المدير
@@ -361,32 +353,18 @@ function AdminAccess({ schoolId, notify, onSent }) {
                                     {!a.is_active && ' · موقوف'}
                                 </span>
                             </span>
-                            {a.is_active && (
+                            {a.is_active && a.has_email && (
                                 <button type="button" onClick={() => send(a)} disabled={busy}
                                     className="px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium disabled:opacity-50">
                                     إرسال رابط كلمة مرور جديدة
                                 </button>
                             )}
+                            {a.is_active && !a.has_email && (
+                                <span className="text-xs text-gray-600">يضيف مدير آخر بريداً لهذا الحساب أولاً</span>
+                            )}
                         </li>
                     ))}
                 </ul>
-            )}
-            {result && !result.sent_by_email && (
-                <div className="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-                    <p className="font-bold">رابط للحساب {result.username}، صالح {result.minutes} دقيقة ولمرة واحدة:</p>
-                    <code dir="ltr" className="block mt-2 p-2 rounded bg-white text-gray-800 break-all text-xs">{result.link}</code>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                        <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-200">
-                            <Copy className="w-4 h-4" /> نسخ
-                        </button>
-                        <a href={`https://wa.me/?text=${encodeURIComponent(`رابط تعيين كلمة مرور جديدة لحسابك (${result.username}):\n${result.link}`)}`}
-                            target="_blank" rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 text-white">
-                            <MessageCircle className="w-4 h-4" /> إرسال عبر واتساب
-                        </a>
-                    </div>
-                    <p className="mt-3 text-xs">سلّمه للمدير نفسه فقط. لا تفتحه أنت: من يفتحه يعيّن كلمة المرور.</p>
-                </div>
             )}
         </div>
     );

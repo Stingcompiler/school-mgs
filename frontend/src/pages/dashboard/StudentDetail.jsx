@@ -145,7 +145,8 @@ function StudentDetail() {
     // This student's own figures came from the saved copy (the network failed):
     // say so beside them, not only in the shared banner another request can clear.
     const savedAt = savedAtOf(student);
-    const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals.remaining), 0);
+    // Staff without money access get no totals (the server leaves them out).
+    const totalOwedAllYears = enrollments.reduce((sum, e) => sum + Number(e.totals?.remaining || 0), 0);
 
     return (
         <div className="space-y-6">

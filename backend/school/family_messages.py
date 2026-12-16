@@ -26,7 +26,7 @@ from . import push, subscriptions
 from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
 from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, STAGE_MANAGER, RolePermission
 from .permissions import effective_role as get_role
-from .portal import PortalView, _current_enrollment, _student_of
+from .portal import PortalView, _current_enrollment, _student_of, account_students
 
 logger = logging.getLogger(__name__)
 
@@ -165,9 +165,18 @@ def _family_can_write(account):
         raise PermissionDenied(school.portal_messages_notice or 'أوقفت المدرسة الرسائل حالياً.')
 
 
+def _family_conversations(account):
+    """
+    The account's conversations about students it may still see. When the
+    school changes a student's parent phone, the old guardian loses that
+    student, and with it the conversations about them.
+    """
+    return Conversation.objects.filter(school=account.school, account=account,
+                                       student__in=account_students(account))
+
+
 def _portal_conversation(account, pk):
-    conv = Conversation.objects.filter(school=account.school, account=account, pk=pk) \
-        .select_related('student', 'account').first()
+    conv = _family_conversations(account).filter(pk=pk).select_related('student', 'account').first()
     if conv is None:
         raise NotFound('المحادثة غير موجودة.')
     return conv
@@ -187,7 +196,7 @@ def messages_state(account):
     return {
         'enabled': school.portal_messages and not subscriptions.is_read_only(school),
         'notice': '' if school.portal_messages else school.portal_messages_notice,
-        'unread': Conversation.objects.filter(school=school, account=account, unread_by_family=True).count(),
+        'unread': _family_conversations(account).filter(unread_by_family=True).count(),
         'topics': [{'key': k, 'label': v, 'office': OFFICE[ROUTE[k]]} for k, v in Conversation.TOPICS],
     }
 
@@ -203,7 +212,7 @@ class PortalConversationsView(PortalView):
 
     def get(self, request):
         account = request.portal_account
-        convs = Conversation.objects.filter(school=account.school, account=account).select_related('student')
+        convs = _family_conversations(account).select_related('student')
         return Response({'conversations': [_portal_row(c) for c in convs], **messages_state(account)})
 
     def post(self, request):
@@ -270,7 +279,7 @@ class PortalAttachmentView(PortalView):
     def get(self, request, pk):
         account = request.portal_account
         msg = ConversationMessage.objects.filter(
-            pk=pk, conversation__school=account.school, conversation__account=account).first()
+            pk=pk, conversation__in=_family_conversations(account)).first()
         if msg is None or not msg.attachment:
             raise NotFound('المرفق غير موجود.')
         return _serve(msg)

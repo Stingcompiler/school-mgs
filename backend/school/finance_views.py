@@ -347,6 +347,8 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 paid_on = datetime.date.fromisoformat(paid_on)
             except ValueError:
                 raise ValidationError({'paid_on': 'تاريخ غير صالح.'})
+            if paid_on > timezone.localdate():
+                raise ValidationError({'paid_on': 'تاريخ الصرف لا يكون بعد اليوم.'})
         run = svc.mark_paid(self.get_object(), request.user, paid_on, request.data.get('method') or 'cash')
         return Response(PayrollRunSerializer(run).data)
 

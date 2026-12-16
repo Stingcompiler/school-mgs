@@ -75,6 +75,8 @@ def _line_for(run, employee):
 def create_run(year, month, user):
     if not 1 <= month <= 12:
         raise ValidationError({'month': 'شهر غير صالح.'})
+    if not 2000 <= year <= 2100:
+        raise ValidationError({'year': 'سنة غير صالحة. اكتبها بأربعة أرقام، مثل 2026.'})
     if PayrollRun.objects.filter(year=year, month=month).exists():
         raise ValidationError({'month': 'يوجد كشف رواتب لهذا الشهر.'})
     run = PayrollRun.objects.create(year=year, month=month, created_by=user)

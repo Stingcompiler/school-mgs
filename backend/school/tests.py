@@ -112,6 +112,21 @@ class EnrollmentMoneyAccessTests(Fixture):
         _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
         self.assertEqual(registrar.get(f'/api/enrollments/{e.pk}/').status_code, 200)
 
+    def test_academic_staff_see_the_student_but_not_the_money(self):
+        s, e = self.student('M2')
+        self.pay(e, 50000)
+        _, academic = self.make_user(StaffProfile.ROLE_ACADEMIC)
+        self.assertEqual(academic.get(f'/api/enrollments/{e.pk}/').status_code, 403)
+        data = academic.get(f'/api/students/{s.pk}/').data
+        self.assertEqual(data['student_code'], 'M2')
+        self.assertNotIn('receipts', data)
+        self.assertNotIn('totals', data['enrollments'][0])
+        self.assertNotIn('charges', data['enrollments'][0])
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        data = registrar.get(f'/api/students/{s.pk}/').data
+        self.assertEqual(len(data['receipts']), 1)
+        self.assertIn('totals', data['enrollments'][0])
+
 
 class BadInputTests(Fixture):
     """Values a person mistyped get a 400 with an Arabic message, not a server error."""
@@ -157,6 +172,98 @@ class ReceiptListQueryTests(Fixture):
         for _ in range(5):
             self.pay(e, 1000)
         self.assertEqual(count(), one)
+
+
+class CoOwnerTakeoverTests(Fixture):
+    def test_an_owner_who_runs_other_schools_is_changed_only_by_themself(self):
+        from school.models import SchoolOwnership
+        other = School.objects.create(name='مدرسة أخرى', slug='other-co')
+        co, co_client = self.make_user(StaffProfile.ROLE_ADMIN, 'co-owner')
+        SchoolOwnership.objects.create(user=co, school=other)
+        url = f'/api/users/{co.pk}/'
+        row = next(u for u in self.client.get('/api/users/').data if u['id'] == co.pk)
+        self.assertTrue(row['runs_other_schools'])
+        for data in ({'password': 'Taken-over-2026!'}, {'email': 'me@example.com'},
+                     {'role': 'finance'}, {'is_active': False}):
+            self.assertEqual(self.client.patch(url, data, format='json').status_code, 400, data)
+        co.refresh_from_db()
+        self.assertTrue(co.is_active)
+        self.assertTrue(co.check_password('pw-for-tests'))
+        # They still change their own account, and a single-school co-owner can still be helped.
+        self.assertEqual(co_client.patch(url, {'email': 'co@example.com'}, format='json').status_code, 200)
+        solo, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'solo-owner')
+        self.assertEqual(self.client.patch(f'/api/users/{solo.pk}/', {'email': 's@example.com'},
+                                           format='json').status_code, 200)
+
+
+class SessionAfterPasswordChangeTests(Fixture):
+    def sign_in(self, username):
+        client = APIClient()
+        res = client.post('/api/auth/login/', {'username': username, 'password': 'pw-for-tests'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return client
+
+    def test_a_new_password_ends_other_sessions_but_not_the_changers(self):
+        user, _ = self.make_user(StaffProfile.ROLE_FINANCE, 'cashier')
+        stolen = self.sign_in('cashier')
+        self.assertEqual(stolen.post('/api/auth/refresh/').status_code, 200)
+        # The owner sets a new password for the account: the old session stops at its next refresh.
+        self.assertEqual(self.client.patch(f'/api/users/{user.pk}/', {'password': 'New-pass-2026!x'},
+                                           format='json').status_code, 200)
+        self.assertEqual(stolen.post('/api/auth/refresh/').status_code, 401)
+
+        owner, _ = self.make_user(StaffProfile.ROLE_ADMIN, 'owner2')
+        mine = self.sign_in('owner2')
+        other_device = self.sign_in('owner2')
+        self.assertEqual(mine.patch(f'/api/users/{owner.pk}/', {'password': 'Own-new-2026!x'},
+                                    format='json').status_code, 200)
+        self.assertEqual(mine.post('/api/auth/refresh/').status_code, 200)  # gets fresh cookies
+        self.assertEqual(other_device.post('/api/auth/refresh/').status_code, 401)
+
+
+class NotSentBackendTests(TestCase):
+    def test_a_server_without_smtp_logs_who_not_the_link(self):
+        from django.core.mail import get_connection, EmailMessage
+        connection = get_connection('school.emails.NotSentBackend')
+        with self.assertLogs('school.emails', 'WARNING') as logs:
+            EmailMessage('إعادة كلمة المرور', 'https://example.test/reset-password?uid=1&token=secret',
+                         to=['a@example.com'], connection=connection).send()
+        self.assertIn('a@example.com', logs.output[0])
+        self.assertNotIn('secret', logs.output[0])
+
+
+class PayrollDateTests(Fixture):
+    def test_payroll_year_and_paid_date_are_checked(self):
+        from school.models import Employee
+        Employee.objects.create(school=self.school, name='موظف', base_salary=100000)
+        for year in (26, 99999):
+            res = self.client.post('/api/payroll-runs/', {'year': year, 'month': 1}, format='json')
+            self.assertEqual(res.status_code, 400, year)
+        res = self.client.post('/api/payroll-runs/', {'year': 2026, 'month': 1}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        run = res.data['id']
+        self.client.post(f'/api/payroll-runs/{run}/approve/')
+        tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        res = self.client.post(f'/api/payroll-runs/{run}/pay/', {'paid_on': tomorrow}, format='json')
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post(f'/api/payroll-runs/{run}/pay/', {'paid_on': timezone.localdate().isoformat()}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def test_discount_message_says_what_is_allowed(self):
+        _, e = self.student('DM1')
+        res = self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': '0', 'reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('أكبر من صفر', str(res.data))
+
+
+class TrialDaysTests(TestCase):
+    def test_the_website_promises_the_trial_the_server_gives(self):
+        import re
+        from pathlib import Path
+        brand = Path(__file__).resolve().parents[2] / 'frontend' / 'src' / 'lib' / 'brand.js'
+        match = re.search(r'export const TRIAL_DAYS = (\d+);', brand.read_text())
+        self.assertIsNotNone(match, 'TRIAL_DAYS not found in brand.js')
+        self.assertEqual(int(match.group(1)), subscriptions.TRIAL_DAYS)
 
 
 class PaymentTransactionTests(TransactionTestCase):
@@ -876,6 +983,22 @@ class ExamTests(ExamFixture):
         res = self.save(exam, [(ar, other.enrollments.get(), {'score': 10})])
         self.assertEqual(res.status_code, 400)
 
+    def test_a_late_offline_save_does_not_overwrite_a_newer_correction(self):
+        exam, ar, ma, ph = self.exam()
+        # The teacher opened the sheet with no score, typed 40 offline.
+        # Meanwhile the office entered 45.
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 45})]).status_code, 200)
+        res = self.save(exam, [(ar, self.e_sci, {'score': 40, 'was': None}),
+                               (ma, self.e_sci, {'score': 30, 'was': None})])
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(len(res.data['conflicts']), 1)
+        self.assertEqual(Score.objects.get(enrollment=self.e_sci, exam_subject=ar).score, 45)
+        self.assertFalse(Score.objects.filter(exam_subject=ma).exists())  # nothing saved
+        # Saving on top of what is there now works; so do saves without `was` (older apps).
+        res = self.save(exam, [(ar, self.e_sci, {'score': 40, 'was': {'status': 'present', 'score': '45.00'}})])
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(self.save(exam, [(ar, self.e_sci, {'score': 41})]).status_code, 200)
+
     def test_results_absent_exempt_rank(self):
         exam, ar, ma, ph = self.exam()
         self.assertEqual(self.fill(exam, ar, ma, ph).status_code, 200)
@@ -1396,6 +1519,23 @@ class SubscriptionTests(Fixture):
         detail = self.platform.get(f'/api/schools/{self.school_b.pk}/subscription/').data
         self.assertEqual(len(detail['payments']), 2)
         self.assertIn('payment_voided', [e['action'] for e in detail['events']])
+
+    def test_void_puts_the_plan_back_and_keeps_later_extensions(self):
+        self.set_end(10)
+        end_before = self.sub.period_end
+        plan_before = self.sub.plan_id
+        bigger = Plan.objects.get(name='المتقدمة')
+        self.assertNotEqual(bigger.pk, plan_before)
+        url = f'/api/schools/{self.school_b.pk}/payments/'
+        paid = self.platform.post(url, {'months': 1, 'amount': '80000', 'plan': bigger.pk}, format='json').data
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.plan_id, bigger.pk)
+        self.platform.post(f'/api/schools/{self.school_b.pk}/extend/', {'days': 7, 'reason': 'ظرف'}, format='json')
+        res = self.platform.post(f'{url}{paid["id"]}/void/', {'reason': 'تحويل مرتجع'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.plan_id, plan_before)
+        self.assertEqual(self.sub.period_end, end_before + datetime.timedelta(days=7))
 
     def test_paying_during_trial_starts_today(self):
         self.set_end(20, is_trial=True)
@@ -2208,6 +2348,11 @@ class PortalTests(PortalFixture):
                                format='json')
         self.assertFalse(res.data['student']['is_active'])
         self.assertEqual(client.get('/api/portal/me/').status_code, 401)
+        # A new code does not switch a stopped account back on; «إعادة تفعيل» does.
+        res = self.client.post(f'/api/students/{self.s2.pk}/portal/', {'kind': 'student', 'action': 'code'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        from school.models import PortalAccount
+        self.assertFalse(PortalAccount.objects.get(student=self.s2).is_active)
 
     def test_other_school_with_same_phone_stays_apart(self):
         other = School.objects.create(name='أخرى', slug='other')
@@ -2299,6 +2444,21 @@ class FamilyMessageTests(PortalFixture):
     def start(self, client, student=None, topic='fees', **extra):
         data = {'student': (student or self.s1).pk, 'topic': topic, 'subject': 'استفسار', 'body': 'السلام عليكم', **extra}
         return client.post('/api/portal/conversations/', data, format='multipart' if 'attachment' in extra else 'json')
+
+    def test_a_family_that_loses_a_student_loses_its_conversations(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        conv = self.start(parent, student=self.s2).data['id']
+        self.client.post(f'/api/family-messages/{conv}/reply/', {'body': 'رد'}, format='json')
+        self.assertEqual(len(parent.get('/api/portal/conversations/').data['conversations']), 1)
+        # The school moves P2 to another guardian's phone.
+        Student.objects.filter(pk=self.s2.pk).update(parent_phone='0988888888')
+        self.assertEqual(parent.get('/api/portal/conversations/').data['conversations'], [])
+        self.assertEqual(parent.get('/api/portal/conversations/').data['unread'], 0)
+        self.assertEqual(parent.get(f'/api/portal/conversations/{conv}/').status_code, 404)
+        self.assertEqual(parent.post(f'/api/portal/conversations/{conv}/reply/', {'body': 'x'},
+                                     format='json').status_code, 404)
+        # The school still has it.
+        self.assertEqual(self.client.get(f'/api/family-messages/{conv}/').status_code, 200)
 
     def test_topic_routes_to_the_right_office_and_reply_reaches_the_family(self):
         parent, _ = self.activate_portal(self.issue(self.s1))
@@ -2521,7 +2681,7 @@ class OperatorTrustTests(Fixture):
 class AdminResetLinkTests(Fixture):
     """The platform helps a locked-out school admin without seeing the school's data."""
 
-    def test_reset_link_by_email_or_handed_over_and_the_school_is_told(self):
+    def test_reset_link_only_by_email_and_the_school_is_told(self):
         from django.core import mail
         url = f'/api/schools/{self.school.pk}/admins/'
         admins = self.platform.get(url).data
@@ -2537,21 +2697,18 @@ class AdminResetLinkTests(Fixture):
         self.assertEqual(mail.outbox[-1].to, ['a@example.com'])
         self.assertIn('/reset-password?uid=', mail.outbox[-1].body)
 
-        # Without one: the operator gets a single-use link to hand over.
+        # Without one: refused. The link is never handed to the operator,
+        # who could otherwise set the owner's password and enter the school.
         User.objects.filter(pk=self.admin.pk).update(email='')
+        sent = len(mail.outbox)
         res = self.platform.post(f'{url}{self.admin.pk}/reset-link/')
-        self.assertFalse(res.data['sent_by_email'])
-        link = res.data['link']
-        query = dict(part.split('=') for part in link.split('?')[1].split('&'))
-        anon = APIClient()
-        self.assertEqual(anon.post('/api/auth/password-reset/confirm/', {**query, 'password': 'Fresh-pass-2026!'},
-                                   format='json').status_code, 200)
-        self.assertEqual(anon.post('/api/auth/password-reset/confirm/', {**query, 'password': 'Other-pass-2026!'},
-                                   format='json').status_code, 400)  # single use
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn('link', res.data)
+        self.assertEqual(len(mail.outbox), sent)
 
         # The school's admins see that it happened; other staff don't.
         me = self.client.get('/api/auth/me/').data
-        self.assertEqual([n['account'] for n in me['platform_notices']], ['admin', 'admin'])
+        self.assertEqual([n['account'] for n in me['platform_notices']], ['admin'])
         _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
         self.assertEqual(finance.get('/api/auth/me/').data['platform_notices'], [])
 
@@ -2568,6 +2725,9 @@ class AdminResetLinkTests(Fixture):
         self.school_b = School.objects.get(slug='no-head')
         url = f'/api/schools/{self.school_b.pk}/admins/'
         self.assertEqual(self.platform.get(url).data, [])
+        # The first admin needs an email: the link goes there, never to the operator.
+        self.assertEqual(self.platform.post(url, {'username': 'b-head'}, format='json').status_code, 400)
+        self.assertFalse(User.objects.filter(username='b-head').exists())
         res = self.platform.post(url, {'username': 'b-head', 'email': 'head-b@example.com'}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.assertTrue(res.data['sent_by_email'])

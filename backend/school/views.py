@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.utils.crypto import salted_hmac
 from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q, Subquery, Sum, Value,
@@ -112,18 +113,32 @@ class LoginView(views.APIView):
         return signed_in_response(request, user, mfa=False)
 
 
-def signed_in_response(request, user, mfa):
-    """Set the sign-in cookies. `mfa` marks a two-step sign-in, which the operator needs."""
+def password_mark(user):
+    """
+    A short keyed fingerprint of the account's password hash, carried in the
+    refresh token. Changing the password changes it, so every session made
+    with the old password stops at its next refresh (at most an hour later).
+    """
+    return salted_hmac('staff-session-password', user.password).hexdigest()[:16]
+
+
+def _set_session_cookies(response, user, mfa):
     refresh = RefreshToken.for_user(user)
     refresh['mfa'] = bool(mfa)
-    user.last_login = timezone.now()
-    user.save(update_fields=['last_login'])
-    data = UserSerializer(user, context={'request': request, 'mfa': bool(mfa)}).data
-    response = Response({'message': 'Login successful', 'user': data})
+    refresh['pw'] = password_mark(user)
     _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
                      settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
     _set_auth_cookie(response, settings.REFRESH_TOKEN_COOKIE, str(refresh),
                      settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'])
+
+
+def signed_in_response(request, user, mfa):
+    """Set the sign-in cookies. `mfa` marks a two-step sign-in, which the operator needs."""
+    user.last_login = timezone.now()
+    user.save(update_fields=['last_login'])
+    data = UserSerializer(user, context={'request': request, 'mfa': bool(mfa)}).data
+    response = Response({'message': 'Login successful', 'user': data})
+    _set_session_cookies(response, user, mfa)
     return response
 
 
@@ -212,6 +227,10 @@ class RefreshTokenView(views.APIView):
             ).first()
             if get_role(user) is None:
                 raise ValueError('account no longer allowed')
+            # Tokens issued before this check existed carry no mark; they run
+            # out within the refresh lifetime (7 days).
+            if 'pw' in refresh and refresh['pw'] != password_mark(user):
+                raise ValueError('password changed since sign-in')
             response = Response({'message': 'Token refreshed'})
             _set_auth_cookie(response, settings.ACCESS_TOKEN_COOKIE, str(refresh.access_token),
                              settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'])
@@ -403,6 +422,15 @@ class StaffUserViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
             subscriptions.check_limit(current_school(), 'staff')
         serializer.save()
 
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        # A new password ends the account's other sessions (password_mark);
+        # someone changing their own keeps this one.
+        if request.data.get('password') and str(kwargs.get('pk')) == str(request.user.pk):
+            request.user.refresh_from_db()
+            _set_session_cookies(response, request.user, getattr(request.auth, 'get', lambda *_: False)('mfa', False))
+        return response
+
 
 # ---------------------------------------------------------------- students
 
@@ -552,14 +580,15 @@ class StudentViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-OFFICE_ROLES = tuple(r for r in ALL_ROLES if r != TEACHER)
+# The roles that see a student's fees and balances (StudentDetailSerializer.MONEY_ROLES).
+STUDENT_MONEY_ROLES = (ADMIN, REGISTRAR, FINANCE)
 
 
 class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
-        # Enrollments carry fee totals; teachers have no money screen anywhere.
-        'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
+        # Enrollments carry fee totals: only the people who handle a student's money.
+        'list': STUDENT_MONEY_ROLES, 'retrieve': STUDENT_MONEY_ROLES,
         'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
     }
 

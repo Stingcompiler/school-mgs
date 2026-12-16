@@ -229,8 +229,9 @@ LOGGING = {
 }
 
 # ---------------------------------------------------------------- email
-# Password reset emails. Set EMAIL_HOST (and the rest) on the server; without
-# it emails are only printed to the server log.
+# Password reset emails. Set EMAIL_HOST (and the rest) on the server. Without
+# it nothing is sent: locally the whole email is printed (DEBUG); on a server
+# only who it was for, since the body holds working password links.
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
 if EMAIL_HOST:
     EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
@@ -240,8 +241,10 @@ if EMAIL_HOST:
     EMAIL_USE_SSL = EMAIL_PORT == 465
     EMAIL_USE_TLS = not EMAIL_USE_SSL
     EMAIL_TIMEOUT = 15
-else:
+elif DEBUG:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+else:
+    EMAIL_BACKEND = 'school.emails.NotSentBackend'
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or os.environ.get('EMAIL_HOST_USER') or 'no-reply@localhost'
 
 # Reset links are valid for one hour.

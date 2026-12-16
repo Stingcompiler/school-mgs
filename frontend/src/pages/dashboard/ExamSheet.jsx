@@ -5,7 +5,7 @@ import api from '../../api';
 import { pendingScores, readDraft, writeDraft } from '../../lib/offline';
 import LoadError from '../../components/common/LoadError';
 import {
-    ABSENT, EXEMPT, ExamEvents, ScoreChanges, SheetPrintHeader, SheetSignatures, cellText, keyOf, parseCell,
+    ABSENT, EXEMPT, ExamEvents, ScoreChanges, SheetPrintHeader, SheetSignatures, cellText, keyOf, parseCell, wasOf,
 } from './exams/sheetParts';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -24,6 +24,10 @@ function ExamSheet() {
     const [sheet, setSheet] = useState(null);
     const [values, setValues] = useState({});
     const [original, setOriginal] = useState({});
+    // What the server held for each cell when the sheet was opened (or what is
+    // already queued for it): sent as `was`, so a save made offline cannot
+    // overwrite a correction someone made in the meantime.
+    const [seen, setSeen] = useState({});
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
     const [changes, setChanges] = useState(null);
@@ -38,13 +42,20 @@ function ExamSheet() {
     // `first`: opening the sheet, where a failure replaces the page with a retry.
     const load = (first = false) => api.getExamSheet(id).then((data) => {
         const initial = {};
+        const held = {};
         data.rows.forEach((row) => row.cells.forEach((cell) => {
-            if (cell.applies) initial[keyOf(row.enrollment, cell.exam_subject)] = cellText(cell);
+            if (!cell.applies) return;
+            const key = keyOf(row.enrollment, cell.exam_subject);
+            initial[key] = cellText(cell);
+            held[key] = cell.status ? { status: cell.status, score: cell.score } : null;
         }));
         // Scores entered offline and not sent yet show as entered.
         pendingScores(id).forEach((s) => {
             const key = keyOf(s.enrollment, s.exam_subject);
-            if (key in initial) initial[key] = cellText({ ...s, applies: true });
+            if (key in initial) {
+                initial[key] = cellText({ ...s, applies: true });
+                held[key] = wasOf(s);
+            }
         });
         // Scores typed here earlier and never saved (the user left the page).
         const typed = { ...initial };
@@ -58,6 +69,7 @@ function ExamSheet() {
         setSheet(data);
         setValues(typed);
         setOriginal(initial);
+        setSeen(held);
         setLoadError('');
     }).catch((err) => {
         const message = errorText(err, 'تعذر تحميل الامتحان');
@@ -113,7 +125,10 @@ function ExamSheet() {
         const scores = dirtyKeys.map((k) => {
             const [enrollment, examSubject] = k.split('-').map(Number);
             const parsed = parseCell(values[k], subjectsById[examSubject].max_score);
-            return { enrollment, exam_subject: examSubject, status: parsed.status, score: parsed.score, reason };
+            return {
+                enrollment, exam_subject: examSubject, status: parsed.status, score: parsed.score, reason,
+                was: seen[k] ?? null,
+            };
         });
         setSaving(true);
         try {
@@ -121,6 +136,7 @@ function ExamSheet() {
             if (r.queued) {
                 notify('success', `لا يوجد اتصال: حُفظت ${scores.length} درجة على هذا الجهاز وتُرسل تلقائياً عند عودة الاتصال.`);
                 setOriginal(values);
+                setSeen({ ...seen, ...Object.fromEntries(scores.map((s) => [keyOf(s.enrollment, s.exam_subject), wasOf(s)])) });
                 setRestored(0);
             } else {
                 notify('success', `تم حفظ ${r.saved} درجة`);

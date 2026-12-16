@@ -68,7 +68,7 @@ def reset_link(request, user):
 
 
 def send_platform_link(request, user, link, new_account=False):
-    """Email a link the platform's team issued at the school's request."""
+    """Email a link the platform's team issued at the school's request. True when it went out."""
     minutes = settings.PASSWORD_RESET_TIMEOUT // 60
     if new_account:
         subject = title = 'مرحباً بك مديراً للمدرسة'
@@ -82,7 +82,7 @@ def send_platform_link(request, user, link, new_account=False):
         subject = title = 'إعادة تعيين كلمة المرور'
         paragraphs = ['بناءً على طلب مدرستكم أرسلت إدارة المنصة رابطاً لتعيين كلمة مرور جديدة لحسابك.']
         button = 'تعيين كلمة مرور جديدة'
-    emails.send(
+    return emails.send(
         [user.email], subject, request=request, school=_school_name(user),
         title=title, greeting=f'مرحباً {_name(user)}،', paragraphs=paragraphs,
         facts=[('اسم الدخول', user.username), ('صلاحية الرابط', f'{minutes} دقيقة، ولمرة واحدة')],
