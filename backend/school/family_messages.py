@@ -51,7 +51,7 @@ def topics_for(role):
 
 
 def _clean_text(data, field, limit, label):
-    value = (data.get(field) or '').strip()
+    value = str(data.get(field) or '').strip()
     if not value:
         raise ValidationError({'error': f'اكتب {label}.'})
     if len(value) > limit:

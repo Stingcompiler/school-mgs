@@ -35,7 +35,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import subscriptions
-from .arabic import digits_only
+from .arabic import as_bool, digits_only
 from .models import (
     AcademicYear, Conversation, Enrollment, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
 )
@@ -308,7 +308,7 @@ def _find_account(data):
     if not subscriptions.portal_enabled(school):
         raise ValidationError({'error': NOT_ENABLED})
     kind = data.get('kind')
-    identifier = (data.get('identifier') or '').strip()
+    identifier = str(data.get('identifier') or '').strip()
     accounts = PortalAccount.objects.select_related('school', 'user', 'student').filter(school=school)
     if kind == PortalAccount.KIND_GUARDIAN:
         phone = last9(identifier)
@@ -561,7 +561,7 @@ class PortalSettingsView(views.APIView):
         school = request.school
         changed = [f for f in self.FIELDS if f in request.data]
         for f in changed:
-            setattr(school, f, bool(request.data[f]))
+            setattr(school, f, as_bool(request.data[f]))
         for f, limit in self.TEXT_FIELDS.items():
             if f in request.data:
                 setattr(school, f, str(request.data[f] or '').strip()[:limit])

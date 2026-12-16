@@ -85,6 +85,9 @@ def save_scores(exam, entries, user):
     errors = []
 
     for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            errors.append(f'السطر {i + 1}: صيغة غير صالحة.')
+            continue
         es = exam_subjects.get(entry.get('exam_subject'))
         enrollment = enrollments.get(entry.get('enrollment'))
         if es is None or enrollment is None:

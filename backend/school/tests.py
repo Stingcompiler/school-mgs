@@ -126,6 +126,14 @@ class BadInputTests(Fixture):
         res = self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': 'NaN', 'reason': 'منحة'}, format='json')
         self.assertEqual(res.status_code, 400)
 
+    def test_form_encoded_false_turns_a_setting_off(self):
+        self.client.patch('/api/portal-settings/', {'portal_show_rank': True}, format='json')
+        res = self.client.patch('/api/portal-settings/', {'portal_show_rank': 'false'})  # multipart form
+        self.assertEqual(res.status_code, 200)
+        self.school.refresh_from_db()
+        self.assertFalse(self.school.portal_show_rank)
+        self.assertEqual(self.client.patch('/api/portal-settings/', {'portal_show_rank': 'maybe'}).status_code, 400)
+
     def test_receipt_search_by_a_full_phone_number(self):
         _, e = self.student('B2')
         self.assertEqual(self.pay(e, 1000).status_code, 201)
