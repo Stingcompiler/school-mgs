@@ -640,7 +640,19 @@ class ChargeViewSet(viewsets.ModelViewSet):
             raise ValidationError({'discount': 'منح الخصومات من صلاحية الإدارة فقط.'})
         serializer.save(created_by=self.request.user)
 
+    def _lock_enrollment(self):
+        # Payments lock the enrollment; take the same lock before comparing a
+        # charge with what has been paid against it.
+        Enrollment.objects.select_for_update().get(pk=self.get_object().enrollment_id)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        self._lock_enrollment()
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
+        self._lock_enrollment()
         charge = self.get_object()
         if charge.allocations.exists():
             return Response(
