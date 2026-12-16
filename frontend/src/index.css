@@ -17,6 +17,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Placeholders: Tailwind's base gives them a light grey below AA contrast;
+   gray-600 is the floor for readable text, and follows the colour mode. */
+input::placeholder, textarea::placeholder {
+  color: rgb(var(--t-gray-600));
+  opacity: 1;
+}
+
 /* RTL Support */
 [dir="rtl"] {
   text-align: right;
