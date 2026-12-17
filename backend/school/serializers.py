@@ -11,8 +11,8 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
-    AcademicYear, BookStatus, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, Receipt, Result, StaffProfile, Stage, Student, SubjectResult, UniformStatus,
+    AcademicYear, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
+    GradeLevel, Payment, Receipt, Result, StaffProfile, Stage, Student, SubjectResult,
     FEE_KINDS,
 )
 from .tenancy import current_school
@@ -437,7 +437,7 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         fields = ['id', 'student', 'academic_year', 'academic_year_name', 'is_current_year',
                   'grade_level', 'grade_level_name', 'has_specialization', 'specialization',
                   'specialization_display', 'status', 'status_display', 'notes', 'totals',
-                  'created_at']
+                  'uniform_delivered_at', 'books_delivered_at', 'created_at']
         read_only_fields = fields
 
     def get_totals(self, obj):
@@ -574,18 +574,11 @@ class PaymentCreateSerializer(serializers.Serializer):
 
 # ---------------------------------------------------------------- results
 
-class BookStatusSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = BookStatus
-        fields = ['id', 'is_delivered', 'delivered_at']
-        read_only_fields = ['id', 'delivered_at']
-
-
-class UniformStatusSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = UniformStatus
-        fields = ['id', 'is_delivered', 'delivered_at']
-        read_only_fields = ['id', 'delivered_at']
+def delivery(enrollment, field):
+    """A year's uniform or books delivery, in the shape the screens read."""
+    at = getattr(enrollment, field) if enrollment else None
+    return {'is_delivered': at is not None, 'delivered_at': at,
+            'academic_year_name': enrollment.academic_year.name if enrollment else ''}
 
 
 class SubjectResultSerializer(serializers.ModelSerializer):
@@ -639,8 +632,8 @@ class CompactEnrollmentSerializer(serializers.ModelSerializer):
 
 
 class StudentListSerializer(serializers.ModelSerializer):
-    uniform_delivered = serializers.BooleanField(source='uniform_status.is_delivered', read_only=True)
-    books_delivered = serializers.BooleanField(source='book_status.is_delivered', read_only=True)
+    uniform_delivered = serializers.SerializerMethodField()
+    books_delivered = serializers.SerializerMethodField()
     total_score = serializers.DecimalField(source='result.total_score', max_digits=5, decimal_places=2, read_only=True)
     result = ResultSerializer(read_only=True)
     enrollment = serializers.SerializerMethodField()
@@ -659,6 +652,14 @@ class StudentListSerializer(serializers.ModelSerializer):
     def get_enrollment(self, obj):
         e = _current_enrollment(obj, self.context)
         return CompactEnrollmentSerializer(e).data if e else None
+
+    def get_uniform_delivered(self, obj):
+        e = _current_enrollment(obj, self.context)
+        return bool(e and e.uniform_delivered_at)
+
+    def get_books_delivered(self, obj):
+        e = _current_enrollment(obj, self.context)
+        return bool(e and e.books_delivered_at)
 
     def _totals(self, obj):
         e = _current_enrollment(obj, self.context)
@@ -682,8 +683,9 @@ class StudentListSerializer(serializers.ModelSerializer):
 
 
 class StudentDetailSerializer(serializers.ModelSerializer):
-    uniform_status = UniformStatusSerializer(read_only=True)
-    book_status = BookStatusSerializer(read_only=True)
+    # This year's delivery (or the latest year's when not enrolled this year).
+    uniform_status = serializers.SerializerMethodField()
+    book_status = serializers.SerializerMethodField()
     result = ResultSerializer(read_only=True)
     enrollments = serializers.SerializerMethodField()
     current_enrollment = serializers.SerializerMethodField()
@@ -707,6 +709,19 @@ class StudentDetailSerializer(serializers.ModelSerializer):
     def get_current_enrollment(self, obj):
         e = obj.enrollment_for()
         return e.pk if e else None
+
+    def _delivery_year(self, obj):
+        if not hasattr(self, '_delivery_cache'):
+            self._delivery_cache = {}
+        if obj.pk not in self._delivery_cache:
+            self._delivery_cache[obj.pk] = obj.enrollment_for() or obj.latest_enrollment
+        return self._delivery_cache[obj.pk]
+
+    def get_uniform_status(self, obj):
+        return delivery(self._delivery_year(obj), 'uniform_delivered_at')
+
+    def get_book_status(self, obj):
+        return delivery(self._delivery_year(obj), 'books_delivered_at')
 
     # Who sees a student's fees, payments and balances on this page; the
     # same people the student screen shows them to (canSeeFinance).

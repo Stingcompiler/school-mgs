@@ -301,7 +301,7 @@ class EnrollmentTests(Fixture):
         self.assertEqual(enrollment.grade_level, self.g6)
         self.assertEqual(enrollment.charges.count(), 5)
         self.assertEqual(enrollment.totals()['remaining'], Decimal('500000'))
-        self.assertTrue(student.uniform_status)
+        self.assertIsNone(enrollment.uniform_delivered_at)
 
     def test_student_requires_current_year(self):
         AcademicYear.objects.update(is_current=False)
@@ -519,6 +519,49 @@ class PaymentTests(Fixture):
         self.assertTrue(res.data['uniform_unlocked'])
         self.assertEqual(services.charge_paid(first), Decimal('100000'))
         self.assertEqual(res.data['receipt']['total_paid'], '100000.00')
+
+    def test_uniform_and_books_are_handed_out_every_year(self):
+        student, e1 = self.student()
+        self.pay(e1, 100000)  # the first installment, in full
+        e1.refresh_from_db()
+        self.assertIsNotNone(e1.uniform_delivered_at)
+        self.assertIsNotNone(e1.books_delivered_at)
+        # Next year starts with nothing handed out, until its own first installment is paid.
+        e2 = services.enroll(student, self.y2, self.g6)
+        detail = self.client.get(f'/api/students/{student.pk}/').data
+        self.assertTrue(detail['enrollments'][-1]['uniform_delivered_at'])
+        self.assertIsNone(e2.uniform_delivered_at)
+        res = self.pay(e2, 100000)
+        self.assertTrue(res.data['uniform_unlocked'], res.data)
+        e2.refresh_from_db()
+        self.assertIsNotNone(e2.books_delivered_at)
+
+    def test_old_deliveries_go_to_the_year_they_happened_in(self):
+        import importlib
+        migration = importlib.import_module('school.migrations.0044_enrollment_uniform_books_per_year')
+        student, e1 = self.student()
+        e2 = services.enroll(student, self.y2, self.g6)
+        e1.academic_year = self.y1
+        when = datetime.datetime.combine(self.y1.start_date, datetime.time(10), tzinfo=datetime.timezone.utc)
+        self.assertEqual(migration._year_of([e1, e2], when + datetime.timedelta(days=3)), e1)
+        later = datetime.datetime.combine(self.y2.end_date, datetime.time(10), tzinfo=datetime.timezone.utc)
+        self.assertEqual(migration._year_of([e1, e2], later + datetime.timedelta(days=30)), e2)
+
+    def test_this_years_paid_first_installment_is_released_by_the_migration(self):
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module('school.migrations.0044_enrollment_uniform_books_per_year')
+        _, paid = self.student('MG1')
+        _, unpaid = self.student('MG2')
+        self.pay(paid, 100000)
+        self.pay(unpaid, 50000)
+        Enrollment.objects.filter(pk__in=[paid.pk, unpaid.pk]).update(uniform_delivered_at=None, books_delivered_at=None)
+        migration.release_this_year(apps, None)
+        paid.refresh_from_db()
+        unpaid.refresh_from_db()
+        self.assertIsNotNone(paid.uniform_delivered_at)
+        self.assertIsNotNone(paid.books_delivered_at)
+        self.assertIsNone(unpaid.uniform_delivered_at)
 
     def test_payment_spans_several_charges_oldest_due_first(self):
         _, e = self.student()

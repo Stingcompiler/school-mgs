@@ -13,8 +13,8 @@ from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
 from .models import (
-    AcademicYear, BookStatus, Charge, Enrollment, FeePlan, GradeLevel, Payment,
-    PaymentAllocation, Receipt, School, UniformStatus,
+    AcademicYear, Charge, Enrollment, FeePlan, GradeLevel, Payment,
+    PaymentAllocation, Receipt, School,
 )
 
 
@@ -358,22 +358,20 @@ def void_payment(payment, user, reason):
 
 def _release_uniform_and_books(enrollment):
     """
-    Existing academy rule: uniform and books are handed over once the first
+    Uniform and books are handed over every year, once that year's first
     tuition installment is fully paid. Returns True if this call released them.
     """
     first = enrollment.charges.filter(kind='tuition', installment_number=1).first()
     if first is None or charge_paid(first) < first.net_amount:
         return False
-    released = False
+    fields = [f for f in ('uniform_delivered_at', 'books_delivered_at') if getattr(enrollment, f) is None]
+    if not fields:
+        return False
     now = timezone.now()
-    for model in (UniformStatus, BookStatus):
-        status, _ = model.objects.get_or_create(student=enrollment.student)
-        if not status.is_delivered:
-            status.is_delivered = True
-            status.delivered_at = now
-            status.save()
-            released = True
-    return released
+    for field in fields:
+        setattr(enrollment, field, now)
+    enrollment.save(update_fields=fields + ['updated_at'])
+    return True
 
 
 # --------------------------------------------------------------- years

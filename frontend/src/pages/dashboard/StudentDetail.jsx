@@ -432,13 +432,16 @@ function StudentDetail() {
                     {canEditStudent && <PortalAccessCard studentId={student.id} studentName={student.name} />}
 
                     <section className="border-y border-gray-200 py-3">
-                        <h2 className="font-bold text-gray-900">تسليم الزي والكتب</h2>
+                        <h2 className="font-bold text-gray-900">
+                            تسليم الزي والكتب
+                            {student.uniform_status?.academic_year_name && <span className="font-normal text-gray-600"> · <bdi>{student.uniform_status.academic_year_name}</bdi></span>}
+                        </h2>
                         <dl className="divide-y divide-gray-200">
                             <DeliveryStatus title="الزي" status={student.uniform_status} />
                             <DeliveryStatus title="الكتب" status={student.book_status} />
                         </dl>
                         {(!student.uniform_status?.is_delivered || !student.book_status?.is_delivered) && (
-                            <p className="text-sm text-gray-600">يُسلَّم الزي والكتب بعد سداد القسط الأول كاملاً.</p>
+                            <p className="text-sm text-gray-600">يُسلَّم الزي والكتب كل عام بعد سداد القسط الأول من رسوم ذلك العام كاملاً.</p>
                         )}
                     </section>
 

@@ -309,6 +309,10 @@ class Enrollment(models.Model):
     specialization = models.CharField(max_length=3, choices=Student.SPECIALIZATIONS, default='Gen')
     status = models.CharField(max_length=20, choices=STATUSES, default=STATUS_ACTIVE)
     notes = models.TextField(blank=True)
+    # Uniform and books are handed out every year, once that year's first
+    # tuition installment is paid in full (services._release_uniform_and_books).
+    uniform_delivered_at = models.DateTimeField(null=True, blank=True)
+    books_delivered_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -514,7 +518,11 @@ class Receipt(models.Model):
 
 
 class UniformStatus(models.Model):
-    """Uniform delivery status - set when the first tuition installment is fully paid."""
+    """
+    History only: uniform delivery from when it was recorded once per
+    student. Each year's delivery is now on Enrollment; migration 0044 copied
+    these there. Nothing writes here any more.
+    """
 
     SCHOOL_PATH = 'student__school'
     objects = SchoolScopedManager()
@@ -534,7 +542,11 @@ class UniformStatus(models.Model):
 
 
 class BookStatus(models.Model):
-    """Book delivery status - set when the first tuition installment is fully paid."""
+    """
+    History only: book delivery from when it was recorded once per
+    student. Each year's delivery is now on Enrollment; migration 0044 copied
+    these there. Nothing writes here any more.
+    """
 
     SCHOOL_PATH = 'student__school'
     objects = SchoolScopedManager()
