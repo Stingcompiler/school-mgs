@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Banknote, BookOpenCheck, LayoutDashboard, Users } from 'lucide-react';
+import {
+    Banknote, BookOpenCheck, ClipboardCheck, GraduationCap, Layers, LayoutDashboard, UserPlus, Users,
+} from 'lucide-react';
 import { formatMoney } from '../../lib/format';
-import { SAMPLE_NOTE } from './Hero';
+import { SAMPLE_NOTE, SAMPLE_PHONE } from './Hero';
 
 /*
  * Each role opens on its own work. These are drawings of the real screens
@@ -94,19 +96,99 @@ function Owner() {
     );
 }
 
+function StageManager() {
+    return (
+        <Frame title="متابعة المرحلة" subtitle="المرحلة الثانوية · 2026-2027">
+            <Line label="الطلاب المقيدون" value="138" strong />
+            <Line label="المحصّل هذا العام" value={money(16200000)} strong />
+            <Line label="الرصيد المتبقي لهذا العام" value={money(7400000)} strong tone="text-red-700" />
+            <Line label="امتحانات بانتظار الاعتماد" value="1" strong />
+            <p className="mt-3 text-xs text-gray-600">لا تظهر هنا أرقام المرحلتين الابتدائية والمتوسطة.</p>
+        </Frame>
+    );
+}
+
+function Registrar() {
+    const rows = [['آمنة حسن', 'الأول الثانوي'], ['أحمد عثمان', 'السادس الابتدائي'], ['هبة الفاتح', 'الأول الثانوي']];
+    return (
+        <Frame title="الطلاب" subtitle="التسجيل">
+            <div className="flex items-center justify-between gap-3">
+                <span className="text-gray-700">العام 2026-2027 · 412 طالباً</span>
+                <span className="inline-flex items-center gap-1 rounded-xl bg-primary-700 px-3 py-1.5 text-xs font-bold text-white">
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden /> إضافة طالب
+                </span>
+            </div>
+            <div className="mt-3 divide-y divide-gray-100">
+                {rows.map(([name, grade]) => (
+                    <div key={name} className="flex items-baseline justify-between gap-3 py-2">
+                        <span>
+                            <span className="block text-gray-900">{name}</span>
+                            <span className="text-xs text-gray-600">ولي الأمر <bdi dir="ltr">{SAMPLE_PHONE}</bdi></span>
+                        </span>
+                        <span className="text-gray-700">{grade} · مقيد</span>
+                    </div>
+                ))}
+            </div>
+        </Frame>
+    );
+}
+
+function Academic() {
+    const exams = [
+        ['الامتحان الشهري الأول · الأول الثانوي', 'قيد المراجعة', 'text-blue-700'],
+        ['الامتحان الشهري الأول · السادس الابتدائي', 'معتمد', 'text-green-700'],
+        ['اختبار نصف العام · الثالث المتوسط', 'رصد الدرجات', 'text-gray-700'],
+    ];
+    return (
+        <Frame title="الامتحانات والنتائج" subtitle="رصد ← مراجعة ← اعتماد ← نشر">
+            {exams.map(([name, status, tone]) => <Line key={name} label={name} value={status} strong tone={tone} />)}
+            <p className="mt-3 text-xs text-gray-600">الدرجات الناقصة في «الأول الثانوي»: 4 · الرياضيات</p>
+            <span className="mt-3 inline-flex rounded-xl bg-primary-700 px-3 py-1.5 text-xs font-bold text-white">إرسال للمراجعة</span>
+        </Frame>
+    );
+}
+
+function Student() {
+    const marks = [['اللغة العربية', '88', '100'], ['الرياضيات', '86', '100'], ['الفيزياء', '79', '100']];
+    return (
+        <Frame title="الامتحان الشهري الأول" subtitle="نتائج آمنة حسن · الأول الثانوي">
+            <div className="grid grid-cols-2 gap-4 border-b border-gray-200 pb-3">
+                <div>
+                    <p className="text-xs text-gray-600">النسبة</p>
+                    <p className="text-xl font-extrabold text-primary-700">84.3%</p>
+                </div>
+                <div>
+                    <p className="text-xs text-gray-600">الترتيب</p>
+                    <p className="text-lg font-extrabold text-gray-800">3 من 41</p>
+                </div>
+            </div>
+            {marks.map(([subject, mark, max]) => <Line key={subject} label={subject} value={`${mark} من ${max}`} />)}
+            <p className="mt-3 text-sm font-extrabold text-green-700">ناجح</p>
+        </Frame>
+    );
+}
+
 const ROLES = [
+    { key: 'owner', label: 'المالك', icon: LayoutDashboard, Screen: Owner,
+        text: 'يرى التحصيل والمتبقي والامتحانات المنتظرة في صفحة واحدة، ويحدد لكل موظف ما يراه ويعدّله.' },
+    { key: 'stage', label: 'مدير المرحلة', icon: Layers, Screen: StageManager,
+        text: 'يعمل كالمالك داخل مرحلته وحدها: طلابها ورسومها وامتحاناتها، وينشئ حسابات المعلمين.' },
+    { key: 'registrar', label: 'التسجيل', icon: UserPlus, Screen: Registrar,
+        text: 'يضيف الطالب ويقيده في صفه، ويسجّل قرار آخر العام لكل طالب: منقول أو معيد أو متخرج، ويحفظ رقم ولي الأمر الذي يدخل به البوابة.' },
     { key: 'accountant', label: 'المحاسب', icon: Banknote, Screen: Accountant,
         text: 'يسجّل الدفعة ويطبع الإيصال أو يرسله لولي الأمر، ويغلق اليوم بمجموع كل طريقة دفع، ويتابع المتأخرات أسرةً أسرة.' },
+    { key: 'academic', label: 'الشؤون الأكاديمية', icon: ClipboardCheck, Screen: Academic,
+        text: 'ينشئ الامتحانات ومواد كل صف، ويتابع الدرجات الناقصة حتى يكتمل الكشف، ثم يرسله للمالك ليعتمده وينشره للأسر.' },
     { key: 'teacher', label: 'المعلم', icon: BookOpenCheck, Screen: Teacher,
         text: 'يرى صفوفه ومواده فقط، ويرصد الدرجات من هاتفه، حتى عند انقطاع الإنترنت، ثم تراجعها الإدارة وتعتمدها.' },
     { key: 'parent', label: 'ولي الأمر', icon: Users, Screen: Parent,
         text: 'يرى ما على أبنائه جميعاً، والقسط القادم وموعده، وإيصالاته ونتائجهم، ويراسل المدرسة من هاتفه.' },
-    { key: 'owner', label: 'المالك', icon: LayoutDashboard, Screen: Owner,
-        text: 'يرى التحصيل والمتبقي والامتحانات المنتظرة في صفحة واحدة، ويحدد لكل موظف ما يراه ويعدّله.' },
+    { key: 'student', label: 'الطالب', icon: GraduationCap, Screen: Student,
+        text: 'يدخل بكود الطالب ويرى نتائجه حين تنشرها المدرسة: درجة كل مادة ونسبته، وترتيبه إن أظهرته المدرسة.' },
 ];
 
 export default function RoleScreens() {
-    const [active, setActive] = useState('accountant');
+    const [active, setActive] = useState(ROLES[0].key);
     const role = ROLES.find((r) => r.key === active);
     const { Screen } = role;
     return (

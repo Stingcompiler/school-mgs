@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, MessageCircle, Printer } from 'lucide-react';
 import { btnGhost, btnPrimary } from '../SiteLayout';
-import { PLATFORM_NAME, TRIAL_DAYS } from '../../lib/brand';
+import { PLATFORM_CONTACT, PLATFORM_NAME, TRIAL_DAYS } from '../../lib/brand';
 import { formatMoney } from '../../lib/format';
 import { amountInWords } from '../../lib/amountWords';
 
 export const SAMPLE_NOTE = 'مثال توضيحي ببيانات افتراضية';
+// The number shown in sample screens: the platform's own, never a stranger's.
+export const SAMPLE_PHONE = PLATFORM_CONTACT.phone;
 
 /** The receipt as the school prints or sends it (a drawing of the real one). */
 function ReceiptPaper() {
@@ -14,7 +16,7 @@ function ReceiptPaper() {
         <div className="rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm overflow-hidden">
             <div className="px-5 pt-4 pb-3 text-center border-b-2 border-gray-800">
                 <p className="font-extrabold text-gray-900">مدرسة النيلين النموذجية</p>
-                <p className="text-xs text-gray-600">الخرطوم بحري · <bdi dir="ltr">0912000111</bdi></p>
+                <p className="text-xs text-gray-600">الخرطوم بحري · <bdi dir="ltr">{SAMPLE_PHONE}</bdi></p>
                 <p className="mt-1 font-bold text-gray-900">إيصال استلام مبلغ</p>
                 <p className="text-xs text-gray-600">رقم الإيصال: <b className="text-gray-900" dir="ltr">1042</b></p>
             </div>
