@@ -28,7 +28,7 @@ from .arabic import digits_only, latin_digits, student_search
 from . import password_reset, services, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
-    PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment, UniformStatus,
+    PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
 )
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role, is_platform_admin
@@ -499,9 +499,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         return context
 
     def get_queryset(self):
-        queryset = Student.objects.select_related(
-            'uniform_status', 'book_status', 'result'
-        ).prefetch_related(
+        queryset = Student.objects.select_related('result').prefetch_related(
             'result__subjects',
             Prefetch('enrollments', queryset=Enrollment.objects.select_related('academic_year', 'grade_level')),
         )
@@ -915,9 +913,8 @@ class DashboardStatsView(views.APIView):
                 {'id': g['grade_level_id'], 'name': g['grade_level__name'], 'count': g['count']}
                 for g in by_grade
             ],
-            'total_uniforms_delivered': None if role == TEACHER else UniformStatus.objects.filter(
-                is_delivered=True, student__enrollments__in=active
-            ).distinct().count(),
+            'total_uniforms_delivered': None if role == TEACHER else active.filter(
+                uniform_delivered_at__isnull=False).count(),
             'unread_messages': None,
             'recent_messages': [],
             'finance': None,
