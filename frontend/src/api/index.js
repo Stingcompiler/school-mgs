@@ -260,7 +260,7 @@ class ApiService {
         return this.request(`/students/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
     }
 
-    /** This year's students lacking an identity number, birth date or gender, by grade. */
+    /** This year's students lacking an identity number, birth date, gender or track, by grade. */
     getMissingData() {
         return this.request('/students/missing_data/');
     }

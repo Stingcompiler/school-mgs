@@ -698,7 +698,10 @@ class ChargeViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         self._lock_enrollment()
-        return super().update(request, *args, **kwargs)
+        response = super().update(request, *args, **kwargs)
+        # A full exemption settles the first installment like a payment does.
+        services.release_uniform_and_books(self.get_object().enrollment)
+        return response
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):

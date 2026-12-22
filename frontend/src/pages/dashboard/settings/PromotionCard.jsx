@@ -100,6 +100,11 @@ export default function PromotionCard({ years, notify }) {
                     <p className="text-sm text-gray-700">
                         بلا قرار حتى الآن: <b>{countOf(review.waiting, STUDENTS)}</b>.
                         {' '}الراسبون في امتحان نهاية العام: <b>{review.failed.length}</b>.
+                        {review.without_track > 0 && (
+                            <span className="block mt-1 text-amber-900">
+                                الصف التالي فيه علمي وأدبي ولم يُحدد التخصص: {countOf(review.without_track, STUDENTS)}. بعد أن يصبح العام الجديد هو الحالي، حدّد التخصص من الطلاب ثم «بيانات ناقصة»، وإلا فلن تظهر لهم مواد التخصص في الامتحانات.
+                            </span>
+                        )}
                         {review.without_result > 0 && (
                             <span className="block mt-1 text-amber-900">
                                 بلا نتيجة نهائية معتمدة: {countOf(review.without_result, STUDENTS)}. سيُنقلون مع الناجحين، فاعتمد نتائجهم أولاً إن وُجدت.

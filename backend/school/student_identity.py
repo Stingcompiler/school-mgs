@@ -1,6 +1,7 @@
 """
 The part of a student's file that certificate exams ask for: the identity
-document and its number, birth date and gender.
+document and its number, birth date and gender, and the track in the grades
+split into tracks (without one, a student gets no track subjects in exams).
 
 Schools enrol children whose papers are still missing, so nothing here is
 required to save a student; `missing_data` lists who still lacks what.
@@ -79,16 +80,22 @@ def missing_data(year):
     enrolled = Enrollment.objects.filter(academic_year=year, status=Enrollment.STATUS_ACTIVE)
     rows = enrolled.filter(
         Q(student__id_number='') | Q(student__birth_date__isnull=True) | Q(student__gender='')
+        | Q(grade_level__has_specialization=True, specialization='Gen')
     ).select_related('student', 'grade_level').order_by('-grade_level__order', 'student__name')
     grades = {}
     for enrollment in rows:
         student, grade = enrollment.student, enrollment.grade_level
-        entry = grades.setdefault(grade.pk, {'id': grade.pk, 'name': grade.name, 'students': []})
+        entry = grades.setdefault(grade.pk, {
+            'id': grade.pk, 'name': grade.name, 'has_specialization': grade.has_specialization, 'students': [],
+        })
+        missing = [field for field in ('id_number', 'birth_date', 'gender') if not getattr(student, field)]
+        if grade.has_specialization and enrollment.specialization == 'Gen':
+            missing.append('specialization')
         entry['students'].append({
             'id': student.pk, 'name': student.name, 'student_code': student.student_code,
             'parent_phone': student.parent_phone,
             'id_document': student.id_document, 'id_number': student.id_number,
             'birth_date': student.birth_date, 'gender': student.gender,
-            'missing': [field for field in ('id_number', 'birth_date', 'gender') if not getattr(student, field)],
+            'specialization': enrollment.specialization, 'missing': missing,
         })
     return {'year': year.name, 'students': enrolled.count(), 'grades': list(grades.values())}

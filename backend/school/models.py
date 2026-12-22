@@ -330,7 +330,7 @@ class Enrollment(models.Model):
     status = models.CharField(max_length=20, choices=STATUSES, default=STATUS_ACTIVE)
     notes = models.TextField(blank=True)
     # Uniform and books are handed out every year, once that year's first
-    # tuition installment is paid in full (services._release_uniform_and_books).
+    # tuition installment is paid in full (services.release_uniform_and_books).
     uniform_delivered_at = models.DateTimeField(null=True, blank=True)
     books_delivered_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
