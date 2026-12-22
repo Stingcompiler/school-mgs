@@ -488,6 +488,15 @@ class ApiService {
     }
 
     // Classes (فصول) of a grade, and which students sit in each.
+    /** Certificate exam candidates of a grade. */
+    getCertificates(grade, year) {
+        return this.request(`/certificates/?${new URLSearchParams({ grade, ...(year && { year }) })}`);
+    }
+
+    saveCertificates(students) {
+        return this.request('/certificates/save/', { method: 'POST', body: JSON.stringify({ students }) });
+    }
+
     getSectionRoster(grade, year) {
         return this.request(`/sections/roster/?${new URLSearchParams({ grade, ...(year && { year }) })}`);
     }

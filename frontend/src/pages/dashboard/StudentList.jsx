@@ -177,11 +177,11 @@ function StudentList() {
                             بيانات ناقصة
                         </Link>
                     </>}
-                    {hasRole('admin', 'registrar', 'academic') && (
-                        <Link to={`/dashboard/sections${levelFilter && `?grade=${levelFilter}`}`} className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
-                            الفصول
+                    {hasRole('admin', 'registrar', 'academic') && [['sections', 'الفصول'], ['certificates', 'مرشحو الشهادات']].map(([page, label]) => (
+                        <Link key={page} to={`/dashboard/${page}${levelFilter && `?grade=${levelFilter}`}`} className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
+                            {label}
                         </Link>
-                    )}
+                    ))}
                     <ExportButton load={() => api.download('/students/', filters())} disabled={loading || students.length === 0} />
                 </div>
             </div>

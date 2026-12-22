@@ -41,6 +41,13 @@ export function PortalHome() {
                             <section key={s.id} className="py-5">
                                 <h2 className="text-lg font-bold text-gray-900">{s.name}</h2>
                                 <p className="text-sm text-gray-600">{e ? `${e.grade} · ${e.year}` : 'لا يوجد قيد'} · <bdi>{s.student_code}</bdi></p>
+                                {(s.certificate?.registered_on || s.certificate?.seat_number) && (
+                                    <div className="mt-3 rounded-2xl bg-white p-3 text-sm text-gray-800 shadow-sm">
+                                        <p className="font-bold">سجّلته المدرسة لامتحان الشهادة{s.certificate.registered_on && <> في <bdi>{formatDate(s.certificate.registered_on)}</bdi></>}</p>
+                                        <p>{s.certificate.seat_number ? <>رقم الجلوس: <bdi className="font-bold">{s.certificate.seat_number}</bdi></> : 'لم يصل رقم الجلوس بعد.'}</p>
+                                        {s.certificate.center && <p>مركز الامتحان: {s.certificate.center}</p>}
+                                    </div>
+                                )}
                                 {studentAccount && <div>{resultLink}</div>}
                                 {me.can_see_fees && e && (
                                     <dl className="mt-3 text-sm">

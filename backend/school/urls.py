@@ -28,6 +28,8 @@ from .school_views import (
 
 from .section_views import SectionViewSet
 
+from .certificates import CertificateViewSet
+
 from .transfers import PendingTransferViewSet
 
 from .request_views import (
@@ -61,6 +63,7 @@ router.register(r'exam-subjects', ExamSubjectViewSet, basename='exam-subject')
 router.register(r'academic-years', AcademicYearViewSet, basename='academic-year')
 router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
 router.register(r'sections', SectionViewSet, basename='section')
+router.register(r'certificates', CertificateViewSet, basename='certificate')
 router.register(r'stages', StageViewSet, basename='stage')
 router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
 router.register(r'users', StaffUserViewSet, basename='staff-user')

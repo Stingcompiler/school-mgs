@@ -33,7 +33,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import subscriptions
+from . import certificates, subscriptions
 from .arabic import as_bool, digits_only
 from .models import (
     AcademicYear, Conversation, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
@@ -206,7 +206,7 @@ def _current_enrollment(student):
 def _student_summary(student, today, fees=True):
     e = _current_enrollment(student)
     data = {'id': student.pk, 'name': student.name, 'student_code': student.student_code,
-            'enrollment': None}
+            'enrollment': None, 'certificate': certificates.candidate_of(e) if e else None}
     if e is not None and not fees:
         data['enrollment'] = {'id': e.pk, 'year': e.academic_year.name, 'grade': e.class_name,
                               'status_display': e.get_status_display()}
