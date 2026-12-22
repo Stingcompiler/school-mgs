@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import payroll as svc
+from . import exports, payroll as svc
 from .models import (
     AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance, Stage,
 )
@@ -219,6 +219,12 @@ class ExpenseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+    @action(detail=False)
+    def export(self, request):
+        """The filtered expenses as an Excel file."""
+        params = request.query_params
+        return exports.expenses(self.get_queryset(), (params.get('from'), params.get('to')))
 
     @action(detail=True, methods=['post'])
     def void(self, request, pk=None):

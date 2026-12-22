@@ -25,7 +25,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import password_reset, services, student_identity, subscriptions
+from . import exports, password_reset, services, student_identity, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -466,9 +466,15 @@ class StudentViewSet(viewsets.ModelViewSet):
         'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
         'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,), 'family': OFFICE_ROLES,
-        'missing_data': (ADMIN, REGISTRAR),
+        'missing_data': (ADMIN, REGISTRAR), 'export': OFFICE_ROLES,
     }
     pagination_class = OptionalPagination
+
+    @action(detail=False)
+    def export(self, request):
+        """The filtered list as an Excel file; money and document numbers only for who sees them."""
+        rows = self.get_queryset()
+        return exports.students(rows, self._year, request.user, effective_role(request.user) in STUDENT_MONEY_ROLES)
 
     @action(detail=False)
     def missing_data(self, request):
@@ -527,7 +533,7 @@ class StudentViewSet(viewsets.ModelViewSet):
             'result__subjects',
             Prefetch('enrollments', queryset=Enrollment.objects.select_related('academic_year', 'grade_level')),
         )
-        if self.action != 'list':
+        if self.action not in ('list', 'export'):
             return queryset
 
         params = self.request.query_params
@@ -550,7 +556,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         if search:
             queryset = queryset.filter(student_search(search))
 
-        if year is not None:
+        if year is not None and self.action == 'list':
             # Totals of the listed year in three subqueries instead of
             # several queries per row.
             net = Charge.objects.filter(
@@ -813,18 +819,27 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False)
     def summary(self, request):
         """Totals of the filtered receipts by payment method, voided ones apart."""
+        return Response(self._summary())
+
+    @action(detail=False)
+    def export(self, request):
+        """The filtered receipts and their totals as an Excel file."""
+        params = request.query_params
+        return exports.receipts(self.get_queryset(), self._summary(), (params.get('from'), params.get('to')))
+
+    def _summary(self):
         qs = self.get_queryset()
         live = qs.filter(payment__voided_at__isnull=True)
         rows = {m: {'method': m, 'label': label, 'count': 0, 'amount': Decimal('0')} for m, label in Payment.METHODS}
         # order_by(): the list's ordering would otherwise split the groups per receipt.
         for row in live.order_by().values('payment__method').annotate(c=Count('id'), s=Sum('amount')):
             rows[row['payment__method']].update(count=row['c'], amount=row['s'] or Decimal('0'))
-        return Response({
+        return {
             'methods': [r for r in rows.values() if r['count']],
             'count': sum(r['count'] for r in rows.values()),
             'total': sum((r['amount'] for r in rows.values()), Decimal('0')),
             'voided': qs.filter(payment__voided_at__isnull=False).count(),
-        })
+        }
 
 
 class ArrearsReportView(views.APIView):
@@ -836,6 +851,9 @@ class ArrearsReportView(views.APIView):
     role_map = {'*': (ADMIN, FINANCE)}
 
     def get(self, request):
+        return Response(self.report(request))
+
+    def report(self, request):
         year, _ = resolve_year(request)
         if year is None:
             raise ValidationError({'year': 'اختر عاماً دراسياً.'})
@@ -874,7 +892,14 @@ class ArrearsReportView(views.APIView):
             'overdue': sum((r['overdue'] for r in data), Decimal('0')),
             'students': len(data),
         }
-        return Response({'year': year.name, 'rows': data, 'totals': totals, 'families': _families(data)})
+        return {'year': year.name, 'rows': data, 'totals': totals, 'families': _families(data)}
+
+
+class ArrearsExportView(ArrearsReportView):
+    """The same report as an Excel file."""
+
+    def get(self, request):
+        return exports.arrears(self.report(request))
 
 
 def _families(rows):

@@ -1,0 +1,253 @@
+"""
+Excel files of what a list on the dashboard shows: students, receipts,
+arrears, expenses and exam marks. Each view passes the rows its own list
+would return, so the school, stage, role and filters are already applied;
+this file only lays them out.
+"""
+
+import datetime
+import io
+import re
+from decimal import Decimal
+
+from django.db.models import F, Sum
+from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.http import content_disposition_header
+from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from . import exams, student_identity
+from .models import Charge, Enrollment, Payment, PaymentAllocation, Score, Student
+from .serializers import _current_enrollment
+
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+HEADER_FONT = Font(bold=True)
+HEADER_FILL = PatternFill('solid', fgColor='E5E7EB')
+OUTCOMES = {'passed': 'ناجح', 'failed': 'راسب', 'incomplete': 'غير مكتمل'}
+
+
+# -------------------------------------------------------------- workbook
+
+def _cell(sheet, value):
+    if isinstance(value, str):
+        cell = WriteOnlyCell(sheet, ILLEGAL_CHARACTERS_RE.sub('', value))
+        # A name typed as «=...» stays text; Excel must never run it as a formula.
+        cell.data_type = 's'
+        return cell
+    if isinstance(value, datetime.datetime):
+        value = timezone.localtime(value).date()
+    cell = WriteOnlyCell(sheet, value)
+    if isinstance(value, Decimal):
+        cell.number_format = '#,##0' if value == value.to_integral_value() else '#,##0.00'
+    elif isinstance(value, datetime.date):
+        cell.number_format = 'yyyy-mm-dd'
+    return cell
+
+
+def _sheet(book, title, columns, rows):
+    """`columns` is [(heading, width)]; the heading row stays in view and filters the list."""
+    # Excel refuses these characters and names longer than 31.
+    sheet = book.create_sheet(re.sub(r'[\[\]:*?/\\\']', ' ', ILLEGAL_CHARACTERS_RE.sub('', title))[:31])
+    sheet.sheet_view.rightToLeft = True
+    sheet.freeze_panes = 'A2'
+    sheet.page_setup.orientation = 'landscape'
+    sheet.page_setup.fitToHeight = 0
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    for index, (_, width) in enumerate(columns, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    heads = []
+    for heading, _ in columns:
+        cell = _cell(sheet, heading)
+        cell.font, cell.fill = HEADER_FONT, HEADER_FILL
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        heads.append(cell)
+    sheet.append(heads)
+    count = 1
+    for row in rows:
+        sheet.append([_cell(sheet, value) for value in row])
+        count += 1
+    sheet.auto_filter.ref = f'A1:{get_column_letter(len(columns))}{count}'
+
+
+def _response(book, name, period=None):
+    """`period` is the (from, to) the list was filtered on; without one the name carries today's date."""
+    start, end = period or (None, None)
+    dates = ' '.join(filter(None, [start and f'من {start}', end and f'إلى {end}']))
+    buffer = io.BytesIO()
+    book.save(buffer)
+    response = HttpResponse(buffer.getvalue(), content_type=XLSX)
+    filename = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', f'{name} {dates or timezone.localdate()}.xlsx')
+    response['Content-Disposition'] = content_disposition_header(True, filename)
+    # Children's data: never kept by the browser or anything in between.
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def _user_name(user):
+    return (user.get_full_name() or user.username) if user else ''
+
+
+# -------------------------------------------------------------- students
+
+def _balances(enrollment_ids):
+    """{enrollment id: (net fees, paid, remaining)} in three queries, whatever the number of students."""
+    def sums(rows, key, amount):
+        return dict(rows.order_by().values(key).annotate(total=Sum(amount)).values_list(key, 'total'))
+
+    net = sums(Charge.objects.filter(enrollment__in=enrollment_ids), 'enrollment', F('amount') - F('discount'))
+    paid = sums(Payment.objects.filter(enrollment__in=enrollment_ids, voided_at__isnull=True), 'enrollment', 'amount')
+    settled = sums(PaymentAllocation.objects.filter(charge__enrollment__in=enrollment_ids),
+                   'charge__enrollment', 'amount')
+    zero = Decimal('0')
+    return {pk: (net.get(pk, zero), paid.get(pk, zero), net.get(pk, zero) - settled.get(pk, zero))
+            for pk in enrollment_ids}
+
+
+def students(rows, year, user, with_money):
+    """The student list: one row per student, with the listed year's enrollment (else the latest)."""
+    context = {'year': year}
+    pairs = [(s, _current_enrollment(s, context)) for s in rows]
+    pairs.sort(key=lambda p: (p[1].grade_level.order if p[1] else 999, p[0].name))
+    with_number = student_identity.sees_id_number(user)
+    balances = _balances([e.pk for _, e in pairs if e]) if with_money else {}
+    tracks = dict(Student.SPECIALIZATIONS)
+
+    columns = [('كود الطالب', 14), ('اسم الطالب', 32), ('العام الدراسي', 14), ('الصف', 20), ('التخصص', 10),
+               ('حالة القيد', 16), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16), ('هاتف الطالب', 16), ('العنوان', 28),
+               ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16)]
+    columns += [('رقم الوثيقة', 20)] if with_number else []
+    columns += [('المدرسة السابقة', 24), ('الزي', 10), ('الكتب', 10)]
+    columns += [('صافي الرسوم', 14), ('المدفوع', 14), ('المتبقي', 14)] if with_money else []
+
+    def line(s, e):
+        # The document type has a default, so it says something only beside a number.
+        row = [s.student_code, s.name, e.academic_year.name if e else '', e.grade_level.name if e else 'غير مقيد',
+               tracks[e.specialization] if e and e.grade_level.has_specialization else '',
+               e.get_status_display() if e else '', s.parent_name, s.parent_phone, s.phone, s.address,
+               s.get_gender_display(), s.birth_date, s.get_id_document_display() if s.id_number else '']
+        row += [s.id_number] if with_number else []
+        row += [s.previous_school, 'سُلّم' if e and e.uniform_delivered_at else '',
+                'سُلّمت' if e and e.books_delivered_at else '']
+        if with_money:
+            row += balances[e.pk] if e else [None, None, None]
+        return row
+
+    book = Workbook(write_only=True)
+    _sheet(book, 'الطلاب', columns, (line(s, e) for s, e in pairs))
+    return _response(book, f'الطلاب {year.name}' if year else 'الطلاب')
+
+
+# --------------------------------------------------------------- finance
+
+def receipts(rows, summary, period):
+    """
+    Receipts, with a second sheet of totals by method. A voided amount has
+    its own column, so adding up «المبلغ» gives the money really received.
+    """
+    def covered(payment):
+        if payment.voided_at:
+            return [a['description'] for a in payment.voided_allocations]
+        return [a.charge.description for a in payment.allocations.all()]
+
+    def line(r):
+        p, void = r.payment, r.payment.voided_at
+        return [r.number, p.paid_at, r.created_at, r.student.name, r.student.student_code,
+                p.enrollment.grade_level.name, p.enrollment.academic_year.name,
+                None if void else r.amount, p.get_method_display(), p.reference, '، '.join(covered(p)),
+                _user_name(p.received_by), 'ملغى' if void else 'سارٍ', r.amount if void else None,
+                p.void_reason if void else '', _user_name(p.voided_by) if void else '']
+
+    book = Workbook(write_only=True)
+    _sheet(book, 'الإيصالات', [
+        ('رقم الإيصال', 12), ('تاريخ الدفع', 13), ('تاريخ الإدخال', 13), ('اسم الطالب', 32), ('كود الطالب', 14),
+        ('الصف', 20), ('العام الدراسي', 14), ('المبلغ', 14), ('طريقة الدفع', 14), ('رقم العملية', 20),
+        ('البنود', 32), ('المستلم', 20), ('الحالة', 10), ('مبلغ ملغى', 14), ('سبب الإلغاء', 28), ('ألغاه', 20),
+    ], (line(r) for r in rows))
+    totals = [[m['label'], m['count'], m['amount']] for m in summary['methods']]
+    totals.append(['المجموع', summary['count'], summary['total']])
+    _sheet(book, 'المجاميع', [('طريقة الدفع', 20), ('عدد الإيصالات', 14), ('المبلغ', 16)], totals)
+    return _response(book, 'الإيصالات', period)
+
+
+def arrears(report):
+    """The arrears report: a sheet per student and a sheet per family (one call, one total)."""
+    book = Workbook(write_only=True)
+    _sheet(book, 'حسب الطالب', [
+        ('اسم الطالب', 32), ('كود الطالب', 14), ('الصف', 20), ('حالة القيد', 16), ('هاتف ولي الأمر', 16),
+        ('المتبقي', 14), ('منه متأخر', 14),
+    ], ([r['student_name'], r['student_code'], r['grade_level_name'], r['status_display'], r['parent_phone'],
+         r['remaining'], r['overdue']] for r in report['rows']))
+    _sheet(book, 'حسب الأسرة', [
+        ('هاتف ولي الأمر', 16), ('عدد الطلاب', 12), ('الطلاب', 50), ('المتبقي', 14), ('منه متأخر', 14),
+    ], ([f['parent_phone'], len(f['students']), '، '.join(s['student_name'] for s in f['students']),
+         f['remaining'], f['overdue']] for f in report['families']))
+    return _response(book, f"المتأخرات {report['year']}")
+
+
+def expenses(rows, period):
+    def line(x):
+        void = x.voided_at
+        return [x.spent_on, x.category.name, x.stage.name if x.stage else 'عام للمدرسة', x.description, x.payee,
+                None if void else x.amount, x.get_method_display(), x.reference, _user_name(x.created_by),
+                'ملغى' if void else 'سارٍ', x.amount if void else None, x.void_reason, _user_name(x.voided_by)]
+
+    book = Workbook(write_only=True)
+    _sheet(book, 'المصروفات', [
+        ('التاريخ', 13), ('البند', 20), ('المرحلة', 18), ('البيان', 40), ('المستفيد', 24), ('المبلغ', 14),
+        ('طريقة الدفع', 14), ('رقم العملية', 20), ('سجّله', 20), ('الحالة', 10), ('مبلغ ملغى', 14),
+        ('سبب الإلغاء', 28), ('ألغاه', 20),
+    ], (line(x) for x in rows))
+    return _response(book, 'المصروفات', period)
+
+
+# ----------------------------------------------------------------- exams
+
+def _mark(cell):
+    if cell['applies'] and cell['status'] == Score.PRESENT:
+        return Decimal(cell['score']).normalize() + 0
+    return dict(Score.STATUSES).get(cell.get('status'), '')
+
+
+def exam_marks(exam_list, name, visible=None):
+    """
+    One sheet of marks per exam, after a sheet that lists the exams and how
+    far each has got (marks still being entered are not a result).
+    `visible(exam)` limits a teacher to the subjects they enter, without
+    totals or ranks, as on the marks sheet itself.
+    """
+    book = Workbook(write_only=True)
+    _sheet(book, 'الامتحانات', [
+        ('الورقة', 8), ('الامتحان', 32), ('الصف', 20), ('العام الدراسي', 14), ('النوع', 20), ('التاريخ', 13),
+        ('الحالة', 16),
+    ], ([n, e.name, e.grade_level.name, e.academic_year.name, e.get_kind_display(), e.exam_date,
+         e.get_status_display()] for n, e in enumerate(exam_list, start=1)))
+    tracks = dict(Student.SPECIALIZATIONS)
+    for n, exam in enumerate(exam_list, start=1):
+        subjects, rows = exams.compute_results(exam)
+        shown = None if visible is None else visible(exam)
+        subjects = [s for s in subjects if shown is None or s.pk in shown]
+        by_track = exam.grade_level.has_specialization
+        columns = [('كود الطالب', 14), ('اسم الطالب', 32)] + ([('التخصص', 10)] if by_track else [])
+        for s in subjects:
+            track = f' ({tracks[s.specialization]})' if s.specialization else ''
+            columns.append((f'{s.subject.name}{track} من {s.max_score.normalize():f}', 14))
+        if shown is None:
+            columns += [('المجموع', 12), ('من', 10), ('النسبة %', 10), ('النتيجة', 14), ('الترتيب', 10),
+                        ('مواد الرسوب', 30)]
+
+        def line(r):
+            marks = {c['exam_subject']: c for c in r['cells']}
+            row = [r['student_code'], r['student_name']] + ([tracks[r['specialization']]] if by_track else [])
+            row += [_mark(marks[s.pk]) for s in subjects]
+            if shown is None:
+                row += [Decimal(r['total']), Decimal(r['max_total']),
+                        Decimal(r['percentage']) if r['percentage'] is not None else None,
+                        OUTCOMES[r['outcome']], r['rank'], '، '.join(r['failed_subjects'])]
+            return row
+
+        _sheet(book, f'{n} {exam.grade_level.name} {exam.name}', columns, (line(r) for r in rows))
+    return _response(book, name)

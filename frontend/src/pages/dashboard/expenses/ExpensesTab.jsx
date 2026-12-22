@@ -4,6 +4,7 @@ import { Plus, Ban } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import ExportButton from '../../../components/common/ExportButton';
 import { useAuth } from '../../../context/AuthContext';
 import { PAYMENT_METHODS, errorText, formatDate, formatMoney, parseNumber, smallInputClass } from '../../../lib/format';
 import { today, btn, Card, useStageOptions, StageSelect } from './ui';
@@ -131,7 +132,10 @@ export function ExpensesTab({ notify }) {
 
             <Card
                 title="سجل المصروفات"
-                actions={expenses && !expensesError && <p className="text-sm text-gray-600">الإجمالي (دون الملغى): <b>{formatMoney(total)} ج.س</b></p>}
+                actions={expenses && !expensesError && <>
+                    <p className="text-sm text-gray-600">الإجمالي (دون الملغى): <b>{formatMoney(total)} ج.س</b></p>
+                    <ExportButton load={() => api.download('/expenses/', filters)} disabled={expenses.length === 0} />
+                </>}
             >
                 <div className="flex flex-wrap gap-3 mb-4">
                     <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="من تاريخ" className="px-3 py-2 rounded-lg border border-gray-200 text-sm" />
