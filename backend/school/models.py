@@ -206,7 +206,7 @@ class AcademicYear(SchoolOwned):
             ),
             models.UniqueConstraint(fields=['school', 'name'], name='academic_year_name_unique_per_school'),
             models.CheckConstraint(
-                check=models.Q(end_date__gt=models.F('start_date')),
+                condition=models.Q(end_date__gt=models.F('start_date')),
                 name='academic_year_end_after_start',
             ),
         ]
@@ -433,7 +433,7 @@ class Charge(models.Model):
         ordering = [models.F('due_date').asc(nulls_last=True), 'installment_number', 'id']
         constraints = [
             models.CheckConstraint(
-                check=models.Q(discount__lte=models.F('amount')),
+                condition=models.Q(discount__lte=models.F('amount')),
                 name='charge_discount_not_above_amount',
             ),
         ]
@@ -710,7 +710,7 @@ class GradeSubject(models.Model):
         unique_together = ['grade_level', 'subject', 'specialization']
         constraints = [
             models.CheckConstraint(
-                check=models.Q(pass_score__lte=models.F('max_score')),
+                condition=models.Q(pass_score__lte=models.F('max_score')),
                 name='grade_subject_pass_not_above_max',
             ),
         ]
@@ -981,7 +981,7 @@ class SalaryAdvance(models.Model):
         ordering = ['given_on', 'id']
         constraints = [
             models.CheckConstraint(
-                check=models.Q(monthly_deduction__lte=models.F('amount')),
+                condition=models.Q(monthly_deduction__lte=models.F('amount')),
                 name='advance_installment_not_above_amount',
             ),
         ]
@@ -1019,7 +1019,7 @@ class PayrollRun(SchoolOwned):
         ordering = ['-year', '-month']
         unique_together = ['school', 'year', 'month']
         constraints = [
-            models.CheckConstraint(check=models.Q(month__gte=1, month__lte=12), name='payroll_month_valid'),
+            models.CheckConstraint(condition=models.Q(month__gte=1, month__lte=12), name='payroll_month_valid'),
         ]
 
     def __str__(self):

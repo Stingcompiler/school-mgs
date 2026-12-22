@@ -142,7 +142,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='gradesubject',
-            constraint=models.CheckConstraint(check=models.Q(('pass_score__lte', models.F('max_score'))), name='grade_subject_pass_not_above_max'),
+            constraint=models.CheckConstraint(condition=models.Q(('pass_score__lte', models.F('max_score'))), name='grade_subject_pass_not_above_max'),
         ),
         migrations.AlterUniqueTogether(
             name='gradesubject',

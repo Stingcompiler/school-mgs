@@ -121,11 +121,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='salaryadvance',
-            constraint=models.CheckConstraint(check=models.Q(('monthly_deduction__lte', models.F('amount'))), name='advance_installment_not_above_amount'),
+            constraint=models.CheckConstraint(condition=models.Q(('monthly_deduction__lte', models.F('amount'))), name='advance_installment_not_above_amount'),
         ),
         migrations.AddConstraint(
             model_name='payrollrun',
-            constraint=models.CheckConstraint(check=models.Q(('month__gte', 1), ('month__lte', 12)), name='payroll_month_valid'),
+            constraint=models.CheckConstraint(condition=models.Q(('month__gte', 1), ('month__lte', 12)), name='payroll_month_valid'),
         ),
         migrations.AlterUniqueTogether(
             name='payrollrun',
