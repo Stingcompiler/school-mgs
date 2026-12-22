@@ -21,7 +21,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from . import exams, student_identity
-from .models import Charge, Enrollment, Payment, PaymentAllocation, Score, Student
+from .models import Charge, Payment, PaymentAllocation, Score, Student
 from .serializers import _current_enrollment
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -111,12 +111,14 @@ def students(rows, year, user, with_money):
     """The student list: one row per student, with the listed year's enrollment (else the latest)."""
     context = {'year': year}
     pairs = [(s, _current_enrollment(s, context)) for s in rows]
-    pairs.sort(key=lambda p: (p[1].grade_level.order if p[1] else 999, p[0].name))
+    pairs.sort(key=lambda p: (p[1].grade_level.order if p[1] else 999,
+                              p[1].section.name if p[1] and p[1].section else '', p[0].name))
     with_number = student_identity.sees_id_number(user)
     balances = _balances([e.pk for _, e in pairs if e]) if with_money else {}
     tracks = dict(Student.SPECIALIZATIONS)
 
-    columns = [('كود الطالب', 14), ('اسم الطالب', 32), ('العام الدراسي', 14), ('الصف', 20), ('التخصص', 10),
+    columns = [('كود الطالب', 14), ('اسم الطالب', 32), ('العام الدراسي', 14), ('الصف', 20), ('الفصل', 10),
+               ('التخصص', 10),
                ('حالة القيد', 16), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16), ('هاتف الطالب', 16), ('العنوان', 28),
                ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16)]
     columns += [('رقم الوثيقة', 20)] if with_number else []
@@ -126,6 +128,7 @@ def students(rows, year, user, with_money):
     def line(s, e):
         # The document type has a default, so it says something only beside a number.
         row = [s.student_code, s.name, e.academic_year.name if e else '', e.grade_level.name if e else 'غير مقيد',
+               e.section.name if e and e.section else '',
                tracks[e.specialization] if e and e.grade_level.has_specialization else '',
                e.get_status_display() if e else '', s.parent_name, s.parent_phone, s.phone, s.address,
                s.get_gender_display(), s.birth_date, s.get_id_document_display() if s.id_number else '']
@@ -177,9 +180,9 @@ def arrears(report):
     """The arrears report: a sheet per student and a sheet per family (one call, one total)."""
     book = Workbook(write_only=True)
     _sheet(book, 'حسب الطالب', [
-        ('اسم الطالب', 32), ('كود الطالب', 14), ('الصف', 20), ('حالة القيد', 16), ('هاتف ولي الأمر', 16),
+        ('اسم الطالب', 32), ('كود الطالب', 14), ('الصف', 24), ('حالة القيد', 16), ('هاتف ولي الأمر', 16),
         ('المتبقي', 14), ('منه متأخر', 14),
-    ], ([r['student_name'], r['student_code'], r['grade_level_name'], r['status_display'], r['parent_phone'],
+    ], ([r['student_name'], r['student_code'], r['class_name'], r['status_display'], r['parent_phone'],
          r['remaining'], r['overdue']] for r in report['rows']))
     _sheet(book, 'حسب الأسرة', [
         ('هاتف ولي الأمر', 16), ('عدد الطلاب', 12), ('الطلاب', 50), ('المتبقي', 14), ('منه متأخر', 14),
@@ -212,12 +215,13 @@ def _mark(cell):
     return dict(Score.STATUSES).get(cell.get('status'), '')
 
 
-def exam_marks(exam_list, name, visible=None):
+def exam_marks(exam_list, name, scope_of=None, section=None):
     """
     One sheet of marks per exam, after a sheet that lists the exams and how
     far each has got (marks still being entered are not a result).
-    `visible(exam)` limits a teacher to the subjects they enter, without
-    totals or ranks, as on the marks sheet itself.
+    `scope_of(exam)` limits a teacher to the subjects and classes they enter,
+    without totals or ranks, and `section` ('none', or an id) to one class,
+    as on the marks sheet itself.
     """
     book = Workbook(write_only=True)
     _sheet(book, 'الامتحانات', [
@@ -228,25 +232,33 @@ def exam_marks(exam_list, name, visible=None):
     tracks = dict(Student.SPECIALIZATIONS)
     for n, exam in enumerate(exam_list, start=1):
         subjects, rows = exams.compute_results(exam)
-        shown = None if visible is None else visible(exam)
-        subjects = [s for s in subjects if shown is None or s.pk in shown]
+        if scope_of is not None:
+            subjects, rows = exams.within_scope(scope_of(exam), subjects, rows)
+        if section:
+            rows = [r for r in rows if str(r['section'] or 'none') == section]
+        by_section = any(r['section'] for r in rows)
         by_track = exam.grade_level.has_specialization
-        columns = [('كود الطالب', 14), ('اسم الطالب', 32)] + ([('التخصص', 10)] if by_track else [])
+        columns = [('كود الطالب', 14), ('اسم الطالب', 32)] + ([('الفصل', 10)] if by_section else [])
+        columns += [('التخصص', 10)] if by_track else []
         for s in subjects:
             track = f' ({tracks[s.specialization]})' if s.specialization else ''
             columns.append((f'{s.subject.name}{track} من {s.max_score.normalize():f}', 14))
-        if shown is None:
-            columns += [('المجموع', 12), ('من', 10), ('النسبة %', 10), ('النتيجة', 14), ('الترتيب', 10),
-                        ('مواد الرسوب', 30)]
+        if scope_of is None:
+            columns += [('المجموع', 12), ('من', 10), ('النسبة %', 10), ('النتيجة', 14), ('الترتيب', 10)]
+            columns += [('الترتيب في الفصل', 12)] if by_section else []
+            columns += [('مواد الرسوب', 30)]
 
         def line(r):
             marks = {c['exam_subject']: c for c in r['cells']}
-            row = [r['student_code'], r['student_name']] + ([tracks[r['specialization']]] if by_track else [])
+            row = [r['student_code'], r['student_name']] + ([r['section_name']] if by_section else [])
+            row += [tracks[r['specialization']]] if by_track else []
             row += [_mark(marks[s.pk]) for s in subjects]
-            if shown is None:
+            if scope_of is None:
                 row += [Decimal(r['total']), Decimal(r['max_total']),
                         Decimal(r['percentage']) if r['percentage'] is not None else None,
-                        OUTCOMES[r['outcome']], r['rank'], '، '.join(r['failed_subjects'])]
+                        OUTCOMES[r['outcome']], r['rank']]
+                row += [r['section_rank']] if by_section else []
+                row += ['، '.join(r['failed_subjects'])]
             return row
 
         _sheet(book, f'{n} {exam.grade_level.name} {exam.name}', columns, (line(r) for r in rows))

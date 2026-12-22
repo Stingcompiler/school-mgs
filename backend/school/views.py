@@ -33,6 +33,7 @@ from .models import (
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, FINANCE, REGISTRAR, STAGE_MANAGER, TEACHER, RolePermission, activate_request_school, effective_role, get_role, is_platform_admin
 from . import login_guard
+from .exams import taught_by
 from .operator_auth import otp_ticket, two_factor_enabled
 from .serializers import (
     AcademicYearSerializer, ChargeSerializer, CloseEnrollmentSerializer,
@@ -364,7 +365,7 @@ class GradeLevelViewSet(viewsets.ModelViewSet):
     serializer_class = GradeLevelSerializer
 
     def get_queryset(self):
-        qs = GradeLevel.objects.all()
+        qs = GradeLevel.objects.prefetch_related('sections')
         if self.request.query_params.get('active') == 'true':
             qs = qs.filter(is_active=True)
         return qs
@@ -497,11 +498,11 @@ class StudentViewSet(viewsets.ModelViewSet):
         year = AcademicYear.get_current()
         rows = []
         for s in sorted(members, key=lambda m: m.name):
-            e = (Enrollment.objects.filter(student=s, academic_year=year).select_related('grade_level').first()
+            e = (Enrollment.objects.filter(student=s, academic_year=year).select_related('grade_level', 'section').first()
                  if year else None)
             rows.append({
                 'id': s.pk, 'name': s.name, 'student_code': s.student_code, 'is_self': s.pk == student.pk,
-                'grade': e.grade_level.name if e else None,
+                'grade': e.class_name if e else None,
                 'enrollment_id': e.pk if e else None,
                 'remaining': e.totals()['remaining'] if e else Decimal('0'),
             })
@@ -531,7 +532,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = Student.objects.select_related('result').prefetch_related(
             'result__subjects',
-            Prefetch('enrollments', queryset=Enrollment.objects.select_related('academic_year', 'grade_level')),
+            Prefetch('enrollments', queryset=Enrollment.objects.select_related('academic_year', 'grade_level', 'section')),
         )
         if self.action not in ('list', 'export'):
             return queryset
@@ -545,6 +546,10 @@ class StudentViewSet(viewsets.ModelViewSet):
             enrollment_filter &= Q(enrollments__academic_year=year)
         if params.get('grade'):
             enrollment_filter &= Q(enrollments__grade_level_id=params['grade'])
+        if params.get('section') == 'none':
+            enrollment_filter &= Q(enrollments__section__isnull=True)
+        elif params.get('section'):
+            enrollment_filter &= Q(enrollments__section_id=params['section'])
         if params.get('specialization'):
             enrollment_filter &= Q(enrollments__specialization=params['specialization'])
         if params.get('status'):
@@ -635,7 +640,7 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({**result, 'enrollment': EnrollmentDetailSerializer(Enrollment.objects.get(pk=enrollment.pk)).data})
 
     def get_queryset(self):
-        qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'student')
+        qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'section', 'student')
         student = self.request.query_params.get('student')
         if student:
             qs = qs.filter(student_id=student)
@@ -868,7 +873,7 @@ class ArrearsReportView(views.APIView):
         ).annotate(owed=ExpressionWrapper(net - F('paid'), output_field=MONEY)).filter(owed__gt=0)
 
         rows = {}
-        for c in charges.select_related('enrollment__student', 'enrollment__grade_level'):
+        for c in charges.select_related('enrollment__student', 'enrollment__grade_level', 'enrollment__section'):
             e = c.enrollment
             row = rows.setdefault(e.pk, {
                 'enrollment_id': e.pk,
@@ -878,6 +883,7 @@ class ArrearsReportView(views.APIView):
                 'parent_phone': e.student.parent_phone,
                 'grade_level_id': e.grade_level_id,
                 'grade_level_name': e.grade_level.name,
+                'class_name': e.class_name,
                 'status_display': e.get_status_display(),
                 'remaining': Decimal('0'),
                 'overdue': Decimal('0'),
@@ -914,7 +920,7 @@ def _families(rows):
             'parent_phone': r['parent_phone'], 'students': [],
             'remaining': Decimal('0'), 'overdue': Decimal('0'),
         })
-        family['students'].append({k: r[k] for k in ('student_id', 'student_name', 'student_code', 'grade_level_name',
+        family['students'].append({k: r[k] for k in ('student_id', 'student_name', 'student_code', 'grade_level_name', 'class_name',
                                                     'remaining', 'overdue')})
         family['remaining'] += r['remaining']
         family['overdue'] += r['overdue']
@@ -952,8 +958,7 @@ class DashboardStatsView(views.APIView):
         limited = getattr(request, 'stage_scope', None) is not None  # figures of their stages only
         enrollments = Enrollment.objects.filter(academic_year=year) if year else Enrollment.objects.none()
         if role == TEACHER:  # the students of their classes only
-            enrollments = enrollments.filter(
-                grade_level__in=TeacherAssignment.objects.filter(user=request.user).values('grade_level'))
+            enrollments = taught_by(request.user, enrollments)
         active = enrollments.exclude(
             status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]
         )

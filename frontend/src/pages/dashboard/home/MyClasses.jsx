@@ -21,30 +21,34 @@ export default function MyClasses() {
                 <p className="text-gray-600 text-sm py-4 text-center">لم تُكلَّف بصفوف بعد. يكلّفك المالك أو مدير المرحلة من صفحة الامتحانات.</p>
             ) : (
                 <div className="divide-y divide-gray-100">
-                    {data.classes.map((c) => (
-                        <div key={c.grade} className="py-3">
-                            <button type="button" onClick={() => setOpen(open === c.grade ? null : c.grade)} aria-expanded={open === c.grade}
+                    {data.classes.map((c) => {
+                        const key = `${c.grade}-${c.section || ''}`;
+                        return (
+                        <div key={key} className="py-3">
+                            <button type="button" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}
                                 className="w-full flex flex-wrap items-center justify-between gap-2 text-right">
                                 <span>
                                     <span className="font-medium text-gray-800">{c.grade_name}</span>
                                     {c.stage_name && <span className="text-xs text-gray-600"> · {c.stage_name}</span>}
                                     <span className="block text-sm text-primary-700">{c.subjects.join('، ')}</span>
                                 </span>
-                                <span className="text-sm text-gray-600">{countOf(c.students.length, STUDENTS)} {open === c.grade ? '▴' : '▾'}</span>
+                                <span className="text-sm text-gray-600">{countOf(c.students.length, STUDENTS)} {open === key ? '▴' : '▾'}</span>
                             </button>
-                            {c.open_exams?.map((exam) => <Link key={exam.id} to={`/dashboard/exams/${exam.id}`}
+                            {c.open_exams?.map((exam) => <Link key={exam.id} to={`/dashboard/exams/${exam.id}${c.section ? `?section=${c.section}` : ''}`}
                                 className="block py-2 text-sm font-bold text-primary-700 underline">فتح كشف الدرجات · {exam.name}</Link>)}
                             <Link to={`/dashboard/exams?grade=${c.grade}`} className="inline-block py-2 text-sm font-bold text-primary-700 hover:underline">امتحانات {c.grade_name}</Link>
-                            {open === c.grade && (
+                            {open === key && (
                                 <ol className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm list-decimal list-inside text-gray-700">
                                     {c.students.map((s) => (
                                         <li key={s.code}>{s.name} <span className="text-xs text-gray-600 font-mono">{s.code}</span>
+                                            {s.section && <span className="text-xs text-gray-600"> · فصل {s.section}</span>}
                                             {s.track && <span className="text-xs text-gray-600"> · {s.track}</span>}</li>
                                     ))}
                                 </ol>
                             )}
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

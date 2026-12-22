@@ -30,6 +30,15 @@ export function parseCell(text, maxScore) {
     return { status: 'present', score: number };
 }
 
+/** The scores still to be entered for these rows, shaped like the sheet's own `missing`. */
+export function missingIn(rows, subjects) {
+    const counts = subjects.map((s) => ({
+        subject_name: s.name,
+        missing: rows.filter((r) => r.cells.some((c) => c.exam_subject === s.id && c.applies && !c.status)).length,
+    }));
+    return { subjects: counts, total_missing: counts.reduce((sum, s) => sum + s.missing, 0) };
+}
+
 /** Scores changed after they were first entered. */
 export function ScoreChanges({ changes }) {
     return (
@@ -69,11 +78,11 @@ export function ExamEvents({ events }) {
 }
 
 /** Printed above the sheet: school, exam and whether it is final. */
-export function SheetPrintHeader({ schoolName, exam }) {
+export function SheetPrintHeader({ schoolName, exam, section }) {
     return (
         <div className="hidden print:block text-center mb-4">
             <h1 className="text-xl font-bold">{schoolName}</h1>
-            <p>كشف نتيجة {exam.name} — {exam.grade_name} — {exam.year_name}</p>
+            <p>كشف نتيجة {exam.name} — {exam.grade_name}{section && ` — ${section}`} — {exam.year_name}</p>
             {/* A sheet still being entered or reviewed must not pass for the final result. */}
             {['approved', 'published'].includes(exam.status)
                 ? <p className="text-sm">الحالة: {exam.status_display}</p>

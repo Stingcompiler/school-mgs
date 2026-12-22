@@ -12,7 +12,7 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, Receipt, Result, StaffProfile, Stage, Student, SubjectResult,
+    GradeLevel, Payment, Receipt, Result, Section, StaffProfile, Stage, Student, SubjectResult,
     FEE_KINDS,
 )
 from .tenancy import current_school
@@ -297,11 +297,17 @@ class StageSerializer(serializers.ModelSerializer):
 class GradeLevelSerializer(serializers.ModelSerializer):
     stage_display = serializers.CharField(source='school_stage.name', read_only=True, default='')
     school_stage = serializers.PrimaryKeyRelatedField(queryset=Stage.objects.all(), required=False)
+    sections = serializers.SerializerMethodField()
 
     class Meta:
         model = GradeLevel
-        fields = ['id', 'stage', 'school_stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active']
+        fields = ['id', 'stage', 'school_stage', 'stage_display', 'name', 'order', 'has_specialization', 'is_active',
+                  'sections']
         extra_kwargs = {'stage': {'required': False}}
+
+    def get_sections(self, obj):
+        """The classes (فصول) open in this grade."""
+        return [{'id': s.pk, 'name': s.name} for s in obj.sections.all() if s.is_active]
 
     def get_fields(self):
         fields = super().get_fields()
@@ -430,12 +436,15 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     has_specialization = serializers.BooleanField(source='grade_level.has_specialization', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     specialization_display = serializers.CharField(source='get_specialization_display', read_only=True)
+    section_name = serializers.CharField(source='section.name', read_only=True, default='')
+    class_name = serializers.CharField(read_only=True)
     totals = serializers.SerializerMethodField()
 
     class Meta:
         model = Enrollment
         fields = ['id', 'student', 'academic_year', 'academic_year_name', 'is_current_year',
-                  'grade_level', 'grade_level_name', 'has_specialization', 'specialization',
+                  'grade_level', 'grade_level_name', 'section', 'section_name', 'class_name',
+                  'has_specialization', 'specialization',
                   'specialization_display', 'status', 'status_display', 'notes', 'totals',
                   'uniform_delivered_at', 'books_delivered_at', 'created_at']
         read_only_fields = fields
@@ -626,11 +635,12 @@ class CompactEnrollmentSerializer(serializers.ModelSerializer):
     has_specialization = serializers.BooleanField(source='grade_level.has_specialization', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     specialization_display = serializers.CharField(source='get_specialization_display', read_only=True)
+    class_name = serializers.CharField(read_only=True)
 
     class Meta:
         model = Enrollment
         fields = ['id', 'academic_year', 'academic_year_name', 'is_current_year', 'grade_level',
-                  'grade_level_name', 'has_specialization', 'specialization',
+                  'grade_level_name', 'section', 'class_name', 'has_specialization', 'specialization',
                   'specialization_display', 'status', 'status_display']
         read_only_fields = fields
 
@@ -708,7 +718,7 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_enrollments(self, obj):
-        enrollments = obj.enrollments.select_related('academic_year', 'grade_level').order_by(
+        enrollments = obj.enrollments.select_related('academic_year', 'grade_level', 'section').order_by(
             '-academic_year__start_date'
         )
         return EnrollmentDetailSerializer(enrollments, many=True).data
@@ -774,6 +784,9 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     specialization = serializers.ChoiceField(
         choices=Student.SPECIALIZATIONS, write_only=True, required=False
     )
+    section = serializers.PrimaryKeyRelatedField(
+        queryset=Section.objects, write_only=True, required=False, allow_null=True
+    )
     academic_year = serializers.PrimaryKeyRelatedField(
         queryset=AcademicYear.objects, write_only=True, required=False
     )
@@ -782,7 +795,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'grade_level', 'specialization', 'academic_year', *student_identity.FIELDS,
+            'grade_level', 'section', 'specialization', 'academic_year', *student_identity.FIELDS,
         ]
 
     def validate_student_code(self, value):
@@ -808,19 +821,21 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         grade = validated_data.pop('grade_level')
         spec = validated_data.pop('specialization', 'Gen')
+        section = validated_data.pop('section', None)
         year = validated_data.pop('academic_year')
         student = super().create(validated_data)
         user = self.context['request'].user if 'request' in self.context else None
-        services.enroll(student, year, grade, spec, user)
+        services.enroll(student, year, grade, spec, user, section)
         return student
 
     @transaction.atomic
     def update(self, instance, validated_data):
         grade = validated_data.pop('grade_level', None)
         spec = validated_data.pop('specialization', None)
+        section = validated_data.pop('section', services.KEEP)
         validated_data.pop('academic_year', None)
         student = super().update(instance, validated_data)
-        if grade is not None or spec is not None:
+        if grade is not None or spec is not None or section is not services.KEEP:
             enrollment = student.enrollment_for()
             if enrollment is None:
                 raise serializers.ValidationError(
@@ -829,7 +844,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
             user = self.context['request'].user if 'request' in self.context else None
             services.change_enrollment_grade(
                 enrollment, grade or enrollment.grade_level,
-                spec if spec is not None else enrollment.specialization, user,
+                spec if spec is not None else enrollment.specialization, user, section,
             )
         return student
 

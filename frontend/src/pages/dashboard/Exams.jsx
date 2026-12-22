@@ -5,6 +5,7 @@ import api from '../../api';
 import LoadError from '../../components/common/LoadError';
 import ExportButton from '../../components/common/ExportButton';
 import { useAuth } from '../../context/AuthContext';
+import TeacherAssignments from './exams/TeacherAssignments';
 import {
     EXAM_KINDS, EXAM_STATUS_STYLES, SPEC_LABELS, errorText, formatDate, formatMark, smallInputClass,
 } from '../../lib/format';
@@ -191,28 +192,18 @@ function Curriculum({ notify }) {
     const [gradeSubjects, setGradeSubjects] = useState([]);
     const [newSubject, setNewSubject] = useState('');
     const [row, setRow] = useState({ subject: '', specialization: '', max_score: 100, pass_score: 50 });
-    const [teachers, setTeachers] = useState([]);
-    const [assignments, setAssignments] = useState([]);
-    const [assign, setAssign] = useState({ user: '', grade_level: '', subject: '' });
-    const [assignSubjects, setAssignSubjects] = useState([]);
-    useEffect(() => {
-        setAssignSubjects([]);
-        if (assign.grade_level) api.getGradeSubjects(assign.grade_level).then(setAssignSubjects).catch(() => {});
-    }, [assign.grade_level]);
-
     const [loadError, setLoadError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const loadSubjects = () => api.getSubjects().then(setSubjects);
-    const loadAssignments = () => api.getTeacherAssignments().then(setAssignments);
 
-    // Empty subject and teacher tables would look like "nothing set up yet".
+    // An empty subjects table would look like "nothing set up yet".
     useEffect(() => {
         setLoadError('');
-        Promise.all([loadSubjects(), loadAssignments(), api.getGradeLevels(true).then((g) => {
+        Promise.all([loadSubjects(), api.getGradeLevels(true).then((g) => {
             setGrades(g);
             if (g[0]) setGradeId((current) => current || String(g[0].id));
-        }), api.getTeachers().then(setTeachers)])
-            .catch((err) => setLoadError(errorText(err, 'تعذر تحميل المواد والتكليفات')));
+        })])
+            .catch((err) => setLoadError(errorText(err, 'تعذر تحميل المواد والصفوف')));
     }, [attempt]);
 
     const loadGradeSubjects = () => gradeId && api.getGradeSubjects(gradeId).then(setGradeSubjects)
@@ -261,22 +252,6 @@ function Curriculum({ notify }) {
         if (await run(() => api.saveGradeSubject({ id: item.id, [key]: Number(value) }))) loadGradeSubjects();
         else loadGradeSubjects();
     };
-
-    const addAssignment = async (e) => {
-        e.preventDefault();
-        const ok = await run(() => api.createTeacherAssignment({
-            user: Number(assign.user), grade_level: Number(assign.grade_level), subject: Number(assign.subject),
-        }), 'تم التكليف');
-        if (ok) {
-            setAssign({ ...assign, subject: '' });
-            loadAssignments();
-        }
-    };
-    // One line per teacher: their classes and subjects.
-    const byTeacher = Object.values(assignments.reduce((acc, a) => {
-        (acc[a.user] ||= { user: a.user, name: a.user_name, items: [] }).items.push(a);
-        return acc;
-    }, {}));
 
     if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((n) => n + 1)} />;
 
@@ -357,58 +332,7 @@ function Curriculum({ notify }) {
                 </form>
             </div>
 
-            <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
-                <h2 className="font-bold text-gray-800 mb-1">تكليف المعلمين</h2>
-                <p className="text-sm text-gray-600 mb-4">
-                    يرى المعلم صفوفه وطلابها وامتحاناتها فقط، ويرصد درجات المواد المكلّف بها. تُنشأ حساباتهم من الإعدادات ← المستخدمون.
-                </p>
-                <div className="divide-y divide-gray-100">
-                    {assignments.length === 0 && <p className="text-gray-600 py-2 text-sm">لا توجد تكليفات.</p>}
-                    {byTeacher.map((t) => (
-                        <div key={t.user} className="py-3 text-sm">
-                            <p className="font-medium text-gray-800 mb-1">{t.name}</p>
-                            <div className="flex flex-wrap gap-2">
-                                {t.items.map((a) => (
-                                    <span key={a.id} className="inline-flex items-center gap-1 ps-3 pe-1 py-1 rounded-lg bg-gray-50 border border-gray-100">
-                                        {a.subject_name} · {a.grade_name}
-                                        <button data-write
-                                            onClick={async () => { if (await run(() => api.deleteTeacherAssignment(a.id), 'أُلغي التكليف')) loadAssignments(); }}
-                                            aria-label={`إلغاء تكليف ${t.name}: ${a.subject_name} · ${a.grade_name}`} className="p-1 text-red-500 hover:bg-red-50 rounded"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                <form onSubmit={addAssignment} className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                    <label className="text-sm text-gray-600">المعلم
-                        <select required value={assign.user} onChange={(e) => setAssign({ ...assign, user: e.target.value })} className={smallInputClass}>
-                            <option value="">{teachers.length ? 'اختر' : 'لا توجد حسابات معلمين'}</option>
-                            {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-sm text-gray-600">الصف
-                        <select required value={assign.grade_level} onChange={(e) => setAssign({ ...assign, grade_level: e.target.value, subject: '' })} className={smallInputClass}>
-                            <option value="">اختر</option>
-                            {grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-sm text-gray-600">المادة
-                        <select required value={assign.subject} onChange={(e) => setAssign({ ...assign, subject: e.target.value })} className={smallInputClass}>
-                            <option value="">{!assign.grade_level ? 'اختر الصف أولاً' : assignSubjects.length ? 'اختر' : 'لا مواد لهذا الصف'}</option>
-                            {[...new Map(assignSubjects.map((gs) => [gs.subject, gs])).values()].map((gs) => (
-                                <option key={gs.subject} value={gs.subject}>{gs.subject_name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <button type="submit" className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
-                        <Plus className="w-4 h-4" /> تكليف
-                    </button>
-                </form>
-            </div>
+            <TeacherAssignments grades={grades} run={run} />
 
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
                 <h2 className="font-bold text-gray-800 mb-4">قائمة المواد</h2>

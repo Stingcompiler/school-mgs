@@ -138,11 +138,11 @@ function Finance() {
                                             <tr key={row.enrollment_id} className="hover:bg-gray-50">
                                                 <td className="px-4 py-3">
                                                     <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-600">{row.student_name}</Link>
-                                                    <p className="text-xs text-gray-600">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.grade_level_name}</span></p>
+                                                    <p className="text-xs text-gray-600">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.class_name}</span></p>
                                                     {/* On a phone the phone column is hidden: keep the number one tap away. */}
                                                     <a href={`tel:${row.parent_phone}`} className="md:hidden text-xs text-primary-700 underline"><bdi dir="ltr">{row.parent_phone}</bdi></a>
                                                 </td>
-                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.grade_level_name}</td>
+                                                <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.class_name}</td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>
                                                 <td className="px-4 py-3 font-bold text-red-600">{formatMoney(row.remaining)}</td>
                                                 <td className={`px-4 py-3 font-medium ${Number(row.overdue) > 0 ? 'text-red-700' : 'text-gray-600'}`}>

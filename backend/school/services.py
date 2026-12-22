@@ -15,8 +15,11 @@ from rest_framework.exceptions import ValidationError
 
 from .models import (
     AcademicYear, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
-    PaymentAllocation, Receipt, School,
+    PaymentAllocation, Receipt, School, Section,
 )
+
+
+KEEP = object()  # an argument left out, where None means «no class»
 
 
 # ---------------------------------------------------------------- charges
@@ -59,7 +62,13 @@ def validate_specialization(grade_level, specialization):
 
 
 @transaction.atomic
-def enroll(student, academic_year, grade_level, specialization='Gen', user=None):
+def validate_section(grade_level, section):
+    if section is not None and (section.grade_level_id != grade_level.pk or not section.is_active):
+        raise ValidationError({'section': f'هذا الفصل ليس من فصول {grade_level.name}. اختر فصلاً آخر.'})
+    return section
+
+
+def enroll(student, academic_year, grade_level, specialization='Gen', user=None, section=None):
     """Register a student for a year and create that year's charges."""
     if not grade_level.is_active:
         raise ValidationError({'grade_level': 'هذا الصف غير مفعّل في المدرسة.'})
@@ -70,20 +79,27 @@ def enroll(student, academic_year, grade_level, specialization='Gen', user=None)
         academic_year=academic_year,
         grade_level=grade_level,
         specialization=validate_specialization(grade_level, specialization),
+        section=validate_section(grade_level, section),
     )
     generate_charges(enrollment, user)
     return enrollment
 
 
 @transaction.atomic
-def change_enrollment_grade(enrollment, grade_level, specialization, user=None):
+def change_enrollment_grade(enrollment, grade_level, specialization, user=None, section=KEEP):
     """
-    Correct the grade/specialization of an enrollment. When the grade
+    Correct the grade, class or specialization of an enrollment. A student
+    moved to another grade leaves their class. When the grade
     changes, its charges are rebuilt from the new grade's plan, which is
     only allowed while nothing has been paid on them.
     """
     specialization = validate_specialization(grade_level, specialization)
-    if grade_level.pk != enrollment.grade_level_id:
+    moved = grade_level.pk != enrollment.grade_level_id
+    if section is KEEP:
+        section = None if moved else enrollment.section
+    elif moved or section != enrollment.section:
+        validate_section(grade_level, section)
+    if moved:
         if not grade_level.is_active:
             raise ValidationError({'grade_level': 'هذا الصف غير مفعّل في المدرسة.'})
         if enrollment.payments.exists():
@@ -94,12 +110,31 @@ def change_enrollment_grade(enrollment, grade_level, specialization, user=None):
         enrollment.charges.all().delete()
         enrollment.grade_level = grade_level
         enrollment.specialization = specialization
+        enrollment.section = section
         enrollment.save()
         generate_charges(enrollment, user)
-    elif specialization != enrollment.specialization:
+    elif specialization != enrollment.specialization or section != enrollment.section:
         enrollment.specialization = specialization
-        enrollment.save(update_fields=['specialization', 'updated_at'])
+        enrollment.section = section
+        enrollment.save(update_fields=['specialization', 'section', 'updated_at'])
     return enrollment
+
+
+@transaction.atomic
+def assign_sections(wanted):
+    """Put enrollments in classes ({enrollment id: section id or None}); returns how many changed."""
+    enrollments = {e.pk: e for e in Enrollment.objects.select_for_update(of=('self',))
+                   .select_related('grade_level').filter(pk__in=wanted)}
+    sections = {s.pk: s for s in Section.objects.filter(pk__in=[s for s in wanted.values() if s])}
+    if len(enrollments) != len(wanted) or any(s and s not in sections for s in wanted.values()):
+        raise ValidationError({'error': 'تغيّرت القائمة بعد أن فتحتها. أعد تحميل الصفحة ثم وزّع من جديد.'})
+    changed = 0
+    for pk, enrollment in enrollments.items():
+        if enrollment.section_id != wanted[pk]:
+            enrollment.section = validate_section(enrollment.grade_level, sections.get(wanted[pk]))
+            enrollment.save(update_fields=['section', 'updated_at'])
+            changed += 1
+    return changed
 
 
 CLOSING_DECISIONS = {
@@ -139,7 +174,11 @@ def close_enrollment(enrollment, decision, next_year=None, grade_level=None,
                     })
         if specialization is None:
             specialization = enrollment.specialization if grade_level.has_specialization else 'Gen'
-        new_enrollment = enroll(enrollment.student, next_year, grade_level, specialization, user)
+        # «أ» goes on to «أ», when the next grade has a class of that name.
+        # The next grade may be in a stage this account does not see.
+        section = Section._base_manager.filter(
+            grade_level=grade_level, name=enrollment.section.name, is_active=True).first() if enrollment.section else None
+        new_enrollment = enroll(enrollment.student, next_year, grade_level, specialization, user, section)
 
     enrollment.status = decision
     if notes:
@@ -157,7 +196,7 @@ def promotion_review(year):
     """
     from .exams import compute_results
     waiting = list(Enrollment.objects.filter(academic_year=year, status=Enrollment.STATUS_ACTIVE)
-                   .select_related('grade_level', 'student').order_by('grade_level__order', 'student__name'))
+                   .select_related('grade_level', 'section', 'student').order_by('grade_level__order', 'student__name'))
     by_grade = {}
     for enrollment in waiting:
         by_grade.setdefault(enrollment.grade_level_id, []).append(enrollment)
@@ -177,7 +216,7 @@ def promotion_review(year):
             failed.append({
                 'enrollment': enrollment.pk, 'student': enrollment.student_id,
                 'student_name': enrollment.student.name, 'student_code': enrollment.student.student_code,
-                'grade': enrollment.grade_level.name, 'exam': exam.name,
+                'grade': enrollment.class_name, 'exam': exam.name,
                 'failed_subjects': row['failed_subjects'],
             })
     # Entering a grade split into tracks with none chosen: they get no track subjects.
@@ -206,7 +245,7 @@ def promote_all(from_year, to_year, user=None, decisions=None):
     failed = {row['enrollment'] for row in promotion_review(from_year)['failed']}
     active = Enrollment.objects.filter(
         academic_year=from_year, status=Enrollment.STATUS_ACTIVE
-    ).select_related('grade_level', 'student')
+    ).select_related('grade_level', 'section', 'student')
     for enrollment in active:
         if Enrollment.objects.filter(student=enrollment.student, academic_year=to_year).exists():
             counts['skipped'] += 1

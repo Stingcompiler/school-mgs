@@ -1,5 +1,6 @@
 /** Academic years, grades and the school's stages. */
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Layers, Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
@@ -254,7 +255,12 @@ function StageCard({ stage, grades, allGrades, run }) {
                             <span className="text-xs text-gray-600 font-mono w-8">{g.order}</span>
                             <span className={`font-medium ${g.is_active ? 'text-gray-800' : 'text-gray-600'}`}>{g.name}</span>
                         </div>
-                        <div className="flex items-center gap-4 text-sm">
+                        <div className="flex flex-wrap items-center gap-4 text-sm">
+                            {g.is_active && (
+                                <Link to={`/dashboard/sections?grade=${g.id}`} className="text-primary-700 hover:underline">
+                                    {g.sections.length ? `الفصول: ${g.sections.map((s) => s.name).join('، ')}` : 'تقسيم إلى فصول'}
+                                </Link>
+                            )}
                             <label className="flex items-center gap-1 text-gray-600">
                                 <input type="checkbox" checked={g.has_specialization}
                                     onChange={(e) => run(() => api.updateGradeLevel(g.id, { has_specialization: e.target.checked }))} />

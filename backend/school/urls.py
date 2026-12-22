@@ -26,6 +26,8 @@ from .school_views import (
     TrackVisitView,
 )
 
+from .section_views import SectionViewSet
+
 from .request_views import (
     PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
 )
@@ -56,6 +58,7 @@ router.register(r'exams', ExamViewSet, basename='exam')
 router.register(r'exam-subjects', ExamSubjectViewSet, basename='exam-subject')
 router.register(r'academic-years', AcademicYearViewSet, basename='academic-year')
 router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
+router.register(r'sections', SectionViewSet, basename='section')
 router.register(r'stages', StageViewSet, basename='stage')
 router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
 router.register(r'users', StaffUserViewSet, basename='staff-user')
