@@ -8,6 +8,7 @@ import { savedAtOf } from '../../lib/offline';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
+import PersonalInfoCard from '../../components/students/PersonalInfoCard';
 import FamilyPanel from '../../components/students/FamilyPanel';
 import TuitionDiscount from '../../components/students/TuitionDiscount';
 import {
@@ -15,10 +16,9 @@ import {
 } from '../../components/students/EnrollmentModals';
 import { LOCALE, errorText, formatDate, formatMoney, khartoumToday } from '../../lib/format';
 import {
-    ArrowRight, Edit, Phone, MapPin, User, BookOpen,
+    ArrowRight, Edit, BookOpen,
     CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
 } from 'lucide-react';
-import { whatsappLink } from '../../lib/schoolThemes';
 
 const STATUS_STYLES = {
     active: 'bg-green-100 text-green-700',
@@ -221,56 +221,7 @@ function StudentDetail() {
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
                 <div className="lg:col-span-2 space-y-6 print:w-full">
-                    {/* Personal Info Card */}
-                    <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:shadow-none print:border print:border-gray-300 print:p-4">
-                        <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
-                            <User className="w-5 h-5 text-primary-600 print:hidden" />
-                            البيانات الأساسية
-                        </h2>
-                        <div className="hidden print:flex gap-4 mb-4 pb-4 border-b border-gray-200">
-                            <div className="flex-1 p-2 border border-gray-300 rounded text-center">
-                                <p className="text-sm font-bold mb-1">حالة الزي</p>
-                                <p className="text-lg font-bold">{student.uniform_status?.is_delivered ? 'تم التسليم' : 'لم يُسلّم بعد'}</p>
-                            </div>
-                            <div className="flex-1 p-2 border border-gray-300 rounded text-center">
-                                <p className="text-sm font-bold mb-1">حالة الكتب</p>
-                                <p className="text-lg font-bold">{student.book_status?.is_delivered ? 'تم التسليم' : 'لم يُسلّم بعد'}</p>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <p className="text-sm text-gray-600">العنوان</p>
-                                <p className="font-medium text-gray-800 flex items-center gap-2">
-                                    <MapPin className="w-4 h-4 text-gray-600 print:hidden" />
-                                    {student.address || '-'}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-sm text-gray-600">ولي الأمر</p>
-                                <p className="font-medium text-gray-800">{student.parent_name}</p>
-                            </div>
-                            <div>
-                                <p className="text-sm text-gray-600">هاتف ولي الأمر</p>
-                                <div className="font-medium text-gray-800 flex items-center gap-2">
-                                    <Phone className="w-4 h-4 text-gray-600 print:hidden" />
-                                    <a href={whatsappLink(student.parent_phone) || `tel:${student.parent_phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors">
-                                        {student.parent_phone}
-                                    </a>
-                                </div>
-                            </div>
-                            <div className="print:hidden">
-                                <p className="text-sm text-gray-600">هاتف الطالب</p>
-                                <div className="font-medium text-gray-800">
-                                    {student.phone ? (
-                                        <a href={whatsappLink(student.phone) || `tel:${student.phone}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-600 transition-colors flex items-center gap-2">
-                                            <Phone className="w-4 h-4 text-gray-600" />
-                                            {student.phone}
-                                        </a>
-                                    ) : '-'}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <PersonalInfoCard student={student} canEdit={canEditStudent} />
 
                     {/* Academic Info Card */}
                     <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:shadow-none print:border print:border-gray-300 print:p-4">

@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../api';
 import { ArrowRight, Save, AlertCircle } from 'lucide-react';
-import { errorText } from '../../lib/format';
+import { errorText, inputClass } from '../../lib/format';
+import IdentityFields, { emptyIdentity, identityOf, identityPayload } from '../../components/students/IdentityFields';
 
 function StudentForm() {
     const { id } = useParams();
@@ -18,6 +19,8 @@ function StudentForm() {
         parent_phone: '',
         grade_level: '',
         specialization: 'Gen',
+        previous_school: '',
+        ...emptyIdentity,
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -58,6 +61,8 @@ function StudentForm() {
                 parent_phone: data.parent_phone,
                 grade_level: current?.grade_level || '',
                 specialization: current?.specialization || 'Gen',
+                previous_school: data.previous_school || '',
+                ...identityOf(data),
             });
             setHasCurrentEnrollment(!!current);
             setGradeLocked(!!current && Number(current.totals.total_paid) > 0);
@@ -90,7 +95,7 @@ function StudentForm() {
         setError('');
         setLoading(true);
 
-        const submitData = { ...formData };
+        const submitData = identityPayload(formData);
 
         if (!hasCurrentEnrollment || gradeLocked) {
             // Grade belongs to the yearly enrollment; nothing to change here.
@@ -172,7 +177,7 @@ function StudentForm() {
                             onChange={handleChange}
                             required
                             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                            placeholder="الاسم الكامل"
+                            placeholder="الاسم رباعياً كما في الوثيقة"
                         />
                     </div>
 
@@ -276,6 +281,21 @@ function StudentForm() {
                         </select>
                     </div>
                 </div>
+
+                {/* Exam identity data: optional, so a child without papers can still be enrolled */}
+                <fieldset className="border-t border-gray-100 pt-5">
+                    <legend className="sr-only">بيانات الهوية</legend>
+                    <h2 className="font-bold text-gray-800">بيانات الهوية</h2>
+                    <p className="text-sm text-gray-600 mb-4">تلزم لتسجيل الطالب لامتحانات الشهادة. يمكنك حفظ الطالب الآن وإكمالها لاحقاً من صفحة «بيانات ناقصة».</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <IdentityFields idPrefix="student" values={formData} onChange={handleChange} />
+                        <div>
+                            <label htmlFor="student-previous" className="block text-gray-700 font-medium mb-2">المدرسة السابقة</label>
+                            <input id="student-previous" type="text" name="previous_school" value={formData.previous_school}
+                                onChange={handleChange} maxLength={200} className={inputClass} placeholder="اختياري" />
+                        </div>
+                    </div>
+                </fieldset>
 
                 {/* Address */}
                 <div>

@@ -49,13 +49,31 @@ class Student(SchoolOwned):
         ('Sci', 'علمي'),
         ('Lit', 'أدبي'),
     ]
-    
+
+    ID_NATIONAL = 'national'
+    # Students without a national number are registered for the certificate
+    # exams by one of the others.
+    ID_DOCUMENTS = [
+        (ID_NATIONAL, 'الرقم الوطني'),
+        ('passport', 'جواز سفر'),
+        ('nationality', 'وثيقة جنسية'),
+        ('refugee', 'بطاقة لاجئ'),
+    ]
+    GENDERS = [('m', 'ذكر'), ('f', 'أنثى')]
+
     student_code = models.CharField(max_length=20)
     name = models.CharField(max_length=200)
     phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
     parent_name = models.CharField(max_length=200)
     parent_phone = models.CharField(max_length=20)
+    # Asked for by the certificate exams (see student_identity.py). Optional:
+    # a child whose papers are missing is still enrolled.
+    id_document = models.CharField(max_length=20, choices=ID_DOCUMENTS, default=ID_NATIONAL)
+    id_number = models.CharField(max_length=40, blank=True)
+    birth_date = models.DateField(null=True, blank=True)
+    gender = models.CharField(max_length=1, choices=GENDERS, blank=True)
+    previous_school = models.CharField(max_length=200, blank=True)
     # Name, parent, code and phones in one normalised string (see arabic.py),
     # so a search ignores hamza/ة/ى variants, spaces and Arabic digits.
     search_key = models.CharField(max_length=600, blank=True, editable=False)
@@ -66,6 +84,8 @@ class Student(SchoolOwned):
         ordering = ['-created_at']
         constraints = [
             models.UniqueConstraint(fields=['school', 'student_code'], name='student_code_unique_per_school'),
+            models.UniqueConstraint(fields=['school', 'id_document', 'id_number'], condition=~models.Q(id_number=''),
+                                    name='student_id_number_unique_per_school'),
         ]
 
     def __str__(self):

@@ -296,6 +296,97 @@ class PaymentDateTests(Fixture):
         self.assertEqual(self.pay(e, 5000, paid_on=None).status_code, 201)
 
 
+class StudentIdentityTests(Fixture):
+    """The identity data certificate exams ask for: optional, cleaned, and listed while missing."""
+
+    FULL = {'id_number': '19912345678', 'birth_date': '2014-03-05', 'gender': 'f'}
+
+    def patch(self, student, client=None, **data):
+        return (client or self.client).patch(f'/api/students/{student.pk}/', data, format='json')
+
+    def missing(self, client=None):
+        data = (client or self.client).get('/api/students/missing_data/').data
+        return {s['student_code']: s['missing'] for g in data['grades'] for s in g['students']}
+
+    def test_a_student_is_enrolled_without_papers_and_listed_as_missing(self):
+        student, _ = self.student('A')
+        self.assertEqual(self.missing(), {'A': ['id_number', 'birth_date', 'gender']})
+        self.assertEqual(self.patch(student, gender='m').status_code, 200)
+        self.assertEqual(self.missing(), {'A': ['id_number', 'birth_date']})
+        self.assertEqual(self.patch(student, **self.FULL).status_code, 200)
+        data = self.client.get('/api/students/missing_data/').data
+        self.assertEqual((data['students'], data['grades']), (1, []))
+
+    def test_students_who_left_are_not_listed(self):
+        _, enrollment = self.student('A')
+        Enrollment.objects.filter(pk=enrollment.pk).update(status=Enrollment.STATUS_WITHDRAWN)
+        self.assertEqual(self.missing(), {})
+
+    def test_the_number_is_kept_in_one_spelling(self):
+        student, _ = self.student('A')
+        self.assertEqual(self.patch(student, id_number=' ١٩٩-1234 5678 ').status_code, 200)
+        student.refresh_from_db()
+        self.assertEqual(student.id_number, '19912345678')
+        self.assertEqual(self.patch(student, id_number='P0123').status_code, 400)
+        self.assertEqual(self.patch(student, id_document='passport', id_number='p 0123').status_code, 200)
+        student.refresh_from_db()
+        self.assertEqual(student.id_number, 'P0123')
+        # Back to a national number: the letters no longer fit.
+        self.assertEqual(self.patch(student, id_document='national').status_code, 400)
+
+    def test_two_students_cannot_share_a_number_but_two_schools_can(self):
+        first, _ = self.student('A')
+        second, _ = self.student('B')
+        self.patch(first, id_number='123')
+        res = self.patch(second, id_number='1-2-3')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('Student A', str(res.data['id_number']))
+        self.assertEqual(self.patch(first, id_number='123').status_code, 200)  # saving it again
+        self.assertEqual(self.patch(second, id_document='passport', id_number='123').status_code, 200)
+        other = School.objects.create(name='مدرسة أخرى', slug='other-id')
+        Student._base_manager.create(school=other, student_code='X', name='X', parent_name='X',
+                                     parent_phone='0912000000', id_number='777')
+        self.assertEqual(self.patch(first, id_number='777').status_code, 200)
+
+    def test_an_impossible_birth_date_is_refused(self):
+        student, _ = self.student('A')
+        year = timezone.localdate().year
+        for value in (f'{year + 1}-01-01', f'{year}-01-01', '1900-01-01'):
+            self.assertEqual(self.patch(student, birth_date=value).status_code, 400, value)
+        self.assertEqual(self.patch(student, birth_date=None).status_code, 200)
+
+    def test_who_sees_the_number(self):
+        student, _ = self.student('A')
+        self.patch(student, **self.FULL)
+        for role, sees, lists in ((StaffProfile.ROLE_REGISTRAR, True, 200), (StaffProfile.ROLE_ACADEMIC, True, 403),
+                                  (StaffProfile.ROLE_FINANCE, False, 403), (StaffProfile.ROLE_TEACHER, False, 403)):
+            _, client = self.make_user(role)
+            self.assertEqual('id_number' in client.get(f'/api/students/{student.pk}/').data, sees, role)
+            self.assertEqual(client.get('/api/students/missing_data/').status_code, lists, role)
+
+    def test_a_stage_account_sees_its_stage_and_no_other_names(self):
+        self.student('A')
+        hidden, _ = self.student('Z', self.g8)
+        self.patch(hidden, id_number='555')
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER)
+        user.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual(set(self.missing(manager)), {'A'})
+        res = self.patch(Student.objects.get(student_code='A'), manager, id_number='555')
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn('Student Z', str(res.data))
+
+    def test_another_schools_students_are_not_listed(self):
+        other = School.objects.create(name='مدرسة أخرى', slug='other-missing')
+        year = AcademicYear._base_manager.create(school=other, name='س', start_date=datetime.date(2025, 7, 1),
+                                                 end_date=datetime.date(2026, 6, 30), is_current=True)
+        self.student('A')
+        user = User.objects.create_user('other-admin', password='pw-for-tests')
+        StaffProfile.objects.create(user=user, role=StaffProfile.ROLE_ADMIN, school=other)
+        client = APIClient()
+        client.force_authenticate(user)
+        self.assertEqual(client.get('/api/students/missing_data/').data, {'year': year.name, 'students': 0, 'grades': []})
+
+
 class PromotionReviewTests(Fixture):
     def setUp(self):
         super().setUp()

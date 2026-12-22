@@ -155,13 +155,18 @@ function StudentList() {
                     <h1 className="text-2xl font-bold text-gray-800">الطلاب</h1>
                 </div>
                 {canAdd && (
-                    <Link data-write
-                        to="/dashboard/students/new"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium hover:opacity-90 transition-opacity"
-                    >
-                        <Plus className="w-5 h-5" />
-                        إضافة طالب
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                        <Link data-write
+                            to="/dashboard/students/new"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium hover:opacity-90 transition-opacity"
+                        >
+                            <Plus className="w-5 h-5" />
+                            إضافة طالب
+                        </Link>
+                        <Link to="/dashboard/students/missing" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
+                            بيانات ناقصة
+                        </Link>
+                    </div>
                 )}
             </div>
 

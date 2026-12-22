@@ -17,7 +17,7 @@ from .models import (
 )
 from .tenancy import current_school
 from .permissions import effective_role, get_role, is_platform_admin, school_for
-from . import services
+from . import services, student_identity
 
 User = get_user_model()
 
@@ -694,6 +694,8 @@ class StudentDetailSerializer(serializers.ModelSerializer):
     enrollments = serializers.SerializerMethodField()
     current_enrollment = serializers.SerializerMethodField()
     receipts = serializers.SerializerMethodField()
+    id_document_display = serializers.CharField(source='get_id_document_display', read_only=True)
+    gender_display = serializers.CharField(source='get_gender_display', read_only=True)
 
     class Meta:
         model = Student
@@ -701,6 +703,7 @@ class StudentDetailSerializer(serializers.ModelSerializer):
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
             'created_at', 'updated_at', 'current_enrollment', 'enrollments', 'receipts',
             'uniform_status', 'book_status', 'result',
+            *student_identity.FIELDS, 'id_document_display', 'gender_display',
         ]
         read_only_fields = fields
 
@@ -737,6 +740,9 @@ class StudentDetailSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is None or not student_identity.sees_id_number(request.user):
+            data.pop('id_number', None)
         if not self._sees_money():
             # Academic staff and teachers work on grades, not on money.
             data.pop('receipts', None)
@@ -776,13 +782,17 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'grade_level', 'specialization', 'academic_year',
+            'grade_level', 'specialization', 'academic_year', *student_identity.FIELDS,
         ]
 
     def validate_student_code(self, value):
         return unique_in_school(self, Student, 'student_code', value, 'يوجد طالب بهذا الكود.')
 
+    def validate_birth_date(self, value):
+        return student_identity.validate_birth_date(value)
+
     def validate(self, attrs):
+        student_identity.validate_identity(attrs, self.instance, current_school())
         if self.instance is None:
             year = attrs.get('academic_year') or AcademicYear.get_current()
             if year is None:

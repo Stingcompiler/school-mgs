@@ -25,7 +25,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import password_reset, services, subscriptions
+from . import password_reset, services, student_identity, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -466,8 +466,14 @@ class StudentViewSet(viewsets.ModelViewSet):
         'list': OFFICE_ROLES, 'retrieve': OFFICE_ROLES,
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
         'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,), 'family': OFFICE_ROLES,
+        'missing_data': (ADMIN, REGISTRAR),
     }
     pagination_class = OptionalPagination
+
+    @action(detail=False)
+    def missing_data(self, request):
+        """This year's students who still lack what the certificate exams ask for."""
+        return Response(student_identity.missing_data(AcademicYear.get_current()))
 
     @action(detail=True)
     def family(self, request, pk=None):
