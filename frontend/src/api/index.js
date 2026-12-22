@@ -255,6 +255,16 @@ class ApiService {
         });
     }
 
+    /** Only the given fields change. */
+    patchStudent(id, data) {
+        return this.request(`/students/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    /** This year's students lacking an identity number, birth date or gender, by grade. */
+    getMissingData() {
+        return this.request('/students/missing_data/');
+    }
+
     deleteStudent(id) {
         return this.request(`/students/${id}/`, {
             method: 'DELETE',
