@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { AlertTriangle } from 'lucide-react';
 import { errorText, formatMoney } from '../../lib/format';
@@ -7,12 +7,15 @@ import LoadError from '../../components/common/LoadError';
 import ExportButton from '../../components/common/ExportButton';
 import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
+import TransfersTab from './finance/TransfersTab';
 import { useAuth } from '../../context/AuthContext';
 
 function Finance() {
     const { schoolName } = useAuth();
     const [byFamily, setByFamily] = useState(false);
-    const [tab, setTab] = useState('receipts');
+    const [query] = useSearchParams();
+    const [tab, setTab] = useState(query.get('tab') === 'transfers' ? 'transfers' : 'receipts');
+    const [waiting, setWaiting] = useState(0);
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
     const [arrears, setArrears] = useState(null);
@@ -25,6 +28,7 @@ function Finance() {
 
     useEffect(() => {
         api.getGradeLevels(true).then(setGrades).catch(() => {});
+        api.getPendingTransfers().then((list) => setWaiting(list.length)).catch(() => {}); // the tab itself reports a failure
         setError('');
         api.getAcademicYears().then((y) => {
             setYears(y);
@@ -60,7 +64,8 @@ function Finance() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
                 </div>
-                <select
+                {/* Waiting transfers are listed for every year, so none is left behind. */}
+                {tab !== 'transfers' && <select
                     value={yearId}
                     onChange={(e) => setYearId(e.target.value)}
                     aria-label="العام الدراسي"
@@ -69,11 +74,12 @@ function Finance() {
                     {years.map((y) => (
                         <option key={y.id} value={y.id}>{y.name}{y.is_current ? ' (الحالي)' : ''}</option>
                     ))}
-                </select>
+                </select>}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
                 <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
+                <button className={tabClass('transfers')} onClick={() => setTab('transfers')}>بانتظار التأكيد{waiting > 0 && ` (${waiting})`}</button>
                 <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
                 {tab === 'arrears' && (
                     <select
@@ -88,7 +94,7 @@ function Finance() {
                 )}
             </div>
 
-            {tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
+            {tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
@@ -144,7 +150,10 @@ function Finance() {
                                                 </td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">{row.class_name}</td>
                                                 <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">{row.parent_phone}</td>
-                                                <td className="px-4 py-3 font-bold text-red-600">{formatMoney(row.remaining)}</td>
+                                                <td className="px-4 py-3 font-bold text-red-600">
+                                                    {formatMoney(row.remaining)}
+                                                    {Number(row.waiting) > 0 && <p className="text-xs font-normal text-amber-900">منه بانتظار التأكيد {formatMoney(row.waiting)}</p>}
+                                                </td>
                                                 <td className={`px-4 py-3 font-medium ${Number(row.overdue) > 0 ? 'text-red-700' : 'text-gray-600'}`}>
                                                     {Number(row.overdue) > 0 ? formatMoney(row.overdue) : '-'}
                                                 </td>

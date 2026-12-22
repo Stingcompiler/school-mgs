@@ -574,6 +574,55 @@ class Receipt(models.Model):
         return f"Receipt {self.number} - {self.student.name}"
 
 
+class PendingTransfer(models.Model):
+    """
+    A Bankak or bank transfer the family says it sent, before the school has
+    seen the money in its account. It is not a payment: it has no receipt,
+    counts nowhere as collected and leaves the balance as it was. Confirming
+    it records the payment and its receipt; rejecting it keeps it here with
+    the reason (transfers.py).
+    """
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
+
+    METHODS = [m for m in Payment.METHODS if m[0] != 'cash']
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name='pending_transfers')
+    # What the family asked to pay first; the oldest due when empty or since settled.
+    charge = models.ForeignKey(Charge, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    amount = models.DecimalField(
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))]
+    )
+    method = models.CharField(max_length=20, choices=METHODS)
+    reference = models.CharField(max_length=100)
+    notes = models.CharField(max_length=300, blank=True)
+    sent_on = models.DateField(default=timezone.localdate)
+    attempt = models.UUIDField(null=True, blank=True, editable=False)  # as Payment.attempt
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    # Waiting until decided: confirmed when it has a payment, otherwise rejected.
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    payment = models.OneToOneField(
+        Payment, null=True, blank=True, on_delete=models.PROTECT, related_name='pending_transfer'
+    )
+    reject_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ['sent_on', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['enrollment', 'attempt'], name='transfer_once_per_attempt'),
+        ]
+
+    def __str__(self):
+        return f'{self.enrollment.student} - {self.amount}'
+
+
 class UniformStatus(models.Model):
     """
     History only: uniform delivery from when it was recorded once per
@@ -1549,6 +1598,7 @@ for _model, _scope in {
     Payment: _by_path('enrollment__grade_level__school_stage'),
     PaymentAllocation: _by_path('payment__enrollment__grade_level__school_stage'),
     Receipt: _by_path('payment__enrollment__grade_level__school_stage'),
+    PendingTransfer: _by_path('enrollment__grade_level__school_stage'),
     GradeSubject: _by_path('grade_level__school_stage'),
     TeacherAssignment: _by_path('grade_level__school_stage'),
     Exam: _by_path('grade_level__school_stage'),

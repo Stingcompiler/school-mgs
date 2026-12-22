@@ -15,7 +15,7 @@ from rest_framework.exceptions import ValidationError
 
 from .models import (
     AcademicYear, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
-    PaymentAllocation, Receipt, School, Section,
+    PaymentAllocation, PendingTransfer, Receipt, School, Section,
 )
 
 
@@ -324,15 +324,45 @@ def _reference_in_use(enrollment, reference):
             .exclude(method='cash').select_related('enrollment__student', 'receipt').order_by('paid_at'))
 
 
+def refuse_used_reference(enrollment, reference):
+    """
+    The same transfer recorded twice is money counted twice, whether the
+    first is a payment or still waiting for confirmation. One transfer can
+    still pay for several brothers and sisters: the cashier confirms.
+    """
+    payment = _reference_in_use(enrollment, reference).first()
+    if payment:
+        number = getattr(getattr(payment, 'receipt', None), 'number', None)
+        where = f' في الإيصال رقم {number}' if number else ''
+        used, day = payment, timezone.localdate(payment.paid_at)
+    else:
+        used = (PendingTransfer._base_manager.filter(
+            enrollment__student__school_id=enrollment.student.school_id, reference=reference,
+            decided_at__isnull=True).select_related('enrollment__student').first())
+        if used is None:
+            return
+        where, day = ' وينتظر التأكيد في المالية', used.sent_on
+    raise ValidationError({
+        'reference': (f'رقم العملية {reference} مسجّل من قبل{where} للطالب {used.enrollment.student.name}'
+                      f' ({used.amount:,.0f} ج.س، {day:%Y/%m/%d}). '
+                      'إن كان التحويل نفسه يغطي أكثر من طالب فأكّد التسجيل، وإلا فراجع رقم العملية.'),
+        'reference_used': True,
+    })
+
+
+def check_payment_day(paid_on):
+    today = timezone.localdate()
+    if paid_on and paid_on > today:
+        raise ValidationError({'paid_on': 'تاريخ الدفع لا يكون في المستقبل.'})
+    if paid_on and (today - paid_on).days > 366:
+        raise ValidationError({'paid_on': 'تاريخ الدفع أقدم من سنة. راجع التاريخ.'})
+
+
 def _payment_time(paid_on):
     """Now, or noon (school time) of an earlier day the money was received."""
-    today = timezone.localdate()
-    if paid_on is None or paid_on == today:
+    check_payment_day(paid_on)
+    if paid_on is None or paid_on == timezone.localdate():
         return timezone.now()
-    if paid_on > today:
-        raise ValidationError({'paid_on': 'تاريخ الدفع لا يكون في المستقبل.'})
-    if (today - paid_on).days > 366:
-        raise ValidationError({'paid_on': 'تاريخ الدفع أقدم من سنة. راجع التاريخ.'})
     return timezone.make_aware(datetime.datetime.combine(paid_on, datetime.time(12)))
 
 
@@ -381,20 +411,8 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
             return _same_payment(earlier, amount, method, reference, paid_on), earlier.receipt, False
     if method != 'cash' and not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
-    # The same transfer recorded twice is money counted twice. One transfer
-    # can still pay for several brothers and sisters: the cashier confirms.
     if method != 'cash' and not allow_reused_reference:
-        earlier = list(_reference_in_use(enrollment, reference)[:3])
-        if earlier:
-            p = earlier[0]
-            number = getattr(getattr(p, 'receipt', None), 'number', None)
-            raise ValidationError({
-                'reference': (f'رقم العملية {reference} مسجّل من قبل'
-                              f'{f" في الإيصال رقم {number}" if number else ""} للطالب {p.enrollment.student.name}'
-                              f' ({p.amount:,.0f} ج.س، {timezone.localtime(p.paid_at):%Y/%m/%d}). '
-                              'إن كان التحويل نفسه يغطي أكثر من طالب فأكّد التسجيل، وإلا فراجع رقم العملية.'),
-                'reference_used': True,
-            })
+        refuse_used_reference(enrollment, reference)
     if charge is not None and charge.enrollment_id != enrollment.pk:
         raise ValidationError({'charge_id': 'هذه المطالبة لا تخص هذا القيد.'})
 

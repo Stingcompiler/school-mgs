@@ -36,6 +36,8 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     const [amount, setAmount] = useState(openCharges[0]?.remaining ? Number(openCharges[0].remaining) : '');
     const [method, setMethod] = useState('cash');
     const [reference, setReference] = useState('');
+    // Whether the transfer was seen in the school's account; asked every time, never assumed.
+    const [arrived, setArrived] = useState(null);
     const [notes, setNotes] = useState('');
     const [today] = useState(khartoumToday);
     const [paidOn, setPaidOn] = useState(today);
@@ -74,8 +76,11 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     const selectMethod = (value) => {
         resetWarning();
         setMethod(value);
+        setArrived(null);
         if (value === 'cash') setReference('');  // cash has no transfer number
     };
+
+    const waits = method !== 'cash' && arrived === false;
 
     const handleSubmit = async (e, allowReused = false) => {
         e?.preventDefault();
@@ -94,14 +99,18 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
             setError('أدخل رقم العملية لغير الدفع النقدي');
             return;
         }
+        if (method !== 'cash' && arrived === null) {
+            setError('اختر هل وصل المبلغ إلى حساب المدرسة أم لم تتأكدوا بعد');
+            return;
+        }
         const ref = method === 'cash' ? '' : reference.trim();
-        const payment = { enrollmentId: enrollment.id, amount: value, method, ref, chargeId };
+        const payment = { enrollmentId: enrollment.id, amount: value, method, ref, chargeId, arrived };
         // The override is sent only for the very payment the cashier reviewed.
         const override = allowReused && method !== 'cash' && reviewed
             && JSON.stringify(reviewed) === JSON.stringify(payment);
         setLoading(true);
         try {
-            const result = await api.createPayment({
+            const data = {
                 enrollment_id: enrollment.id,
                 amount: value,
                 method,
@@ -111,14 +120,15 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                 allow_reused_reference: Boolean(override),
                 paid_on: paidOn && paidOn !== today ? paidOn : null,
                 attempt: attemptKey(enrollment.id),
-            });
+            };
+            const result = await (waits ? api.holdTransfer(data) : api.createPayment(data));
             attempts.delete(enrollment.id);
             onSuccess(result);
         } catch (err) {
             // The earlier payment is known now; pressing again records another one.
             if (err.data?.attempt_used) attempts.delete(enrollment.id);
             if (err.offline) {
-                setError('انقطع الاتصال قبل وصول الرد. أعد المحاولة من هنا عند عودته: إن كانت الدفعة قد سُجّلت فسيُفتح إيصالها، ولن تُسجَّل مرتين.');
+                setError('انقطع الاتصال قبل وصول الرد. أعد المحاولة من هنا عند عودته: إن كانت قد سُجّلت فلن تُسجَّل مرتين.');
             } else if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
             else setError(errorText(err, 'تعذر تسجيل الدفعة'));
         } finally {
@@ -233,12 +243,28 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                 </div>
                             </div>
 
+                            {method !== 'cash' && (
+                                <fieldset>
+                                    <legend className="block text-gray-700 font-medium mb-2">هل وصل المبلغ إلى حساب المدرسة؟ <span className="text-red-500">*</span></legend>
+                                    <div className="space-y-2">
+                                        {[[true, 'نعم، رأيناه في الحساب', 'تُسجّل الدفعة ويصدر إيصالها الآن.'],
+                                            [false, 'لم نتأكد بعد', 'يُحفظ بانتظار التأكيد بلا إيصال، ولا يُنقص المتبقي حتى تؤكده من المالية.']].map(([value, label, note]) => (
+                                            <label key={label} className={`flex items-start gap-3 rounded-xl p-3 text-sm ring-1 cursor-pointer ${arrived === value ? 'bg-primary-50 ring-primary-300' : 'ring-gray-200'}`}>
+                                                <input type="radio" name="pay-arrived" checked={arrived === value} onChange={() => { resetWarning(); setArrived(value); }} className="mt-1" />
+                                                <span><b className="block text-gray-800">{label}</b><span className="text-gray-600">{note}</span></span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                    <p className="mt-2 text-sm text-gray-600">صورة الإشعار وحدها لا تثبت وصول المبلغ.</p>
+                                </fieldset>
+                            )}
+
                             <div>
                                 <label htmlFor="pay-date" className="block text-gray-700 font-medium mb-2">تاريخ الدفع</label>
                                 <input id="pay-date" type="date" max={today} required value={paidOn} onChange={(e) => setPaidOn(e.target.value)}
                                     aria-describedby="pay-date-note" className={inputClass} />
                                 <p id="pay-date-note" className="mt-1 text-sm text-gray-600">
-                                    {paidOn === today ? 'غيّره إن كنت تُدخل إيصالاً ورقياً كُتب في يوم سابق.'
+                                    {waits ? 'اليوم الذي حُوّل فيه المبلغ، كما في الإشعار.' : paidOn === today ? 'غيّره إن كنت تُدخل إيصالاً ورقياً كُتب في يوم سابق.'
                                         : 'تُحسب الدفعة ضمن إيصالات ذلك اليوم، ويظهر على الإيصال تاريخ إدخالها أيضاً.'}
                                 </p>
                             </div>
@@ -269,6 +295,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                     className="w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {loading ? 'جارٍ التسجيل...'
+                                        : waits ? 'حفظ التحويل بانتظار التأكيد'
                                         : amountOk ? `تسجيل ${formatMoney(typed)} ج.س وإصدار الإيصال` : 'تسجيل الدفعة وإصدار الإيصال'}
                                 </button>
                             )}

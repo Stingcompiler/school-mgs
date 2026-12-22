@@ -242,13 +242,14 @@ def arrears(report):
     book = Workbook(write_only=True)
     _sheet(book, 'حسب الطالب', [
         ('اسم الطالب', 32), ('كود الطالب', 14), ('الصف', 24), ('حالة القيد', 16), ('هاتف ولي الأمر', 16),
-        ('المتبقي', 14), ('منه متأخر', 14),
+        ('المتبقي', 14), ('منه متأخر', 14), ('تحويل بانتظار التأكيد', 20),
     ], ([r['student_name'], r['student_code'], r['class_name'], r['status_display'], r['parent_phone'],
-         r['remaining'], r['overdue']] for r in report['rows']))
+         r['remaining'], r['overdue'], r['waiting'] or None] for r in report['rows']))
     _sheet(book, 'حسب الأسرة', [
         ('هاتف ولي الأمر', 16), ('عدد الطلاب', 12), ('الطلاب', 50), ('المتبقي', 14), ('منه متأخر', 14),
+        ('تحويل بانتظار التأكيد', 20),
     ], ([f['parent_phone'], len(f['students']), '، '.join(s['student_name'] for s in f['students']),
-         f['remaining'], f['overdue']] for f in report['families']))
+         f['remaining'], f['overdue'], f['waiting'] or None] for f in report['families']))
     return _response(book, f"المتأخرات {report['year']}")
 
 

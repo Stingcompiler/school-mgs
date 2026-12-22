@@ -37,6 +37,7 @@ export default function ArrearsFamilies({ families, schoolName, year }) {
                             <p className="text-sm">
                                 <b className="text-red-700">{formatMoney(f.remaining)} ج.س</b>
                                 {Number(f.overdue) > 0 && <span className="text-red-700"> · متأخر {formatMoney(f.overdue)}</span>}
+                                {Number(f.waiting) > 0 && <span className="block text-amber-900">منه بانتظار التأكيد {formatMoney(f.waiting)}</span>}
                             </p>
                         </div>
                         <ul className="mt-1 text-sm text-gray-700">

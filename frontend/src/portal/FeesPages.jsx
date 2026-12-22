@@ -132,6 +132,20 @@ export function PortalFees() {
                     <FeeSummary totals={e.totals} />
                     <p className="text-sm text-gray-600 -mt-2">العام الدراسي <bdi>{e.year}</bdi></p>
 
+                    {e.pending_transfers?.length > 0 && (
+                        <section className="bg-white rounded-3xl shadow-sm px-5 py-4">
+                            <h2 className="font-bold text-gray-900">تحويلات بانتظار تأكيد المدرسة</h2>
+                            <ul className="mt-2 divide-y divide-gray-100 text-sm text-gray-700">
+                                {e.pending_transfers.map((t) => (
+                                    <li key={t.id} className="py-2">
+                                        <b className="text-gray-900">{formatMoney(t.amount)} ج.س</b> · {t.method_display} <bdi dir="ltr" className="break-all">{t.reference}</bdi> · {formatDate(t.sent_on)}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="mt-1 text-sm text-gray-600">يصدر الإيصال ويُخصم المبلغ من المتبقي بعد أن تجده المدرسة في حسابها.</p>
+                        </section>
+                    )}
+
                     <section className="bg-white rounded-3xl shadow-sm overflow-hidden">
                         <h2 className="px-5 pt-5 pb-3 font-bold text-gray-900">الأقساط والرسوم</h2>
                         {e.charges.length === 0 ? <p className="px-5 pb-5 text-gray-600">لا توجد رسوم مسجلة.</p> : (

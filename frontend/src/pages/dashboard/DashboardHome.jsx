@@ -71,6 +71,11 @@ function DashboardHome() {
             value: stats.exams.submitted,
             link: '/dashboard/exams?status=submitted',
         },
+        finance?.waiting_transfers?.count > 0 && {
+            title: 'تحويلات بانتظار التأكيد',
+            value: `${formatMoney(finance.waiting_transfers.amount)} ج.س (${finance.waiting_transfers.count})`,
+            link: '/dashboard/finance?tab=transfers',
+        },
         finance && finance.month_expenses != null && {
             title: 'مصروفات هذا الشهر',
             value: `${formatMoney(finance.month_expenses)} ج.س`,

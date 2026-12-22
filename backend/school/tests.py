@@ -4106,3 +4106,144 @@ class StudentImportTests(Fixture):
         Student.objects.update(name='غيره', student_code='X')
         self.assertTrue(self.send([], raw=exported, save=True).data['saved'])
         self.assertEqual(Student.objects.get(student_code='1001').enrollments.get().grade_level, self.g7)
+
+
+class PendingTransferTests(Fixture):
+    """A transfer the school has not seen in its account yet is recorded, but is not money."""
+
+    URL = '/api/pending-transfers/'
+
+    def hold(self, enrollment, amount=100000, client=None, **extra):
+        data = {'enrollment_id': enrollment.pk, 'amount': amount, 'method': 'bankak', 'reference': 'T-1', **extra}
+        return (client or self.client).post(self.URL, data, format='json')
+
+    def waiting(self, client=None, **params):
+        return (client or self.client).get(self.URL, params).data
+
+    def test_waiting_is_not_paid_until_confirmed(self):
+        student, e = self.student('W1')
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        res = self.hold(e, notes='من الأب', paid_on=yesterday.isoformat())
+        self.assertEqual(res.status_code, 201, res.data)
+        pk = res.data['transfer']['id']
+        self.assertEqual((e.totals()['total_paid'], e.totals()['remaining']), (0, 500000))
+        self.assertFalse(Receipt.objects.exists())
+        finance = self.client.get('/api/dashboard/stats/').data['finance']
+        self.assertEqual((finance['total_collected'], finance['waiting_transfers']), (0, {'count': 1, 'amount': 100000}))
+        arrears = self.client.get('/api/reports/arrears/').data
+        self.assertEqual((arrears['rows'][0]['remaining'], arrears['rows'][0]['waiting']), (500000, 100000))
+        self.assertEqual(sum(f['waiting'] for f in arrears['families']), 100000)
+        shown = self.client.get(f'/api/students/{student.pk}/').data['enrollments'][0]
+        self.assertEqual(shown['pending_transfers'][0]['reference'], 'T-1')
+
+        cashier, client = self.make_user(StaffProfile.ROLE_FINANCE, 'cashier')
+        res = client.post(f'{self.URL}{pk}/confirm/')
+        self.assertEqual(res.status_code, 200, res.data)
+        payment = Payment.objects.get()
+        self.assertEqual((payment.amount, payment.method, payment.reference, payment.notes, payment.received_by),
+                         (100000, 'bankak', 'T-1', 'من الأب', cashier))
+        self.assertEqual(timezone.localdate(payment.paid_at), yesterday)
+        self.assertEqual(res.data['receipt']['remaining_amount'], '400000.00')
+        self.assertEqual(self.waiting(), [])
+        # A second click finds the same receipt.
+        again = client.post(f'{self.URL}{pk}/confirm/')
+        self.assertEqual((again.status_code, again.data['receipt']['id']), (200, res.data['receipt']['id']))
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(client.post(f'{self.URL}{pk}/reject/', {'reason': 'لا'}).status_code, 400)
+
+    def test_rejected_stays_on_record_and_frees_the_number(self):
+        _, e = self.student('W1')
+        pk = self.hold(e).data['transfer']['id']
+        self.assertEqual(self.client.post(f'{self.URL}{pk}/reject/', {'reason': ' '}).status_code, 400)
+        self.assertEqual(self.client.post(f'{self.URL}{pk}/reject/', {'reason': 'ليس في الكشف'}).status_code, 200)
+        self.assertEqual(self.waiting(), [])
+        row = self.waiting(status='rejected')[0]
+        self.assertEqual((row['reject_reason'], row['decided_by']), ('ليس في الكشف', 'admin'))
+        self.assertEqual(self.client.post(f'{self.URL}{pk}/confirm/').status_code, 400)
+        self.assertFalse(Payment.objects.exists())
+        self.assertEqual(self.pay(e, 100000, method='bankak', reference='T-1').status_code, 201)
+
+    def test_one_transfer_is_not_counted_twice(self):
+        _, e = self.student('W1')
+        _, other = self.student('W2')
+        self.assertEqual(self.hold(e, reference='٧٧').status_code, 201)
+        for res in (self.hold(other, reference='77'), self.pay(other, 5, method='bankak', reference='77')):
+            self.assertEqual(res.status_code, 400)
+            self.assertTrue(res.data['reference_used'])
+            self.assertIn('Student W1', str(res.data['reference']))
+        self.assertEqual(self.pay(e, 5, method='bankak', reference='88').status_code, 201)
+        self.assertEqual(self.hold(other, reference='88').status_code, 400)
+        # Brothers paid by one transfer: asked once, then both can be confirmed.
+        self.assertEqual(self.hold(other, reference='77', allow_reused_reference=True).status_code, 201)
+        for t in self.waiting():
+            self.assertEqual(self.client.post(f"{self.URL}{t['id']}/confirm/").status_code, 200)
+
+    def test_what_can_be_held(self):
+        _, e = self.student('W1')
+        tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        for bad in ({'method': 'cash'}, {'reference': ' '}, {'amount': 0}, {'amount': 500001}, {'paid_on': tomorrow}):
+            self.assertEqual(self.hold(e, **bad).status_code, 400, bad)
+        key = '7d0f3f0e-6f0c-4b57-9d58-0f2f1f0f6a11'
+        self.assertEqual(self.hold(e, 400000, attempt=key).status_code, 201)
+        again = self.hold(e, 400000, attempt=key)
+        self.assertEqual((again.status_code, again.data['already_recorded']), (200, True))
+        self.assertTrue(self.hold(e, 1000, attempt=key).data['attempt_used'])
+        self.assertEqual(self.hold(e, 100001, reference='T-2').status_code, 400)  # 400,000 of the 500,000 is waiting
+        self.assertEqual(self.hold(e, 100000, reference='T-2').status_code, 201)
+
+    def test_balance_that_changed_while_waiting(self):
+        student, e = self.student('W1')
+        first = e.charges.get(installment_number=1)
+        a = self.hold(e, charge_id=first.pk).data['transfer']['id']
+        b = self.hold(e, 400000, reference='T-2').data['transfer']['id']
+        self.pay(e, 100000)  # cash settles the first installment meanwhile
+        res = self.client.post(f'{self.URL}{a}/confirm/')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['receipt']['allocations'][0]['description'], 'القسط 2')
+        res = self.client.post(f'{self.URL}{b}/confirm/')  # more than what is left now
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(len(self.waiting()), 1)
+        _, only = self.student('W3')
+        self.hold(only, reference='T-3')
+        self.assertEqual(self.client.delete(f'/api/students/{only.student_id}/').status_code, 409)
+
+    def test_roles_stages_and_schools(self):
+        _, e = self.student('W1', self.g8)
+        pk = self.hold(e).data['transfer']['id']
+        for role in (StaffProfile.ROLE_REGISTRAR, StaffProfile.ROLE_ACADEMIC, StaffProfile.ROLE_TEACHER):
+            client = self.make_user(role)[1]
+            self.assertEqual(client.get(self.URL).status_code, 403)
+            self.assertEqual(client.post(f'{self.URL}{pk}/confirm/').status_code, 403)
+        academic = APIClient()
+        academic.force_authenticate(User.objects.get(username=StaffProfile.ROLE_ACADEMIC))
+        self.assertNotIn('pending_transfers', academic.get(f'/api/students/{e.student_id}/').data['enrollments'][0])
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        for client in (limited, other):
+            self.assertEqual(self.waiting(client), [])
+            self.assertEqual(client.post(f'{self.URL}{pk}/confirm/').status_code, 404)
+            self.assertEqual(client.post(f'{self.URL}{pk}/reject/', {'reason': 'x'}).status_code, 404)
+            self.assertEqual(self.hold(e, client=client, reference='T-9').status_code, 400)
+        self.assertEqual(self.platform.get(self.URL).status_code, 403)
+
+
+class PortalPendingTransferTests(PortalFixture):
+    def test_parent_sees_it_apart_from_what_is_paid(self):
+        e = self.s1.enrollments.get()
+        paid = e.totals()['total_paid']
+        res = self.client.post('/api/pending-transfers/', {
+            'enrollment_id': e.pk, 'amount': 100000, 'method': 'bankak', 'reference': 'T-1'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        fees = parent.get(f'/api/portal/students/{self.s1.pk}/fees/').data['enrollment']
+        self.assertEqual((fees['pending_transfers'][0]['amount'], fees['totals']['total_paid']), ('100000.00', f'{paid:.2f}'))
+        self.client.post(f"/api/pending-transfers/{fees['pending_transfers'][0]['id']}/confirm/")
+        fees = parent.get(f'/api/portal/students/{self.s1.pk}/fees/').data['enrollment']
+        self.assertEqual((fees['pending_transfers'], fees['totals']['total_paid']), ([], f'{paid + 100000:.2f}'))
