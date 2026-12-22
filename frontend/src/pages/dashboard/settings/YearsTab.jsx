@@ -5,6 +5,7 @@ import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import { errorText, formatDate, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
+import PromotionCard from './PromotionCard';
 import { useAuth } from '../../../context/AuthContext';
 
 // ------------------------------------------------------------------ years
@@ -12,7 +13,6 @@ import { useAuth } from '../../../context/AuthContext';
 export function YearsTab({ notify }) {
     const [years, setYears] = useState([]);
     const [form, setForm] = useState({ name: '', start_date: '', end_date: '' });
-    const [promote, setPromote] = useState({ from: '', to: '' });
     const [busy, setBusy] = useState(false);
 
     // A failed load shows an error with a retry, never «لا توجد أعوام بعد».
@@ -24,15 +24,6 @@ export function YearsTab({ notify }) {
             .catch((err) => setError(errorText(err, 'تعذر تحميل الأعوام الدراسية')));
     };
     useEffect(() => { load(); }, []);
-
-    useEffect(() => {
-        const current = years.find((y) => y.is_current);
-        const later = years.filter((y) => current && y.start_date > current.start_date);
-        setPromote({
-            from: current ? String(current.id) : '',
-            to: later.length ? String(later[later.length - 1].id) : '',
-        });
-    }, [years]);
 
     const create = async (e) => {
         e.preventDefault();
@@ -57,25 +48,6 @@ export function YearsTab({ notify }) {
             load();
         } catch (err) {
             notify('error', errorText(err, 'تعذر التغيير'));
-        }
-    };
-
-    const runPromotion = async () => {
-        const from = years.find((y) => y.id === Number(promote.from));
-        const to = years.find((y) => y.id === Number(promote.to));
-        if (!from || !to) return;
-        if (!window.confirm(
-            `نقل كل الطلاب المقيدين في ${from.name} (ممن لم يُتخذ لهم قرار) إلى الصف التالي في ${to.name}؟\n` +
-            'طلاب الصف الأعلى يُسجلون متخرجين. تبقى رسوم العام السابق ومدفوعاته كما هي.'
-        )) return;
-        setBusy(true);
-        try {
-            const r = await api.promoteAll(from.id, to.id);
-            notify('success', `تم: ${r.promoted} منقول، ${r.graduated} متخرج، ${r.skipped} مقيد مسبقاً`);
-        } catch (err) {
-            notify('error', errorText(err, 'تعذر النقل'));
-        } finally {
-            setBusy(false);
         }
     };
 
@@ -124,28 +96,7 @@ export function YearsTab({ notify }) {
                 </form>
             </Card>
 
-            <Card title="نقل الطلاب إلى العام الجديد">
-                <p className="text-sm text-gray-600 mb-4">
-                    سجّل أولاً قرارات الإعادة والانسحاب لكل طالب من صفحته، ثم انقل الباقين دفعة واحدة.
-                    تُنشأ رسوم العام الجديد من خطط الرسوم، فأعدّها قبل النقل.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                    <label className="text-sm text-gray-600">من العام
-                        <select value={promote.from} onChange={(e) => setPromote({ ...promote, from: e.target.value })} className={smallInputClass}>
-                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                        </select>
-                    </label>
-                    <label className="text-sm text-gray-600">إلى العام
-                        <select value={promote.to} onChange={(e) => setPromote({ ...promote, to: e.target.value })} className={smallInputClass}>
-                            <option value="">اختر</option>
-                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                        </select>
-                    </label>
-                    <Button onClick={runPromotion} disabled={busy || !promote.from || !promote.to || promote.from === promote.to}>
-                        تنفيذ النقل
-                    </Button>
-                </div>
-            </Card>
+            <PromotionCard years={years} notify={notify} />
         </div>
     );
 }

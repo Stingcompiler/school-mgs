@@ -8,8 +8,6 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from rest_framework import mixins, serializers, status, views, viewsets
@@ -33,6 +31,37 @@ User = get_user_model()
 
 NO_EMAIL = ('الحساب بلا بريد، ورابط كلمة المرور لا يُسلَّم للمنصة. يضيف مدير آخر في المدرسة بريداً '
             'لهذا الحساب من الإعدادات، ثم أعد الإرسال.')
+NOT_SENT = 'تعذر إرسال البريد الآن (خادم البريد غير متاح أو غير مضبوط). أعد المحاولة لاحقاً.'
+
+
+def issue_admin_link(request, school, admin, action_name, new_account=False):
+    """
+    A single-use link to set the password, sent to the account's own email.
+    It is never handed to the operator: whoever opens it sets the password,
+    and the operator must never be able to enter a school.
+    """
+    from . import password_reset
+    if not admin.email:
+        raise ValidationError({'error': NO_EMAIL})
+    link = password_reset.reset_link(request, admin)
+    if not password_reset.send_platform_link(request, admin, link, new_account=new_account):
+        raise ValidationError({'error': NOT_SENT})
+    subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
+    return {'sent_by_email': True, 'minutes': settings.PASSWORD_RESET_TIMEOUT // 60}
+
+
+def create_first_admin(request, school, username, email, first_name=''):
+    """
+    The school's first admin account, with no password: its owner chooses one
+    from the emailed link. Call inside a transaction: if the email cannot go
+    out, no account (or school) is left behind.
+    """
+    admin = User(username=username, email=email, first_name=first_name)
+    admin.set_unusable_password()
+    admin.save()
+    StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
+    return issue_admin_link(request, school, admin, 'admin_created', new_account=True)
+
 
 class PlanSerializer(serializers.ModelSerializer):
     schools_count = serializers.IntegerField(read_only=True, default=0)
@@ -70,9 +99,9 @@ class PlanViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateM
 # ------------------------------------------------------------------ schools
 
 class SchoolSerializer(serializers.ModelSerializer):
-    # Optional on create: the school's first admin, the stages it teaches, its plan and trial length.
+    # Optional on create: the school's first admin (who sets the password from an
+    # emailed link), the stages it teaches, its plan and trial length.
     admin_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    admin_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
     admin_email = serializers.EmailField(write_only=True, required=False, allow_blank=True)
     stages = serializers.ListField(
         child=serializers.ChoiceField(choices=STAGES), write_only=True, required=False,
@@ -91,7 +120,7 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ['id', 'name', 'slug', 'address', 'phone', 'is_active', 'created_at',
-                  'admin_username', 'admin_password', 'admin_email', 'owner', 'stages', 'plan', 'trial_days',
+                  'admin_username', 'admin_email', 'owner', 'stages', 'plan', 'trial_days',
                   'students_count', 'staff_count', 'subscription']
         read_only_fields = ['id', 'created_at']
 
@@ -110,12 +139,10 @@ class SchoolSerializer(serializers.ModelSerializer):
             raise ValidationError({'owner': 'إدارة أكثر من مدرسة في باقة المؤسسات (Enterprise) فقط. '
                                             'رقِّ باقة مدرسته الأولى أولاً.'})
         if self.instance is None and username:
-            if User.objects.filter(username=username).exists():
+            if User.objects.filter(username__iexact=username).exists():
                 raise ValidationError({'admin_username': 'اسم الدخول مستخدم.'})
-            try:
-                validate_password(attrs.get('admin_password') or '')
-            except DjangoValidationError as exc:
-                raise ValidationError({'admin_password': list(exc.messages)})
+            if not attrs.get('admin_email'):
+                raise ValidationError({'admin_email': 'أدخل بريد المدير: إليه يُرسل رابط اختيار كلمة المرور.'})
         if self.instance is None and 'plan' not in attrs and not Plan.objects.filter(is_active=True).exists():
             raise ValidationError({'plan': 'أضف باقة أولاً.'})
         return attrs
@@ -124,7 +151,6 @@ class SchoolSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         user = self.context['request'].user
         username = (validated_data.pop('admin_username', '') or '').strip()
-        password = validated_data.pop('admin_password', '')
         email = validated_data.pop('admin_email', '')
         stages = validated_data.pop('stages', None)
         plan = validated_data.pop('plan', None)
@@ -135,10 +161,7 @@ class SchoolSerializer(serializers.ModelSerializer):
         subscriptions.log('school_created', user, school, school.name)
         subscriptions.start_trial(school, plan, trial_days, user)
         if username:
-            admin = User(username=username, email=email)
-            admin.set_password(password)
-            admin.save()
-            StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
+            create_first_admin(self.context['request'], school, username, email)
         elif owner is not None:
             from .models import SchoolOwnership
             SchoolOwnership.objects.create(user=owner, school=school, added_by=user)
@@ -146,7 +169,7 @@ class SchoolSerializer(serializers.ModelSerializer):
         return school
 
     def update(self, instance, validated_data):
-        for key in ('admin_username', 'admin_password', 'admin_email', 'owner', 'stages', 'plan', 'trial_days'):
+        for key in ('admin_username', 'admin_email', 'owner', 'stages', 'plan', 'trial_days'):
             validated_data.pop(key, None)
         user = self.context['request'].user
         if 'is_active' in validated_data and validated_data['is_active'] != instance.is_active:
@@ -259,21 +282,6 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
                 .filter(Q(staff_profile__school=school) | Q(school_ownerships__school=school))
                 .distinct().order_by('username'))
 
-    def _issue_link(self, request, school, admin, action_name, new_account=False):
-        """
-        A single-use link to set the password, sent to the account's own email.
-        It is never handed to the operator: whoever opens it sets the password,
-        and the operator must never be able to enter a school.
-        """
-        from . import password_reset
-        if not admin.email:
-            raise ValidationError({'error': NO_EMAIL})
-        link = password_reset.reset_link(request, admin)
-        if not password_reset.send_platform_link(request, admin, link, new_account=new_account):
-            raise ValidationError({'error': 'تعذر إرسال البريد الآن (خادم البريد غير متاح أو غير مضبوط). أعد المحاولة لاحقاً.'})
-        subscriptions.log(action_name, request.user, school, f'{admin.username} · بالبريد')
-        return {'sent_by_email': True, 'minutes': settings.PASSWORD_RESET_TIMEOUT // 60}
-
     @action(detail=True, methods=['get', 'post'])
     def admins(self, request, pk=None):
         """GET lists the admin accounts. POST creates the first one, for a school
@@ -295,14 +303,9 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
             except serializers.ValidationError:
                 raise ValidationError({'email': 'بريد إلكتروني غير صالح.'})
             with transaction.atomic():
-                admin = User(username=username, email=email,
-                             first_name=str(request.data.get('first_name', '')).strip()[:150])
-                admin.set_unusable_password()
-                admin.save()
-                StaffProfile.objects.create(user=admin, role=StaffProfile.ROLE_ADMIN, school=school)
-                # Inside the transaction: if the email cannot go out, no account is left behind.
-                result = self._issue_link(request, school, admin, 'admin_created', new_account=True)
-            return Response({**result, 'username': admin.username}, status=status.HTTP_201_CREATED)
+                result = create_first_admin(request, school, username, email,
+                                            str(request.data.get('first_name', '')).strip()[:150])
+            return Response({**result, 'username': username}, status=status.HTTP_201_CREATED)
         return Response([{
             'id': u.pk, 'username': u.username, 'is_active': u.is_active,
             'has_email': bool(u.email), 'last_login': u.last_login,
@@ -315,7 +318,7 @@ class SchoolViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
         if admin is None:
             return Response({'error': 'حساب مدير غير موجود أو موقوف في هذه المدرسة.'}, status=status.HTTP_404_NOT_FOUND)
         # Never set a password yet (made by the platform): resend the welcome, not a reset.
-        return Response(self._issue_link(request, school, admin, 'admin_reset_link',
+        return Response(issue_admin_link(request, school, admin, 'admin_reset_link',
                                          new_account=not admin.has_usable_password()))
 
     @action(detail=True, methods=['post'])

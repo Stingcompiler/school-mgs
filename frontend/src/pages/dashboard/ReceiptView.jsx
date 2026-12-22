@@ -57,6 +57,8 @@ function ReceiptView() {
         </div>
     );
 
+    // A paper receipt entered on a later day shows both dates.
+    const enteredLater = formatDate(receipt.created_at) !== formatDate(receipt.paid_at);
     // Many counters have no printer, and families keep receipts on WhatsApp.
     const contact = receipt.school_contact || {};
     const waBase = !receipt.voided_at && whatsappLink(receipt.parent_phone);
@@ -114,6 +116,12 @@ function ReceiptView() {
                 </div>
             )}
 
+            {location.state?.alreadyRecorded && (
+                <div role="status" className="p-4 rounded-xl bg-amber-50 text-amber-900 text-sm print:hidden">
+                    هذه الدفعة سُجّلت في المحاولة السابقة قبل انقطاع الاتصال. هذا إيصالها، ولم تُسجَّل مرة ثانية.
+                </div>
+            )}
+
             {location.state?.unlocked && (
                 <div className="p-4 rounded-xl bg-green-50 border border-green-100 text-green-700 font-medium print:hidden">
                     القسط الأول مسدد بالكامل: يُسلَّم الزي والكتب للطالب.
@@ -141,6 +149,7 @@ function ReceiptView() {
                 <Row label="كود الطالب" value={receipt.student_code} />
                 <Row label="العام الدراسي / الصف" value={`${receipt.academic_year_name} — ${receipt.grade_level_name}`} />
                 <Row label="تاريخ الدفع" value={formatDate(receipt.paid_at)} />
+                {enteredLater && <Row label="تاريخ الإدخال في النظام" value={formatDate(receipt.created_at)} />}
                 <Row label="طريقة الدفع" value={receipt.method_display + (receipt.reference ? ` (${receipt.reference})` : '')} />
 
                 <div className="my-4 p-4 rounded-xl bg-primary-50 text-center print:bg-transparent print:border print:border-gray-400">

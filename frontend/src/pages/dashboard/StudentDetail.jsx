@@ -108,7 +108,7 @@ function StudentDetail() {
         // Straight to the receipt so the cashier can print it.
         if (result.receipt?.id) {
             navigate(`/dashboard/receipts/${result.receipt.id}`, {
-                state: { unlocked: result.uniform_unlocked },
+                state: { unlocked: result.uniform_unlocked, alreadyRecorded: result.already_recorded },
             });
             return;
         }

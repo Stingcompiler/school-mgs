@@ -232,6 +232,138 @@ class NotSentBackendTests(TestCase):
         self.assertNotIn('secret', logs.output[0])
 
 
+class PaymentAttemptTests(Fixture):
+    KEY = '3f2b8c1e-5d7a-4e9b-9c3d-1a2b3c4d5e6f'
+
+    def test_a_retry_after_a_lost_reply_returns_the_same_receipt(self):
+        _, e = self.student('R1')
+        first = self.pay(e, 5000, attempt=self.KEY)
+        again = self.pay(e, 5000, attempt=self.KEY)
+        self.assertEqual((first.status_code, again.status_code), (201, 200), again.data)
+        self.assertTrue(again.data['already_recorded'])
+        self.assertEqual(again.data['receipt']['number'], first.data['receipt']['number'])
+        self.assertEqual(Payment.objects.count(), 1)
+        # A transfer too: its own number is not reported as someone else's.
+        transfer = {'method': 'bankak', 'reference': '9911', 'attempt': self.KEY.replace('3f', '4f')}
+        self.assertEqual(self.pay(e, 700, **transfer).status_code, 201)
+        self.assertEqual(self.pay(e, 700, **transfer).status_code, 200)
+        self.assertEqual(Payment.objects.count(), 2)
+
+    def test_the_last_payment_can_be_retried(self):
+        _, e = self.student('R2')
+        self.assertEqual(self.pay(e, 500000, attempt=self.KEY).status_code, 201)
+        self.assertEqual(self.pay(e, 500000, attempt=self.KEY).status_code, 200)  # nothing is owed any more
+
+    def test_a_changed_or_voided_payment_is_not_silently_swallowed(self):
+        _, e = self.student('R3')
+        first = self.pay(e, 5000, attempt=self.KEY)
+        changed = self.pay(e, 6000, attempt=self.KEY)
+        self.assertEqual(changed.status_code, 400)
+        self.assertTrue(changed.data['attempt_used'])
+        self.client.post(f"/api/payments/{first.data['payment']['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.assertEqual(self.pay(e, 5000, attempt=self.KEY).status_code, 400)
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_two_equal_payments_and_other_students_are_separate(self):
+        _, a = self.student('R4')
+        _, b = self.student('R5')
+        self.assertEqual(self.pay(a, 5000).status_code, 201)
+        self.assertEqual(self.pay(a, 5000).status_code, 201)
+        self.assertEqual(self.pay(a, 5000, attempt=self.KEY).status_code, 201)
+        self.assertEqual(self.pay(b, 5000, attempt=self.KEY).status_code, 201)
+        self.assertEqual(self.pay(b, 5000, attempt='not-a-key').status_code, 400)
+
+
+class PaymentDateTests(Fixture):
+    def test_a_paper_receipt_keeps_its_own_day(self):
+        _, e = self.student('D1')
+        today = timezone.localdate()
+        day = today - datetime.timedelta(days=3)
+        res = self.pay(e, 5000, paid_on=day.isoformat())
+        self.assertEqual(res.status_code, 201, res.data)
+        payment = Payment.objects.get()
+        self.assertEqual(timezone.localdate(payment.paid_at), day)
+        self.assertEqual(timezone.localdate(payment.created_at), today)  # when it was entered stays on record
+        self.assertEqual(self.client.get(f'/api/receipts/summary/?from={day}&to={day}').data['count'], 1)
+        self.assertEqual(self.client.get(f'/api/receipts/summary/?from={today}&to={today}').data['count'], 0)
+
+    def test_future_and_mistyped_dates_are_refused(self):
+        _, e = self.student('D2')
+        today = timezone.localdate()
+        for day in (today + datetime.timedelta(days=1), today - datetime.timedelta(days=400), '2026-13-40'):
+            self.assertEqual(self.pay(e, 5000, paid_on=str(day)).status_code, 400, day)
+        self.assertEqual(self.pay(e, 5000, paid_on=today.isoformat()).status_code, 201)
+        self.assertEqual(self.pay(e, 5000, paid_on=None).status_code, 201)
+
+
+class PromotionReviewTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        _, self.passed = self.student('OK')
+        _, self.failed = self.student('BAD')
+        _, self.unmarked = self.student('NONE')
+        self.subject = Subject.objects.create(name='مادة الاختبار')
+        self.final = self.exam('النهائي', {self.passed: 80, self.failed: 20})
+
+    def exam(self, name, marks, status=Exam.STATUS_APPROVED, kind='final', day=1):
+        exam = Exam.objects.create(academic_year=self.y1, grade_level=self.g6, name=name, kind=kind, status=status,
+                                   exam_date=datetime.date(2026, 5, day))
+        es = ExamSubject.objects.create(exam=exam, subject=self.subject, max_score=100, pass_score=50)
+        for enrollment, mark in marks.items():
+            Score.objects.create(exam_subject=es, enrollment=enrollment, score=mark)
+        return exam
+
+    def review(self):
+        return self.client.get(f'/api/academic-years/{self.y1.pk}/promotion_review/').data
+
+    def promote(self, **extra):
+        return self.client.post(f'/api/academic-years/{self.y1.pk}/promote_all/',
+                                {'to_year': self.y2.pk, **extra}, format='json')
+
+    def next_grade(self, enrollment):
+        new = Enrollment.objects.filter(student=enrollment.student, academic_year=self.y2).first()
+        return new and new.grade_level
+
+    def test_a_failed_student_waits_for_a_decision(self):
+        review = self.review()
+        self.assertEqual((review['waiting'], review['without_result']), (3, 1))
+        self.assertEqual([(s['student_code'], s['failed_subjects']) for s in review['failed']],
+                         [('BAD', ['مادة الاختبار'])])
+        res = self.promote()
+        self.assertEqual((res.data['promoted'], res.data['held']), (2, 1))
+        self.failed.refresh_from_db()
+        self.assertEqual(self.failed.status, Enrollment.STATUS_ACTIVE)
+        self.assertIsNone(self.next_grade(self.failed))
+        res = self.promote(decisions={str(self.failed.pk): 'repeated'})
+        self.assertEqual((res.data['repeated'], res.data['held']), (1, 0))
+        self.assertEqual(self.next_grade(self.failed), self.g6)
+
+    def test_the_school_may_still_move_them(self):
+        self.assertEqual(self.promote(decisions={str(self.failed.pk): 'promoted'}).data['promoted'], 3)
+        self.assertEqual(self.next_grade(self.failed), self.g7)
+
+    def test_the_second_round_replaces_the_first(self):
+        self.exam('الدور الثاني', {self.failed: 60}, day=20)
+        self.assertEqual(self.review()['failed'], [])
+
+    def test_only_approved_final_exams_count(self):
+        self.exam('شهري', {self.passed: 5}, kind='monthly', day=10)
+        self.exam('مسودة', {self.passed: 5}, status=Exam.STATUS_DRAFT, day=25)
+        self.assertEqual([s['student_code'] for s in self.review()['failed']], ['BAD'])
+
+    def test_bad_decisions_and_roles(self):
+        self.assertEqual(self.promote(decisions={str(self.failed.pk): 'graduated'}).status_code, 400)
+        self.assertEqual(self.promote(decisions=['x']).status_code, 400)
+        _, teacher = self.make_user(StaffProfile.ROLE_TEACHER)
+        self.assertEqual(teacher.get(f'/api/academic-years/{self.y1.pk}/promotion_review/').status_code, 403)
+        other = School.objects.create(name='مدرسة أخرى', slug='other-pr')
+        user = User.objects.create_user('other-owner', password='pw-for-tests')
+        StaffProfile.objects.create(user=user, role=StaffProfile.ROLE_ADMIN, school=other)
+        client = APIClient()
+        client.force_authenticate(user)
+        self.assertEqual(client.get(f'/api/academic-years/{self.y1.pk}/promotion_review/').status_code, 404)
+
+
 class PayrollDateTests(Fixture):
     def test_payroll_year_and_paid_date_are_checked(self):
         from school.models import Employee
@@ -373,7 +505,7 @@ class EnrollmentTests(Fixture):
         res = self.client.post(f'/api/academic-years/{self.y1.pk}/promote_all/',
                                {'to_year': self.y2.pk}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertEqual(res.data, {'promoted': 1, 'graduated': 1, 'skipped': 0})
+        self.assertEqual(res.data, {'promoted': 1, 'graduated': 1, 'repeated': 0, 'held': 0, 'skipped': 0})
         self.assertEqual(Enrollment.objects.get(student__student_code='A', academic_year=self.y2).grade_level, self.g7)
         b.refresh_from_db()
         self.assertEqual(b.status, Enrollment.STATUS_GRADUATED)
@@ -381,7 +513,7 @@ class EnrollmentTests(Fixture):
         # Running it again changes nothing.
         res = self.client.post(f'/api/academic-years/{self.y1.pk}/promote_all/',
                                {'to_year': self.y2.pk}, format='json')
-        self.assertEqual(res.data, {'promoted': 0, 'graduated': 0, 'skipped': 0})
+        self.assertEqual(res.data, {'promoted': 0, 'graduated': 0, 'repeated': 0, 'held': 0, 'skipped': 0})
 
     def test_promote_backwards_rejected(self):
         res = self.client.post(f'/api/academic-years/{self.y2.pk}/promote_all/',
@@ -1338,7 +1470,7 @@ class MultiSchoolTests(ExamFixture):
 
         res = self.platform.post('/api/schools/', {
             'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
-            'admin_username': 'nile_admin', 'admin_password': 'Nile-pass-2026',
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.school_b = School.objects.get(slug='nile')
@@ -1460,6 +1592,8 @@ class MultiSchoolTests(ExamFixture):
     def test_deactivated_school_locks_its_staff_out(self):
         self.platform.patch(f'/api/schools/{self.school_b.pk}/', {'is_active': False}, format='json')
         self.assertEqual(self.b.get('/api/students/').status_code, 403)
+        self.admin_b.set_password('Nile-pass-2026')
+        self.admin_b.save()
         res = APIClient().post('/api/auth/login/', {'username': 'nile_admin', 'password': 'Nile-pass-2026'},
                                format='json')
         self.assertEqual(res.status_code, 403)
@@ -1482,7 +1616,7 @@ class SubscriptionTests(Fixture):
         self.basic.save()
         res = self.platform.post('/api/schools/', {
             'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary'],
-            'admin_username': 'rowad_admin', 'admin_password': 'Rowad-pass-2026',
+            'admin_username': 'rowad_admin', 'admin_email': 'rowad@example.com',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.school_b = School.objects.get(slug='rowad')
@@ -1821,10 +1955,38 @@ class PasswordResetTests(Fixture):
     def test_new_school_admin_email(self):
         res = self.platform.post('/api/schools/', {
             'name': 'مدرسة الأمل', 'slug': 'amal', 'admin_username': 'amal_admin',
-            'admin_password': 'Amal-pass-2026', 'admin_email': 'head@amal.example',
+            'admin_email': 'head@amal.example',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(User.objects.get(username='amal_admin').email, 'head@amal.example')
+        admin = User.objects.get(username='amal_admin')
+        self.assertEqual(admin.email, 'head@amal.example')
+        self.assertFalse(admin.has_usable_password())
+        self.assertNotIn('reset-password', str(res.data))  # the operator never gets the link
+
+    def test_new_school_needs_the_admins_email_and_ignores_a_password(self):
+        body = {'name': 'مدرسة الأمل', 'slug': 'amal', 'admin_username': 'amal_admin'}
+        res = self.platform.post('/api/schools/', body, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(School.objects.filter(slug='amal').exists())
+        res = self.platform.post('/api/schools/', {**body, 'admin_email': 'head@amal.example',
+                                                   'admin_password': 'Known-to-operator-1'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertFalse(User.objects.get(username='amal_admin').check_password('Known-to-operator-1'))
+        self.request_reset('amal_admin')  # an expired link is not a dead end
+        uid, token = self.link_parts()
+        res = self.anon.post('/api/auth/password-reset/confirm/',
+                             {'uid': uid, 'token': token, 'password': 'Chosen-by-owner-1'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(User.objects.get(username='amal_admin').check_password('Chosen-by-owner-1'))
+
+    @override_settings(EMAIL_BACKEND='school.emails.NotSentBackend')
+    def test_no_school_is_left_behind_when_the_email_cannot_go_out(self):
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة الأمل', 'slug': 'amal', 'admin_username': 'amal_admin',
+            'admin_email': 'head@amal.example'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(School.objects.filter(slug='amal').exists())
+        self.assertFalse(User.objects.filter(username='amal_admin').exists())
 
 
 class AuthAndPublicTests(TestCase):
@@ -1950,7 +2112,7 @@ class PlatformRequestTests(TestCase):
         self.book()
         lead_id = self.console.get('/api/platform-requests/').data['results'][0]['id']
         res = self.console.post(f'/api/platform-requests/{lead_id}/convert/', {
-            'slug': 'nilain', 'admin_username': 'nilain_admin', 'admin_password': 'Nilain-pass-2026',
+            'slug': 'nilain', 'admin_username': 'nilain_admin',
             'stages': ['primary'], 'trial_days': 14,
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
@@ -1962,6 +2124,10 @@ class PlatformRequestTests(TestCase):
         admin = User.objects.get(username='nilain_admin')
         self.assertEqual(admin.email, 'ahmed@example.com')
         self.assertEqual(admin.staff_profile.school, school)
+        # The operator never sets the password: the admin chooses it from the emailed link.
+        self.assertFalse(admin.has_usable_password())
+        link = next(m for m in mail.outbox if m.to == ['ahmed@example.com'] and 'reset-password' in m.body)
+        self.assertIn('nilain_admin', link.body)
         again = self.console.post(f'/api/platform-requests/{lead_id}/convert/', {'slug': 'other'}, format='json')
         self.assertEqual(again.status_code, 400)
 
@@ -2001,7 +2167,7 @@ class SchoolPageTests(TestCase):
         self.basic = Plan.objects.get(name='الأساسية')
         res = self.console.post('/api/schools/', {
             'name': 'مدرسة الرواد', 'slug': 'rowad', 'stages': ['primary', 'secondary'], 'plan': self.basic.id,
-            'admin_username': 'rowad_admin', 'admin_password': 'Rowad-pass-2026',
+            'admin_username': 'rowad_admin', 'admin_email': 'rowad@example.com',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.school = School.objects.get(slug='rowad')
@@ -2060,7 +2226,7 @@ class SchoolPageTests(TestCase):
         self.assertEqual(branch.status_code, 201, branch.data)
         stranger = self.console.post('/api/schools/', {'name': 'مدرسة غريبة', 'slug': 'stranger', 'plan': self.basic.id,
                                                        'admin_username': 'stranger_admin',
-                                                       'admin_password': 'Stranger-pass-2026'}, format='json')
+                                                       'admin_email': 'stranger@example.com'}, format='json')
         self.assertEqual(stranger.status_code, 201, stranger.data)
         for school_id, username in [(branch.data['id'], None), (stranger.data['id'], 'stranger_admin')]:
             self.console.patch(f'/api/schools/{school_id}/subscription/', {'page_addon': True}, format='json')
@@ -3146,7 +3312,7 @@ class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
         users_before = User.objects.count()
         res = self.platform.post(f"/api/platform-requests/{lead['id']}/convert/",
                                  {'slug': 'branch-two', 'stages': ['primary'], 'admin_username': 'ignored',
-                                  'admin_password': 'Strong-pass-123'}, format='json')
+                                  'admin_email': 'strong@example.com'}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(User.objects.count(), users_before)
         new = School.objects.get(slug='branch-two')
@@ -3159,7 +3325,7 @@ class MultiSchoolOwnerTests(StageScopeTests.__mro__[1]):
         self.assertEqual(res.status_code, 201, res.data)
         res = self.platform.post('/api/schools/', {'name': 'مدرسة رابعة', 'slug': 'fourth', 'stages': ['primary'],
                                                     'owner': self.admin.pk, 'admin_username': 'x',
-                                                    'admin_password': 'Strong-pass-123'}, format='json')
+                                                    'admin_email': 'strong@example.com'}, format='json')
         self.assertEqual(res.status_code, 400)
         third = School.objects.get(slug='third')
 
@@ -3200,7 +3366,7 @@ class CrossSchoolAuditTests(PortalFixture):
         from school.models import Conversation, PortalAccount
         res = self.platform.post('/api/schools/', {
             'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
-            'admin_username': 'nile_admin', 'admin_password': 'Nile-pass-2026',
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.school_b = School.objects.get(slug='nile')

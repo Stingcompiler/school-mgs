@@ -1,8 +1,20 @@
 import { useMemo, useState } from 'react';
 import { X, CreditCard, AlertCircle } from 'lucide-react';
 import api from '../../api';
-import { PAYMENT_METHODS, errorText, formatMoney, inputClass, parseNumber } from '../../lib/format';
+import { PAYMENT_METHODS, errorText, formatMoney, khartoumToday, inputClass, parseNumber } from '../../lib/format';
 import useDialog from '../common/useDialog';
+
+// One key per payment attempt and enrollment. It is kept until the server
+// answers, even if the window is closed: a retry after a lost reply then
+// finds the receipt already issued instead of recording the money twice.
+const attempts = new Map();
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID()
+    : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
+const attemptKey = (enrollmentId) => {
+    if (!attempts.has(enrollmentId)) attempts.set(enrollmentId, newKey());
+    return attempts.get(enrollmentId);
+};
 
 /**
  * Records a payment against one enrollment (one academic year). The amount
@@ -25,6 +37,8 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
     const [method, setMethod] = useState('cash');
     const [reference, setReference] = useState('');
     const [notes, setNotes] = useState('');
+    const [today] = useState(khartoumToday);
+    const [paidOn, setPaidOn] = useState(today);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     // The server's note that this Bankak/bank number was used before; the
@@ -95,10 +109,17 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                 notes,
                 charge_id: chargeId ? Number(chargeId) : null,
                 allow_reused_reference: Boolean(override),
+                paid_on: paidOn && paidOn !== today ? paidOn : null,
+                attempt: attemptKey(enrollment.id),
             });
+            attempts.delete(enrollment.id);
             onSuccess(result);
         } catch (err) {
-            if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
+            // The earlier payment is known now; pressing again records another one.
+            if (err.data?.attempt_used) attempts.delete(enrollment.id);
+            if (err.offline) {
+                setError('انقطع الاتصال قبل وصول الرد. أعد المحاولة من هنا عند عودته: إن كانت الدفعة قد سُجّلت فسيُفتح إيصالها، ولن تُسجَّل مرتين.');
+            } else if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
             else setError(errorText(err, 'تعذر تسجيل الدفعة'));
         } finally {
             setLoading(false);
@@ -210,6 +231,16 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                         className={`${inputClass} disabled:bg-gray-50`}
                                     />
                                 </div>
+                            </div>
+
+                            <div>
+                                <label htmlFor="pay-date" className="block text-gray-700 font-medium mb-2">تاريخ الدفع</label>
+                                <input id="pay-date" type="date" max={today} required value={paidOn} onChange={(e) => setPaidOn(e.target.value)}
+                                    aria-describedby="pay-date-note" className={inputClass} />
+                                <p id="pay-date-note" className="mt-1 text-sm text-gray-600">
+                                    {paidOn === today ? 'غيّره إن كنت تُدخل إيصالاً ورقياً كُتب في يوم سابق.'
+                                        : 'تُحسب الدفعة ضمن إيصالات ذلك اليوم، ويظهر على الإيصال تاريخ إدخالها أيضاً.'}
+                                </p>
                             </div>
 
                             <div>
