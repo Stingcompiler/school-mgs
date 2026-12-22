@@ -2,6 +2,7 @@ import datetime
 import io
 import tempfile
 from pathlib import Path
+from unittest import mock
 from urllib.parse import unquote
 from decimal import Decimal
 
@@ -553,6 +554,13 @@ class PaymentTransactionTests(TransactionTestCase):
 
 
 class EnrollmentTests(Fixture):
+    def test_a_failure_while_making_the_charges_leaves_no_enrollment(self):
+        student, _ = self.student('F1')
+        with mock.patch('school.services.generate_charges', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                services.enroll(student, self.y2, self.g7)
+        self.assertFalse(Enrollment.objects.filter(student=student, academic_year=self.y2).exists())
+
     def test_new_student_is_enrolled_in_current_year_with_plan_charges(self):
         student, enrollment = self.student()
         self.assertEqual(enrollment.academic_year, self.y1)
