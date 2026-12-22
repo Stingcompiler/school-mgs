@@ -414,6 +414,41 @@ class CertificateCandidate(models.Model):
         return f'{self.enrollment} - {self.seat_number}'
 
 
+class Attendance(models.Model):
+    """
+    One student on one school day (attendance.py). No row: that day was not
+    recorded for them. For an absence, the office adds whether it reached
+    the family and the reason they gave.
+    """
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
+
+    PRESENT, ABSENT, EXCUSED, LATE = 'present', 'absent', 'excused', 'late'
+    STATUSES = [(PRESENT, 'حاضر'), (ABSENT, 'غائب'), (EXCUSED, 'غائب بعذر'), (LATE, 'متأخر')]
+    CONTACTS = [('reached', 'رد ولي الأمر'), ('no_answer', 'لم يرد'), ('message', 'أُرسلت رسالة')]
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name='attendance')
+    date = models.DateField(db_index=True)
+    status = models.CharField(max_length=10, choices=STATUSES)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    recorded_at = models.DateTimeField()
+    contact = models.CharField(max_length=10, choices=CONTACTS, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    contacted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    contacted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['enrollment', 'date'], name='attendance_once_per_day'),
+        ]
+
+    def __str__(self):
+        return f'{self.enrollment} - {self.date} - {self.status}'
+
+
 FEE_KINDS = [
     ('tuition', 'رسوم دراسية'),
     ('registration', 'رسوم تسجيل'),
@@ -1616,6 +1651,7 @@ for _model, _scope in {
     Section: _by_path('grade_level__school_stage'),
     Enrollment: _by_path('grade_level__school_stage'),
     CertificateCandidate: _by_path('enrollment__grade_level__school_stage'),
+    Attendance: _by_path('enrollment__grade_level__school_stage'),
     FeePlan: _by_path('grade_level__school_stage'),
     FeePlanItem: _by_path('plan__grade_level__school_stage'),
     Charge: _by_path('enrollment__grade_level__school_stage'),

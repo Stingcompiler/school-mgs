@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowRight, Award, ChevronLeft, FileText, Printer } from 'lucide-react';
+import AttendanceSummary from '../components/students/AttendanceSummary';
 import FeeSummary from '../components/common/FeeSummary';
 import portalApi from './api';
 import LoadError from '../components/common/LoadError';
@@ -48,6 +49,7 @@ export function PortalHome() {
                                         {s.certificate.center && <p>مركز الامتحان: {s.certificate.center}</p>}
                                     </div>
                                 )}
+                                {s.attendance && <div className="mt-3 rounded-2xl bg-white p-3 shadow-sm"><AttendanceSummary data={s.attendance} showToday /></div>}
                                 {studentAccount && <div>{resultLink}</div>}
                                 {me.can_see_fees && e && (
                                     <dl className="mt-3 text-sm">
