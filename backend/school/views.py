@@ -26,7 +26,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import exports, password_reset, services, student_identity, student_import, subscriptions
+from . import exports, password_reset, services, student_identity, student_import, subscriptions, transfers
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -905,6 +905,12 @@ class ArrearsReportView(views.APIView):
             if c.due_date and c.due_date < today:
                 row['overdue'] += c.owed
 
+        # Money the family says it sent: worth checking before calling them.
+        held = dict(transfers.waiting().filter(enrollment__in=rows).order_by().values_list('enrollment')
+                    .annotate(s=Sum('amount')))
+        for pk, row in rows.items():
+            row['waiting'] = held.get(pk, Decimal('0'))
+
         data = sorted(rows.values(), key=lambda r: (-r['overdue'], -r['remaining']))
         totals = {
             'remaining': sum((r['remaining'] for r in data), Decimal('0')),
@@ -931,12 +937,13 @@ def _families(rows):
         key = digits_only(r['parent_phone'])[-9:]
         family = groups.setdefault(key if len(key) == 9 else f"student-{r['student_id']}", {
             'parent_phone': r['parent_phone'], 'students': [],
-            'remaining': Decimal('0'), 'overdue': Decimal('0'),
+            'remaining': Decimal('0'), 'overdue': Decimal('0'), 'waiting': Decimal('0'),
         })
         family['students'].append({k: r[k] for k in ('student_id', 'student_name', 'student_code', 'grade_level_name', 'class_name',
                                                     'remaining', 'overdue')})
         family['remaining'] += r['remaining']
         family['overdue'] += r['overdue']
+        family['waiting'] += r['waiting']
     return sorted(groups.values(), key=lambda f: (-f['overdue'], -f['remaining']))
 
 
@@ -1027,6 +1034,7 @@ class DashboardStatsView(views.APIView):
                 'month_expenses': Expense.objects.filter(  # their stages' when limited
                     voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),
                 ).aggregate(s=Sum('amount'))['s'] or Decimal('0'),
+                'waiting_transfers': transfers.waiting_totals(),
                 'recent_payments': PaymentSerializer(
                     payments.select_related(
                         'enrollment__student', 'enrollment__academic_year', 'receipt'

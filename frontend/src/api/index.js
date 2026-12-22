@@ -319,6 +319,24 @@ class ApiService {
         return this.request('/payments/', { method: 'POST', body: JSON.stringify(data) });
     }
 
+    /** Transfers not yet seen in the school's account (status: waiting or rejected). */
+    getPendingTransfers(status = 'waiting') {
+        return this.request(`/pending-transfers/?status=${status}`);
+    }
+
+    /** Record a transfer as waiting: no receipt, and the balance stays. */
+    holdTransfer(data) {
+        return this.request('/pending-transfers/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    confirmTransfer(id) {
+        return this.request(`/pending-transfers/${id}/confirm/`, { method: 'POST' });
+    }
+
+    rejectTransfer(id, reason) {
+        return this.request(`/pending-transfers/${id}/reject/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
     createCharge(data) {
         return this.request('/charges/', { method: 'POST', body: JSON.stringify(data) });
     }

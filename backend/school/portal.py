@@ -482,6 +482,11 @@ class PortalFeesView(PortalView):
                     'method_display': r.payment.get_method_display(), 'paid_at': r.payment.paid_at,
                     'voided': r.payment.voided_at is not None,
                 } for r in receipts],
+                # Told apart from what is paid: the balance does not change until the school confirms.
+                'pending_transfers': [{
+                    'id': t.pk, 'amount': _money(t.amount), 'method_display': t.get_method_display(),
+                    'reference': t.reference, 'sent_on': t.sent_on,
+                } for t in chosen.pending_transfers.filter(decided_at__isnull=True)],
             },
         })
 

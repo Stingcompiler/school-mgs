@@ -12,7 +12,7 @@ from rest_framework import serializers
 
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, FeePlan, FeePlanItem,
-    GradeLevel, Payment, Receipt, Result, Section, StaffProfile, Stage, Student, SubjectResult,
+    GradeLevel, Payment, PendingTransfer, Receipt, Result, Section, StaffProfile, Stage, Student, SubjectResult,
     FEE_KINDS,
 )
 from .tenancy import current_school
@@ -455,14 +455,20 @@ class EnrollmentSerializer(serializers.ModelSerializer):
 
 class EnrollmentDetailSerializer(EnrollmentSerializer):
     charges = serializers.SerializerMethodField()
+    pending_transfers = serializers.SerializerMethodField()
 
     class Meta(EnrollmentSerializer.Meta):
-        fields = EnrollmentSerializer.Meta.fields + ['charges']
+        fields = EnrollmentSerializer.Meta.fields + ['charges', 'pending_transfers']
         read_only_fields = fields
 
     def get_charges(self, obj):
         charges = obj.charges.prefetch_related('allocations')
         return ChargeSerializer(charges, many=True).data
+
+    def get_pending_transfers(self, obj):
+        transfers = obj.pending_transfers.filter(decided_at__isnull=True)
+        return [{'id': t.pk, 'amount': money(t.amount), 'method_display': t.get_method_display(),
+                 'reference': t.reference, 'sent_on': t.sent_on} for t in transfers]
 
 
 class CloseEnrollmentSerializer(serializers.Serializer):
@@ -566,6 +572,36 @@ class PaymentSerializer(serializers.ModelSerializer):
                   'method', 'method_display', 'reference', 'notes', 'paid_at', 'receipt_id', 'receipt_no', 'voided_at',
                   'void_reason']
         read_only_fields = fields
+
+
+class PendingTransferSerializer(serializers.ModelSerializer):
+    student_id = serializers.IntegerField(source='enrollment.student_id', read_only=True)
+    student_name = serializers.CharField(source='enrollment.student.name', read_only=True)
+    student_code = serializers.CharField(source='enrollment.student.student_code', read_only=True)
+    parent_phone = serializers.CharField(source='enrollment.student.parent_phone', read_only=True)
+    class_name = serializers.CharField(source='enrollment.class_name', read_only=True)
+    academic_year_name = serializers.CharField(source='enrollment.academic_year.name', read_only=True)
+    method_display = serializers.CharField(source='get_method_display', read_only=True)
+    charge_description = serializers.CharField(source='charge.description', read_only=True, default='')
+    created_by = serializers.SerializerMethodField()
+    decided_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PendingTransfer
+        fields = ['id', 'enrollment', 'student_id', 'student_name', 'student_code', 'parent_phone', 'class_name',
+                  'academic_year_name', 'amount', 'method', 'method_display', 'reference', 'notes', 'sent_on',
+                  'charge_description', 'created_by', 'created_at', 'decided_by', 'decided_at', 'reject_reason']
+        read_only_fields = fields
+
+    @staticmethod
+    def _name(user):
+        return (user.get_full_name() or user.username) if user else ''
+
+    def get_created_by(self, obj):
+        return self._name(obj.created_by)
+
+    def get_decided_by(self, obj):
+        return self._name(obj.decided_by)
 
 
 class PaymentCreateSerializer(serializers.Serializer):
@@ -759,6 +795,7 @@ class StudentDetailSerializer(serializers.ModelSerializer):
             for enrollment in data['enrollments']:
                 enrollment.pop('charges', None)
                 enrollment.pop('totals', None)
+                enrollment.pop('pending_transfers', None)
         return data
 
     def get_receipts(self, obj):

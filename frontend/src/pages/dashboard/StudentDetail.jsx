@@ -112,7 +112,7 @@ function StudentDetail() {
             });
             return;
         }
-        loadStudent();
+        closeModalAndReload('حُفظ التحويل بانتظار التأكيد. أكّده من صفحة المالية بعد ظهوره في الحساب.');
     };
 
     const handleDeleteCharge = async (charge) => {
@@ -309,6 +309,15 @@ function StudentDetail() {
                             {canSeeFinance && (
                                 <>
                                     <FeeSummary totals={enrollment.totals} />
+                                    {enrollment.pending_transfers?.length > 0 && (
+                                        <div className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                            <p className="font-bold">بانتظار التأكيد، ولم يُخصم من المتبقي:</p>
+                                            {enrollment.pending_transfers.map((t) => (
+                                                <p key={t.id}>{formatMoney(t.amount)} ج.س · {t.method_display} <bdi dir="ltr" className="break-all">{t.reference}</bdi> · {formatDate(t.sent_on)}</p>
+                                            ))}
+                                            {canPay && <Link to="/dashboard/finance?tab=transfers" className="font-bold underline print:hidden">مراجعتها في المالية</Link>}
+                                        </div>
+                                    )}
                                     {Number(enrollment.totals.credit) > 0 && (
                                         <p className="text-sm text-accent-700 mb-3">مبلغ مدفوع لم يُخصَّص لمطالبة: {formatMoney(enrollment.totals.credit)} ج.س</p>
                                     )}
