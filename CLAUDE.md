@@ -7,7 +7,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
 
 ## Layout
 
-- `backend/` — Django 4.2 + DRF. One app, `school/`, split by area:
+- `backend/` — Django 5.2 LTS + DRF. One app, `school/`, split by area:
   `models.py`, `views.py` (staff dashboard API), `finance_views.py`,
   `exam_views.py`, `payroll.py`, `portal.py` (parent/student portal),
   `family_messages.py`, `page_views.py` (public school pages),
@@ -29,8 +29,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
 ## Commands
 
 ```bash
-# backend environment (from backend/): Python 3.12 like CI and the server;
-# Django 4.2 does not run on 3.14
+# backend environment (from backend/): Python 3.12 like CI and the server
 # (uv finds or downloads 3.12 itself; plain python3.12 is often not on PATH)
 uv venv --python 3.12 venv && uv pip install --python venv/bin/python -r requirements.txt -c constraints.txt
 

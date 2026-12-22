@@ -220,6 +220,18 @@ class SessionAfterPasswordChangeTests(Fixture):
         self.assertEqual(mine.post('/api/auth/refresh/').status_code, 200)  # gets fresh cookies
         self.assertEqual(other_device.post('/api/auth/refresh/').status_code, 401)
 
+    def test_a_password_saved_by_an_older_version_still_signs_in(self):
+        # A new Django version hashes with more rounds and renews an older
+        # hash at sign-in; the session made by that sign-in must survive it.
+        from django.contrib.auth.hashers import PBKDF2PasswordHasher
+        user, _ = self.make_user(StaffProfile.ROLE_FINANCE, 'veteran')
+        old = PBKDF2PasswordHasher().encode('pw-for-tests', 'x' * 22, iterations=600_000)
+        User.objects.filter(pk=user.pk).update(password=old)
+        client = self.sign_in('veteran')
+        user.refresh_from_db()
+        self.assertNotEqual(user.password, old)
+        self.assertEqual(client.post('/api/auth/refresh/').status_code, 200)
+
 
 class NotSentBackendTests(TestCase):
     def test_a_server_without_smtp_logs_who_not_the_link(self):

@@ -164,7 +164,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='academicyear',
-            constraint=models.CheckConstraint(check=models.Q(('end_date__gt', models.F('start_date'))), name='academic_year_end_after_start'),
+            constraint=models.CheckConstraint(condition=models.Q(('end_date__gt', models.F('start_date'))), name='academic_year_end_after_start'),
         ),
         migrations.AddField(
             model_name='receipt',
@@ -185,6 +185,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='charge',
-            constraint=models.CheckConstraint(check=models.Q(('discount__lte', models.F('amount'))), name='charge_discount_not_above_amount'),
+            constraint=models.CheckConstraint(condition=models.Q(('discount__lte', models.F('amount'))), name='charge_discount_not_above_amount'),
         ),
     ]
