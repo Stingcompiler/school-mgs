@@ -145,6 +145,28 @@ def students(rows, year, user, with_money):
     return _response(book, f'الطلاب {year.name}' if year else 'الطلاب')
 
 
+def certificate_candidates(rows, grade, year):
+    """A certificate grade's list with every student's papers, registration and seat number."""
+    genders, tracks = dict(Student.GENDERS), dict(Student.SPECIALIZATIONS)
+    columns = [('م', 6), ('اسم الطالب', 34), ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16),
+               ('رقم الوثيقة', 20)]
+    columns += [('التخصص', 10)] if grade.has_specialization else []
+    columns += [('الفصل', 10), ('كود الطالب', 14), ('المدرسة السابقة', 24), ('هاتف ولي الأمر', 16),
+                ('تاريخ التسجيل', 13), ('رقم الجلوس', 16), ('مركز الامتحان', 28), ('ينقصه', 36)]
+
+    def line(n, r):
+        row = [n, r['name'], genders.get(r['gender'], ''), r['birth_date'], r['id_document'] if r['id_number'] else '',
+               r['id_number']]
+        if grade.has_specialization:
+            row.append('' if r['track'] == 'Gen' else tracks[r['track']])
+        return row + [r['section'], r['code'], r['previous_school'], r['parent_phone'], r['registered_on'],
+                      r['seat_number'], r['center'], '، '.join(student_identity.LABELS[m] for m in r['missing'])]
+
+    book = Workbook(write_only=True)
+    _sheet(book, 'مرشحو الشهادة', columns, (line(n, r) for n, r in enumerate(rows, start=1)))
+    return _response(book, f'مرشحو الشهادة {grade.name} {year.name}')
+
+
 def import_template(grades):
     """
     The empty file a school fills in to add its students (student_import.py).

@@ -14,7 +14,7 @@ from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
 from .models import (
-    AcademicYear, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
+    AcademicYear, CertificateCandidate, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
     PaymentAllocation, PendingTransfer, Receipt, School, Section,
 )
 
@@ -106,6 +106,10 @@ def change_enrollment_grade(enrollment, grade_level, specialization, user=None, 
             raise ValidationError({
                 'grade_level': 'لا يمكن تغيير الصف بعد تسجيل مدفوعات لهذا العام. '
                                'عدّل المطالبات المالية من شاشة الطالب بدلاً من ذلك.'
+            })
+        if CertificateCandidate.objects.filter(enrollment=enrollment).exists():
+            raise ValidationError({
+                'grade_level': 'سُجّل الطالب لامتحان الشهادة في صفه الحالي. ألغِ تسجيله من «مرشحو الشهادات» أولاً.'
             })
         enrollment.charges.all().delete()
         enrollment.grade_level = grade_level

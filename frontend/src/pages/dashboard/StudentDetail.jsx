@@ -280,6 +280,12 @@ function StudentDetail() {
                                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[enrollment.status] || ''}`}>
                                         {enrollment.status_display}
                                     </span>
+                                    {(enrollment.certificate?.registered_on || enrollment.certificate?.seat_number) && (
+                                        <p className="text-sm text-gray-700 mt-2">
+                                            امتحان الشهادة: {enrollment.certificate.seat_number ? <>رقم الجلوس <bdi className="font-bold">{enrollment.certificate.seat_number}</bdi></> : 'سُجّل، ولم يصل رقم الجلوس'}
+                                            {enrollment.certificate.center && ` · المركز: ${enrollment.certificate.center}`}
+                                        </p>
+                                    )}
                                     {enrollment.notes && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
                                 </div>
                                 <div className="flex flex-wrap gap-2 print:hidden">

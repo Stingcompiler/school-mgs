@@ -391,6 +391,29 @@ class Enrollment(models.Model):
         }
 
 
+class CertificateCandidate(models.Model):
+    """
+    A student's entry for their grade's certificate exam: the day the school
+    registered them with the authority, then the seat number and centre it
+    sent back (certificates.py). No row: nothing recorded yet.
+    """
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
+
+    enrollment = models.OneToOneField(Enrollment, on_delete=models.PROTECT, related_name='certificate')
+    registered_on = models.DateField(null=True, blank=True)
+    seat_number = models.CharField(max_length=30, blank=True)
+    center = models.CharField(max_length=150, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.enrollment} - {self.seat_number}'
+
+
 FEE_KINDS = [
     ('tuition', 'رسوم دراسية'),
     ('registration', 'رسوم تسجيل'),
@@ -1592,6 +1615,7 @@ for _model, _scope in {
     GradeLevel: _by_path('school_stage'),
     Section: _by_path('grade_level__school_stage'),
     Enrollment: _by_path('grade_level__school_stage'),
+    CertificateCandidate: _by_path('enrollment__grade_level__school_stage'),
     FeePlan: _by_path('grade_level__school_stage'),
     FeePlanItem: _by_path('plan__grade_level__school_stage'),
     Charge: _by_path('enrollment__grade_level__school_stage'),

@@ -22,6 +22,7 @@ FIELDS = ('id_document', 'id_number', 'birth_date', 'gender', 'previous_school')
 # and register them for exams do.
 ID_NUMBER_ROLES = (StaffProfile.ROLE_ADMIN, StaffProfile.ROLE_REGISTRAR, StaffProfile.ROLE_ACADEMIC)
 MIN_AGE, MAX_AGE = 2, 80
+LABELS = {'id_number': 'رقم الوثيقة', 'birth_date': 'تاريخ الميلاد', 'gender': 'الجنس', 'specialization': 'التخصص'}
 
 
 def sees_id_number(user):
@@ -73,6 +74,14 @@ def validate_identity(attrs, instance, school):
             {'id_number': f'هذا الرقم مسجل باسم {who}. راجع الرقم، أو ابحث إن كان الطالب مسجلاً مرتين.'})
 
 
+def missing_fields(enrollment):
+    """What this student's file lacks of what the certificate exams ask for."""
+    missing = [field for field in ('id_number', 'birth_date', 'gender') if not getattr(enrollment.student, field)]
+    if enrollment.grade_level.has_specialization and enrollment.specialization == 'Gen':
+        missing.append('specialization')
+    return missing
+
+
 def missing_data(year):
     """Students enrolled in `year` whose exam data is incomplete, by grade (highest first)."""
     if year is None:
@@ -88,15 +97,12 @@ def missing_data(year):
         entry = grades.setdefault(grade.pk, {
             'id': grade.pk, 'name': grade.name, 'has_specialization': grade.has_specialization, 'students': [],
         })
-        missing = [field for field in ('id_number', 'birth_date', 'gender') if not getattr(student, field)]
-        if grade.has_specialization and enrollment.specialization == 'Gen':
-            missing.append('specialization')
         entry['students'].append({
             'id': student.pk, 'name': student.name, 'student_code': student.student_code,
             'parent_phone': student.parent_phone,
             'id_document': student.id_document, 'id_number': student.id_number,
             'birth_date': student.birth_date, 'gender': student.gender,
-            'specialization': enrollment.specialization, 'missing': missing,
+            'specialization': enrollment.specialization, 'missing': missing_fields(enrollment),
             'section_name': enrollment.section.name if enrollment.section else '',
         })
     return {'year': year.name, 'students': enrolled.count(), 'grades': list(grades.values())}

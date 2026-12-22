@@ -456,14 +456,19 @@ class EnrollmentSerializer(serializers.ModelSerializer):
 class EnrollmentDetailSerializer(EnrollmentSerializer):
     charges = serializers.SerializerMethodField()
     pending_transfers = serializers.SerializerMethodField()
+    certificate = serializers.SerializerMethodField()
 
     class Meta(EnrollmentSerializer.Meta):
-        fields = EnrollmentSerializer.Meta.fields + ['charges', 'pending_transfers']
+        fields = EnrollmentSerializer.Meta.fields + ['charges', 'pending_transfers', 'certificate']
         read_only_fields = fields
 
     def get_charges(self, obj):
         charges = obj.charges.prefetch_related('allocations')
         return ChargeSerializer(charges, many=True).data
+
+    def get_certificate(self, obj):
+        from .certificates import candidate_of
+        return candidate_of(obj)
 
     def get_pending_transfers(self, obj):
         transfers = obj.pending_transfers.filter(decided_at__isnull=True)

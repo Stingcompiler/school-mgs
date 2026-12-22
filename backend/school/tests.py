@@ -22,7 +22,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -4247,3 +4247,104 @@ class PortalPendingTransferTests(PortalFixture):
         self.client.post(f"/api/pending-transfers/{fees['pending_transfers'][0]['id']}/confirm/")
         fees = parent.get(f'/api/portal/students/{self.s1.pk}/fees/').data['enrollment']
         self.assertEqual((fees['pending_transfers'], fees['totals']['total_paid']), ([], f'{paid + 100000:.2f}'))
+
+
+class CertificateCandidateTests(PortalFixture):
+    """The certificate grade's list: missing papers, registration and seat numbers."""
+
+    def setUp(self):
+        super().setUp()
+        _, self.a = self.student('C1', self.g8)
+        _, self.b = self.student('C2', self.g8)
+
+    def list(self, client=None, grade=None, **extra):
+        return (client or self.client).get('/api/certificates/', {'grade': (grade or self.g8).pk, **extra})
+
+    def save(self, *rows, client=None):
+        return (client or self.client).post('/api/certificates/save/', {'students': [
+            {'enrollment': e.pk, **values} for e, values in rows]}, format='json')
+
+    def test_register_then_seat_numbers(self):
+        rows = {r['code']: r for r in self.list().data['students']}
+        self.assertEqual(rows['C1']['missing'], ['id_number', 'birth_date', 'gender', 'specialization'])
+        self.assertTrue(rows['C1']['short_name'])
+        self.assertIsNone(rows['C1']['registered_on'])
+        today = timezone.localdate().isoformat()
+        self.assertEqual(self.save((self.a, {'registered_on': today}), (self.b, {'registered_on': today})).status_code, 200)
+        res = self.save((self.a, {'seat_number': ' ١٢ ٣٤ '}), (self.b, {'center': 'مدرسة النهضة'}))
+        self.assertEqual(res.data, {'saved': 2})
+        rows = {r['code']: r for r in self.list().data['students']}
+        self.assertEqual((str(rows['C1']['registered_on']), rows['C1']['seat_number']), (today, '1234'))
+        self.assertEqual((str(rows['C2']['registered_on']), rows['C2']['center']), (today, 'مدرسة النهضة'))
+        shown = self.client.get(f'/api/students/{self.a.student_id}/').data['enrollments'][0]
+        self.assertEqual(shown['certificate']['seat_number'], '1234')
+        # Cleared: nothing is left of it.
+        self.save((self.a, {'registered_on': None, 'seat_number': '', 'center': ''}))
+        self.assertFalse(CertificateCandidate.objects.filter(enrollment=self.a).exists())
+
+    def test_a_seat_number_belongs_to_one_student(self):
+        self.save((self.a, {'seat_number': '10'}), (self.b, {'seat_number': '11'}))
+        res = self.save((self.b, {'seat_number': '١٠'}))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('Student C1', res.data['error'])
+        self.assertEqual(CertificateCandidate.objects.get(enrollment=self.b).seat_number, '11')
+        # Two numbers entered the wrong way round are swapped in one save.
+        self.assertEqual(self.save((self.a, {'seat_number': '11'}), (self.b, {'seat_number': '10'})).status_code, 200)
+        _, primary = self.student('C3', self.g6)  # another certificate has its own numbers
+        self.assertEqual(self.save((primary, {'seat_number': '10'})).status_code, 200)
+
+    def test_refused_input(self):
+        tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        for rows in ([(self.a, {'registered_on': tomorrow})], [(self.a, {'registered_on': 'x'})], [],
+                     [(self.a, {'seat_number': '1'}), (self.a, {'seat_number': '2'})]):
+            self.assertEqual(self.save(*rows).status_code, 400, rows)
+        self.assertFalse(CertificateCandidate.objects.exists())
+        for grade in ('', 'x', 999999):
+            self.assertEqual(self.client.get('/api/certificates/', {'grade': grade}).status_code, 400)
+        self.assertEqual(self.client.post('/api/certificates/save/', {'students': 'x'}, format='json').status_code, 400)
+
+    def test_registration_holds_the_student_in_place(self):
+        self.save((self.a, {'registered_on': timezone.localdate().isoformat()}))
+        self.assertEqual(self.client.delete(f'/api/students/{self.a.student_id}/').status_code, 409)
+        res = self.client.patch(f'/api/students/{self.a.student_id}/', {'grade_level': self.g7.pk}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('الشهادة', str(res.data))
+        Enrollment.objects.filter(pk=self.b.pk).update(status=Enrollment.STATUS_WITHDRAWN)
+        self.assertEqual([r['code'] for r in self.list().data['students']], ['C1'])
+
+    def test_excel_file(self):
+        Student.objects.filter(pk=self.a.student_id).update(id_number='0123', gender='f', birth_date='2009-05-01')
+        self.save((self.a, {'seat_number': '0077'}))
+        res = self.client.get('/api/certificates/export/', {'grade': self.g8.pk})
+        rows = read_workbook(res)['مرشحو الشهادة']
+        self.assertEqual(column(rows, 'رقم الوثيقة')[0], '0123')
+        self.assertEqual(column(rows, 'رقم الجلوس')[0], '0077')
+        self.assertEqual(column(rows, 'ينقصه')[0], 'التخصص')
+
+    def test_roles_stages_and_schools(self):
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER):
+            client = self.make_user(role)[1]
+            self.assertEqual(self.list(client).status_code, 403)
+            self.assertEqual(self.save((self.a, {'seat_number': '1'}), client=client).status_code, 403)
+        self.assertEqual(self.list(self.make_user(StaffProfile.ROLE_ACADEMIC)[1]).status_code, 200)
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        for client in (limited, other):
+            self.assertEqual(self.list(client).status_code, 400)
+            self.assertEqual(client.get('/api/certificates/export/', {'grade': self.g8.pk}).status_code, 400)
+            self.assertEqual(self.save((self.a, {'seat_number': '1'}), client=client).status_code, 400)
+        self.assertEqual(self.platform.get('/api/certificates/').status_code, 403)
+
+    def test_parent_sees_registration_and_seat_number(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        mine = lambda: next(s for s in parent.get('/api/portal/me/').data['students'] if s['id'] == self.s1.pk)
+        self.assertIsNone(mine()['certificate'])
+        self.save((self.s1.enrollments.get(), {'seat_number': '55', 'center': 'مركز بحري'}))
+        self.assertEqual((mine()['certificate']['seat_number'], mine()['certificate']['center']), ('55', 'مركز بحري'))

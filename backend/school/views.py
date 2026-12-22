@@ -609,7 +609,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         )
         if has_history:
             return Response(
-                {'error': 'لا يمكن حذف طالب له مدفوعات أو درجات مسجلة.'},
+                {'error': 'لا يمكن حذف طالب له مدفوعات أو تحويلات أو درجات أو تسجيل لامتحان الشهادة.'},
                 status=status.HTTP_409_CONFLICT
             )
         try:
@@ -620,7 +620,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 student.delete()
         except ProtectedError:
             return Response(
-                {'error': 'لا يمكن حذف طالب له مدفوعات أو درجات مسجلة.'},
+                {'error': 'لا يمكن حذف طالب له مدفوعات أو تحويلات أو درجات أو تسجيل لامتحان الشهادة.'},
                 status=status.HTTP_409_CONFLICT
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
