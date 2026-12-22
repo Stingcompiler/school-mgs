@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { FileText, BookOpen, Plus, Trash2 } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../../components/common/LoadError';
+import ExportButton from '../../components/common/ExportButton';
 import { useAuth } from '../../context/AuthContext';
 import {
     EXAM_KINDS, EXAM_STATUS_STYLES, SPEC_LABELS, errorText, formatDate, formatMark, smallInputClass,
@@ -102,8 +103,10 @@ function ExamList({ notify }) {
                     <option value="approved">معتمد</option>
                     <option value="published">منشور</option>
                 </select>
+                <span className="mr-auto" />
+                <ExportButton load={() => api.download('/exams/', { year, grade, status })} disabled={loading || exams.length === 0} />
                 {canManage && (
-                    <button data-write onClick={() => setShowForm((v) => !v)} className="mr-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
+                    <button data-write onClick={() => setShowForm((v) => !v)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                         <Plus className="w-4 h-4" /> امتحان جديد
                     </button>
                 )}

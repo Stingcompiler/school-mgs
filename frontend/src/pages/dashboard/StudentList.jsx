@@ -4,6 +4,7 @@ import api from '../../api';
 import { Search, Plus, Eye, Trash2, ChevronRight, ChevronLeft } from 'lucide-react';
 import LoadError from '../../components/common/LoadError';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import ExportButton from '../../components/common/ExportButton';
 import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../lib/format';
 
@@ -47,6 +48,13 @@ function StudentList() {
         loadStudents();
     }, [currentPage, search, levelFilter, specFilter, yearFilter]);
 
+    const filters = () => ({
+        ...(search && { search }),
+        ...(levelFilter && { grade: levelFilter }),
+        ...(yearFilter && { year: yearFilter }),
+        ...(specFilter && { specialization: specFilter }),
+    });
+
     const loadStudents = async () => {
         const id = ++requestId.current;
         setLoadFailed(false);
@@ -55,12 +63,8 @@ function StudentList() {
             const params = {
                 page: currentPage,
                 limit: itemsPerPage, // Send limit to backend
+                ...filters(),
             };
-
-            if (search) params.search = search;
-            if (levelFilter) params.grade = levelFilter;
-            if (yearFilter) params.year = yearFilter;
-            if (specFilter) params.specialization = specFilter;
 
             const response = await api.getStudents(params);
 
@@ -154,8 +158,8 @@ function StudentList() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">الطلاب</h1>
                 </div>
-                {canAdd && (
-                    <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    {canAdd && <>
                         <Link data-write
                             to="/dashboard/students/new"
                             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium hover:opacity-90 transition-opacity"
@@ -166,8 +170,9 @@ function StudentList() {
                         <Link to="/dashboard/students/missing" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
                             بيانات ناقصة
                         </Link>
-                    </div>
-                )}
+                    </>}
+                    <ExportButton load={() => api.download('/students/', filters())} disabled={loading || students.length === 0} />
+                </div>
             </div>
 
             {/* Filters */}

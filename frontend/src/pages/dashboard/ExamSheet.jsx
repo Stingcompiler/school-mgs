@@ -4,6 +4,7 @@ import { ArrowRight, Printer, Save, Send, CheckCircle2, Globe, RotateCcw, Undo2,
 import api from '../../api';
 import { pendingScores, readDraft, writeDraft } from '../../lib/offline';
 import LoadError from '../../components/common/LoadError';
+import ExportButton from '../../components/common/ExportButton';
 import {
     ABSENT, EXEMPT, ExamEvents, ScoreChanges, SheetPrintHeader, SheetSignatures, cellText, keyOf, parseCell, wasOf,
 } from './exams/sheetParts';
@@ -298,6 +299,9 @@ function ExamSheet() {
                     <button onClick={() => window.print()} title="طباعة" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm">
                         <Printer className="w-4 h-4" />
                     </button>
+                    {/* The file holds what the server has: unsaved marks would be missing from it. */}
+                    <ExportButton load={() => api.download(`/exams/${id}/`)} disabled={dirtyKeys.length > 0}
+                        title={dirtyKeys.length ? 'احفظ الدرجات أولاً' : undefined} />
                     {isStaff && exam.status === 'draft' && (
                         <button data-write onClick={removeExam} title="حذف الامتحان" className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 text-red-600 text-sm">
                             <Trash2 className="w-4 h-4" />

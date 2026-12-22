@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FileText, Printer, Search } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
+import ExportButton from '../../../components/common/ExportButton';
 import { PAYMENT_METHODS, countOf, errorText, khartoumToday, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
 
 const RECEIPTS = ['إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً'];
@@ -102,9 +103,12 @@ export default function ReceiptsTab({ yearId }) {
                                     <FileText className="w-5 h-5 text-amber-600" aria-hidden />
                                     إيصالات {periodLabel}
                                 </h2>
-                                <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm text-gray-700 ring-1 ring-gray-200 print:hidden">
-                                    <Printer className="w-4 h-4" aria-hidden /> طباعة
-                                </button>
+                                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                                    <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">
+                                        <Printer className="w-4 h-4" aria-hidden /> طباعة
+                                    </button>
+                                    <ExportButton load={() => api.download('/receipts/', params())} disabled={receipts.length === 0} />
+                                </div>
                             </div>
                             <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                                 {summary.methods.map((m) => (

@@ -8,7 +8,7 @@ from .views import (
     LoginView, LogoutView, MeView, RefreshTokenView, PasswordResetRequestView, PasswordResetConfirmView,
     AcademicYearViewSet, GradeLevelViewSet, FeePlanViewSet, StaffUserViewSet, StageViewSet,
     StudentViewSet, EnrollmentViewSet, ChargeViewSet, PaymentViewSet, ReceiptViewSet,
-    ResultViewSet, ArrearsReportView, DashboardStatsView, ContactMessageViewSet, MySchoolsView, UpgradeRequestView,
+    ResultViewSet, ArrearsExportView, ArrearsReportView, DashboardStatsView, ContactMessageViewSet, MySchoolsView, UpgradeRequestView,
 )
 
 from .exam_views import (
@@ -111,6 +111,7 @@ urlpatterns = [
 
     # Reports
     path('reports/arrears/', ArrearsReportView.as_view(), name='report-arrears'),
+    path('reports/arrears/export/', ArrearsExportView.as_view(), name='report-arrears-export'),
     path('reports/cash-summary/', CashSummaryView.as_view(), name='report-cash-summary'),
     path('reports/stages/', StageReportView.as_view(), name='report-stages'),
     path('my-schools/', MySchoolsView.as_view(), name='my-schools'),

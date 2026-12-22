@@ -1,14 +1,19 @@
 import datetime
+import io
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
 from school import arabic, services
@@ -3561,3 +3566,149 @@ class CrossSchoolAuditTests(PortalFixture):
                                             format='json').status_code, 403)
         self.assertEqual(self.platform.post('/api/my-schools/upgrade/', {'phone': '0912345678'},
                                             format='json').status_code, 403)
+
+
+def read_workbook(response):
+    """{sheet name: rows} of a downloaded Excel file, as Excel would open it."""
+    book = load_workbook(io.BytesIO(response.content))
+    return {ws.title: [[c.value for c in row] for row in ws.iter_rows()] for ws in book}
+
+
+def column(rows, heading):
+    at = rows[0].index(heading)
+    return [row[at] for row in rows[1:]]
+
+
+class ExcelExportTests(Fixture):
+    """The Excel files hold what the account's own lists show, no more."""
+
+    def setUp(self):
+        super().setUp()
+        self.s1, self.e1 = self.student('P1', self.g6)
+        self.s2, self.e2 = self.student('S9', self.g8)
+        Student.objects.filter(pk=self.s1.pk).update(id_number='119900112233', birth_date=datetime.date(2015, 3, 2))
+        self.pay(self.e1, 100000)
+        self.pay(self.e2, 30000)
+
+    def get(self, url, client=None, **headers):
+        res = (client or self.client).get(url, **headers)
+        self.assertEqual(res.status_code, 200, getattr(res, 'data', res))
+        return res
+
+    def test_students_file_matches_the_list(self):
+        res = self.get('/api/students/export/')
+        self.assertIn('spreadsheetml', res['Content-Type'])
+        self.assertEqual(res['Cache-Control'], 'no-store')
+        self.assertIn("filename*=utf-8''", res['Content-Disposition'])
+        rows = read_workbook(res)['الطلاب']
+        self.assertEqual(column(rows, 'كود الطالب'), ['P1', 'S9'])  # by grade, youngest first
+        self.assertEqual(column(rows, 'هاتف ولي الأمر'), ['0912345678'] * 2)  # text: the leading zero stays
+        self.assertEqual(column(rows, 'رقم الوثيقة'), ['119900112233', None])
+        self.assertEqual(column(rows, 'تاريخ الميلاد')[0].date(), datetime.date(2015, 3, 2))
+        self.assertEqual(column(rows, 'المدفوع'), [100000, 30000])
+        self.assertEqual(column(rows, 'المتبقي'), [400000, 470000])
+        one = read_workbook(self.get(f'/api/students/export/?grade={self.g8.pk}'))['الطلاب']
+        self.assertEqual(column(one, 'كود الطالب'), ['S9'])
+        every = read_workbook(self.get('/api/students/export/?year=all'))['الطلاب']
+        self.assertEqual(column(every, 'المدفوع'), [100000, 30000])
+
+    def test_a_name_that_looks_like_a_formula_stays_text(self):
+        Student.objects.filter(pk=self.s1.pk).update(name='=HYPERLINK("http://x.test";"a")', address='a\x0bb')
+        book = load_workbook(io.BytesIO(self.get('/api/students/export/').content))
+        cell = book['الطلاب']['B2']
+        self.assertEqual((cell.data_type, cell.value), ('s', '=HYPERLINK("http://x.test";"a")'))
+
+    def test_columns_follow_the_role(self):
+        def heads(role):
+            return read_workbook(self.get('/api/students/export/', self.make_user(role)[1]))['الطلاب'][0]
+        academic, finance = heads(StaffProfile.ROLE_ACADEMIC), heads(StaffProfile.ROLE_FINANCE)
+        self.assertIn('رقم الوثيقة', academic)
+        self.assertNotIn('المتبقي', academic)
+        self.assertIn('المتبقي', finance)
+        self.assertNotIn('رقم الوثيقة', finance)
+
+    def test_who_may_download_what(self):
+        urls = ['/api/students/export/', '/api/receipts/export/', '/api/reports/arrears/export/', '/api/expenses/export/']
+        _, teacher = self.make_user(StaffProfile.ROLE_TEACHER)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        for url in urls:
+            self.assertEqual(teacher.get(url).status_code, 403, url)
+            self.assertEqual(self.platform.get(url).status_code, 403, url)
+            self.assertEqual(APIClient().get(url).status_code, 401, url)
+        for url in urls[1:]:
+            self.assertEqual(registrar.get(url).status_code, 403, url)
+        self.assertEqual(registrar.get(f'/api/exams/export/?year={self.y1.pk}').status_code, 403)
+
+    def test_another_school_and_other_stages_stay_out(self):
+        other = School.objects.create(name='مدرسة أخرى', slug='other-export')
+        owner = User.objects.create_user('other-owner', password='pw-for-tests')
+        StaffProfile.objects.create(user=owner, role=StaffProfile.ROLE_ADMIN, school=other)
+        theirs = APIClient()
+        theirs.force_authenticate(owner)
+        self.assertEqual(len(read_workbook(self.get('/api/students/export/?year=all', theirs))['الطلاب']), 1)
+        self.assertEqual(len(read_workbook(self.get('/api/receipts/export/', theirs))['الإيصالات']), 1)
+        self.assertEqual(theirs.get(f'/api/exams/export/?year={self.y1.pk}').status_code, 400)
+
+        manager, client = self.make_user(StaffProfile.ROLE_STAGE_MANAGER)
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        for url, sheet in (('/api/students/export/', 'الطلاب'), ('/api/receipts/export/', 'الإيصالات'),
+                           ('/api/reports/arrears/export/', 'حسب الطالب')):
+            self.assertEqual(column(read_workbook(self.get(url, client))[sheet], 'كود الطالب'), ['P1'], url)
+        viewed = self.get('/api/students/export/', HTTP_X_STAGE=str(self.g8.school_stage.pk))
+        self.assertEqual(column(read_workbook(viewed)['الطلاب'], 'كود الطالب'), ['S9'])
+
+    def test_voided_receipts_are_listed_apart_from_the_money_received(self):
+        payment = Payment.objects.get(enrollment=self.e2)
+        res = self.client.post(f'/api/payments/{payment.pk}/void/', {'reason': 'خطأ في المبلغ'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        book = read_workbook(self.get('/api/receipts/export/'))
+        named = self.get('/api/receipts/export/?from=2026-01-01&to=2026-01-31')['Content-Disposition']
+        self.assertIn('الإيصالات من 2026-01-01 إلى 2026-01-31.xlsx', unquote(named))
+        rows = book['الإيصالات']
+        self.assertEqual(sum(v or 0 for v in column(rows, 'المبلغ')), 100000)
+        self.assertEqual(sum(v or 0 for v in column(rows, 'مبلغ ملغى')), 30000)
+        self.assertEqual(book['المجاميع'][-1], ['المجموع', 1, 100000])
+
+    def test_arrears_and_expenses(self):
+        book = read_workbook(self.get('/api/reports/arrears/export/'))
+        self.assertEqual(sorted(column(book['حسب الطالب'], 'المتبقي')), [400000, 470000])
+        self.assertEqual(book['حسب الأسرة'][1][1:4:2], [2, 870000])  # one phone, two children
+        category = ExpenseCategory.objects.create(name='كهرباء ومياه للاختبار')
+        for amount in (500, 700):
+            Expense.objects.create(category=category, amount=amount, description='فاتورة', created_by=self.admin)
+        void = Expense.objects.get(amount=700)
+        self.client.post(f'/api/expenses/{void.pk}/void/', {'reason': 'مكرر'}, format='json')
+        rows = read_workbook(self.get('/api/expenses/export/'))['المصروفات']
+        self.assertEqual(sum(v or 0 for v in column(rows, 'المبلغ')), 500)
+
+    def test_exam_marks_and_a_teachers_own_subjects(self):
+        math, arabic_ = Subject.objects.create(name='رياضيات ت'), Subject.objects.create(name='عربي ت')
+        exam = Exam.objects.create(academic_year=self.y1, grade_level=self.g6, name='نهائي [1]/2', status='published')
+        es1 = ExamSubject.objects.create(exam=exam, subject=math, max_score=100, pass_score=50)
+        es2 = ExamSubject.objects.create(exam=exam, subject=arabic_, max_score=50, pass_score=25)
+        Score.objects.create(exam_subject=es1, enrollment=self.e1, score=Decimal('80.50'))
+        Score.objects.create(exam_subject=es2, enrollment=self.e1, status=Score.ABSENT)
+        book = read_workbook(self.get(f'/api/exams/export/?year={self.y1.pk}'))
+        self.assertEqual(book['الامتحانات'][1][1], 'نهائي [1]/2')
+        rows = list(book.values())[1]
+        self.assertEqual(rows[0][:5], ['كود الطالب', 'اسم الطالب', 'رياضيات ت من 100', 'عربي ت من 50', 'المجموع'])
+        self.assertEqual(rows[1][2:8], [80.5, 'غائب', 80.5, 150, 53.67, 'راسب'])
+
+        teacher, client = self.make_user(StaffProfile.ROLE_TEACHER)
+        self.assertEqual(client.get(f'/api/exams/{exam.pk}/export/').status_code, 404)
+        TeacherAssignment.objects.create(user=teacher, grade_level=self.g6, subject=math)
+        rows = list(read_workbook(self.get(f'/api/exams/{exam.pk}/export/', client)).values())[1]
+        self.assertEqual(rows[0], ['كود الطالب', 'اسم الطالب', 'رياضيات ت من 100'])
+        self.assertEqual(self.client.get('/api/exams/export/?year=x').status_code, 400)
+
+    def test_the_number_of_queries_does_not_grow_with_the_list(self):
+        def queries(url):
+            with CaptureQueriesContext(connection) as seen:
+                self.get(url)
+            return len(seen)
+        urls = ('/api/students/export/', '/api/students/export/?year=all', '/api/receipts/export/')
+        before = [queries(u) for u in urls]
+        for n in range(6):
+            _, e = self.student(f'Q{n}', self.g7)
+            self.pay(e, 1000)
+        self.assertEqual([queries(u) for u in urls], before)

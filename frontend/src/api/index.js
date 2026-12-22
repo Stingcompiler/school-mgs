@@ -7,6 +7,7 @@ import { canQueue, dataKey, enqueue, recall, remember } from '../lib/offline';
 const API_BASE = '/api';
 
 const OFFLINE_READ = 'لا يوجد اتصال بالإنترنت، ولم تُفتح هذه الصفحة على هذا الجهاز من قبل. اتصل بالإنترنت ثم أعد المحاولة.';
+const OFFLINE_FILE = 'تنزيل الملف يحتاج إلى اتصال بالإنترنت. أعد المحاولة عند عودة الاتصال.';
 const OFFLINE_WRITE = 'لا يوجد اتصال بالإنترنت. هذا الإجراء يُسجَّل في الخادم لحظة تنفيذه، فأعد المحاولة عند عودة الاتصال. (رصد الدرجات وحده يُحفظ على الجهاز ويُرسل لاحقاً.)';
 
 /**
@@ -19,6 +20,12 @@ function offlineError(message) {
     const error = new Error(message);
     error.offline = true;
     return error;
+}
+
+/** The Arabic file name the server gave a download (filename*=utf-8''...). */
+function downloadName(response) {
+    const encoded = /filename\*=utf-8''([^;]+)/i.exec(response.headers.get('Content-Disposition') || '');
+    return encoded ? decodeURIComponent(encoded[1]) : 'سبورة المقرن.xlsx';
 }
 
 // Auth calls are never read from or kept on the device, except "who am I",
@@ -57,8 +64,10 @@ class ApiService {
         Object.keys(config.headers).forEach((key) => config.headers[key] === undefined && delete config.headers[key]);
 
         const method = (config.method || 'GET').toUpperCase();
-        const reading = method === 'GET' && keepsCopy(endpoint);
-        const { fromQueue, queueAbout } = options;
+        const { fromQueue, queueAbout, file } = options;
+        // A downloaded file is never kept on the device by the app itself.
+        const reading = method === 'GET' && !file && keepsCopy(endpoint);
+        delete config.file;
         delete config.fromQueue;
         delete config.queueAbout;
 
@@ -110,6 +119,10 @@ class ApiService {
             return null;
         }
 
+        if (file && response.ok) {
+            return { blob: await response.blob(), filename: downloadName(response) };
+        }
+
         let data = null;
         try {
             data = await response.json();
@@ -139,7 +152,9 @@ class ApiService {
             enqueue(endpoint, method, config.body, config.headers, queueAbout);
             return { queued: true };
         }
-        throw offlineError(method === 'GET' ? OFFLINE_READ : OFFLINE_WRITE);
+        // A read that is not kept on the device: a downloaded file, or an account call.
+        if (method === 'GET') throw offlineError(keepsCopy(endpoint) ? OFFLINE_FILE : OFFLINE_READ);
+        throw offlineError(OFFLINE_WRITE);
     }
 
     extractError(data) {
@@ -225,6 +240,12 @@ class ApiService {
     getStudents(params = {}) {
         const query = new URLSearchParams(params).toString();
         return this.request(`/students/${query ? `?${query}` : ''}`);
+    }
+
+    // Excel files of the lists, with the same filters (see backend/school/exports.py)
+    download(endpoint, params = {}) {
+        const query = new URLSearchParams(params).toString();
+        return this.request(`${endpoint}export/${query ? `?${query}` : ''}`, { file: true });
     }
 
     getStudent(id) {

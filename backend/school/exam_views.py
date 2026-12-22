@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import exams as svc
+from . import exams as svc, exports
 from .models import (
     AcademicYear, Enrollment, Exam, ExamSubject, GradeSubject, Score, ScoreChange, Student,
     Subject, TeacherAssignment,
@@ -260,6 +260,7 @@ class ExamViewSet(viewsets.ModelViewSet):
     permission_classes = [RolePermission]
     role_map = {
         'list': EXAM_READERS, 'retrieve': EXAM_READERS, 'sheet': EXAM_READERS, 'scores': EXAM_READERS,
+        'export': EXAM_READERS, 'export_sheet': EXAM_READERS,
         'transition': EXAM_STAFF, 'changes': EXAM_STAFF, 'sync_subjects': EXAM_STAFF,
         '*': EXAM_STAFF,
     }
@@ -293,6 +294,28 @@ class ExamViewSet(viewsets.ModelViewSet):
             exam.subjects.all().delete()
             exam.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False)
+    def export(self, request):
+        """The filtered exams of one year as an Excel file, a sheet of marks each."""
+        wanted = request.query_params.get('year', '')
+        year = AcademicYear.objects.filter(pk=wanted).first() if wanted.isdecimal() else None
+        if year is None:
+            raise ValidationError({'year': 'اختر عاماً دراسياً.'})
+        exam_list = list(self.get_queryset())
+        if not exam_list:
+            raise ValidationError({'error': 'لا توجد امتحانات بهذه التصفية. غيّر الصف أو الحالة.'})
+        return exports.exam_marks(exam_list, f'نتائج {year.name}', self._visible_subjects())
+
+    @action(detail=True, url_path='export')
+    def export_sheet(self, request, pk=None):
+        exam = self.get_object()
+        name = f'{exam.name} {exam.grade_level.name} {exam.academic_year.name}'
+        return exports.exam_marks([exam], name, self._visible_subjects())
+
+    def _visible_subjects(self):
+        user = self.request.user
+        return (lambda exam: svc.subjects_user_can_enter(user, exam)) if get_role(user) == TEACHER else None
 
     @action(detail=True, methods=['get'])
     def sheet(self, request, pk=None):

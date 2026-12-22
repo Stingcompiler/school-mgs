@@ -17,3 +17,5 @@ py-vapid==1.9.6
 http_ece==1.2.1
 cryptography==51.0.1
 requests==2.34.2
+openpyxl==3.1.5
+et_xmlfile==2.0.0

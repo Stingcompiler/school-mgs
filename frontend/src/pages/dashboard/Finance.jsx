@@ -4,6 +4,7 @@ import api from '../../api';
 import { AlertTriangle } from 'lucide-react';
 import { errorText, formatMoney } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
+import ExportButton from '../../components/common/ExportButton';
 import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
 import { useAuth } from '../../context/AuthContext';
@@ -36,13 +37,15 @@ function Finance() {
         });
     }, [attempt]);
 
+    const arrearsFilters = { year: yearId, ...(gradeId ? { grade: gradeId } : {}) };
+
     useEffect(() => {
         // The receipts tab loads its own (by day, method and search).
         if (!yearId || tab !== 'arrears') return;
         setLoading(true);
         setError('');
         // "Nothing owed" is drawn only from data that loaded.
-        api.getArrears({ year: yearId, ...(gradeId ? { grade: gradeId } : {}) }).then(setArrears)
+        api.getArrears(arrearsFilters).then(setArrears)
             .catch((err) => setError(errorText(err, 'تعذر تحميل المتأخرات')))
             .finally(() => setLoading(false));
     }, [tab, yearId, gradeId, attempt]);
@@ -112,6 +115,7 @@ function Finance() {
                                     ))}
                                 </div>
                             )}
+                            {arrears?.rows.length > 0 && <ExportButton load={() => api.download('/reports/arrears/', arrearsFilters)} />}
                         </div>
                         {arrears?.rows.length > 0 && byFamily ? (
                             <ArrearsFamilies families={arrears.families} schoolName={schoolName} year={arrears.year} />
