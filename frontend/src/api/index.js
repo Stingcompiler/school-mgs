@@ -488,6 +488,25 @@ class ApiService {
     }
 
     // Classes (فصول) of a grade, and which students sit in each.
+    /** A day's classes and, for the office, its absent students. */
+    getAttendance(date) {
+        return this.request(`/attendance/?${new URLSearchParams({ date })}`);
+    }
+
+    getAttendanceSheet(grade, section, date) {
+        return this.request(`/attendance/sheet/?${new URLSearchParams({ grade, section: section || '', date })}`);
+    }
+
+    saveAttendance(date, students, label, link) {
+        return this.request('/attendance/save/', {
+            method: 'POST', body: JSON.stringify({ date, students }), queueAbout: { label, link },
+        });
+    }
+
+    followUpAbsence(id, data) {
+        return this.request(`/attendance/${id}/follow_up/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
     /** Certificate exam candidates of a grade. */
     getCertificates(grade, year) {
         return this.request(`/certificates/?${new URLSearchParams({ grade, ...(year && { year }) })}`);

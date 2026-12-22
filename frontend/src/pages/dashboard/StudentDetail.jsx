@@ -8,6 +8,7 @@ import { savedAtOf } from '../../lib/offline';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
+import AttendanceSummary from '../../components/students/AttendanceSummary';
 import PersonalInfoCard from '../../components/students/PersonalInfoCard';
 import FamilyPanel from '../../components/students/FamilyPanel';
 import TuitionDiscount from '../../components/students/TuitionDiscount';
@@ -286,6 +287,7 @@ function StudentDetail() {
                                             {enrollment.certificate.center && ` · المركز: ${enrollment.certificate.center}`}
                                         </p>
                                     )}
+                                    {enrollment.attendance && <div className="mt-2"><AttendanceSummary data={enrollment.attendance} /></div>}
                                     {enrollment.notes && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
                                 </div>
                                 <div className="flex flex-wrap gap-2 print:hidden">

@@ -7,8 +7,9 @@
  * another account signs in.
  *
  * Writing: only entries that are safe to send later are kept and sent when
- * the connection returns. A score is "set this student's mark to X", so
- * sending it twice gives the same result. Payments, receipts, enrolment and
+ * the connection returns. A score is "set this student's mark to X" (and
+ * attendance "set this student's day to X"), so sending it twice gives the
+ * same result. Payments, receipts, enrolment and
  * the rest are numbered or checked by the server at the moment they happen,
  * so they need a connection and say so.
  */
@@ -17,8 +18,8 @@ const DATA = 'school-data-v1';
 const QUEUE_KEY = 'offlineQueue';
 export const OFFLINE_EVENT = 'offlinestatechange';
 
-// Endpoints whose POST can wait: entering scores on an exam's grade sheet.
-const QUEUEABLE = [/^\/exams\/\d+\/scores\/$/];
+// Endpoints whose POST can wait: an exam's grade sheet and a class's daily register.
+const QUEUEABLE = [/^\/exams\/\d+\/scores\/$/, /^\/attendance\/save\/$/];
 export const canQueue = (endpoint) => QUEUEABLE.some((re) => re.test(endpoint));
 
 const hasCaches = () => typeof caches !== 'undefined';
@@ -106,6 +107,16 @@ export const pendingScores = (examId) => pending()
     .filter((i) => i.endpoint === `/exams/${examId}/scores/` && !i.error)
     .flatMap((i) => JSON.parse(i.body).scores);
 
+/** Attendance waiting for one day: {enrollment: status}. */
+export const pendingAttendance = (date) => Object.fromEntries(pending()
+    .filter((i) => i.endpoint === '/attendance/save/' && !i.error).map((i) => JSON.parse(i.body))
+    .filter((body) => body.date === date).flatMap((body) => body.students.map((s) => [s.enrollment, s.status])));
+
+/** What the server did not take from an entry it otherwise saved. */
+const notTaken = (result) => (result?.kept?.length
+    ? `حُفظ إلا هؤلاء، فقد سجّل غيرك لهم حالة أخرى وبقيت كما سجّلها: ${result.kept.join('، ')}.`
+    : result?.left_out ? 'حُفظ إلا من لم يعد في الفصل. راجع الكشف.' : undefined);
+
 export const discard = (id) => writeQueue(readQueue().filter((i) => i.id !== id));
 
 /** Send a refused entry again (after fixing what the server objected to). */
@@ -149,10 +160,12 @@ export function flush(api) {
     flushing = (async () => {
         for (const item of pending().filter((i) => !i.error)) {
             try {
-                await api.request(item.endpoint, {
+                const result = await api.request(item.endpoint, {
                     method: item.method, body: item.body, headers: item.headers, fromQueue: true,
                 });
-                writeQueue(readQueue().filter((i) => i.id !== item.id));
+                const error = notTaken(result);
+                writeQueue(error ? readQueue().map((i) => (i.id === item.id ? { ...i, error, partly: true } : i))
+                    : readQueue().filter((i) => i.id !== item.id));
             } catch (err) {
                 if (err.offline || err.message === 'Session expired') break;
                 const refused = err.status >= 400 && err.status < 500;

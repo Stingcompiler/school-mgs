@@ -22,7 +22,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Attendance, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -4348,3 +4348,149 @@ class CertificateCandidateTests(PortalFixture):
         self.assertIsNone(mine()['certificate'])
         self.save((self.s1.enrollments.get(), {'seat_number': '55', 'center': 'مركز بحري'}))
         self.assertEqual((mine()['certificate']['seat_number'], mine()['certificate']['center']), ('55', 'مركز بحري'))
+
+
+class AttendanceTests(PortalFixture):
+    """Daily registers, who may take them, and following up the absent."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        self.a1 = Section.objects.create(grade_level=self.g7, name='أ')
+        self.b1 = Section.objects.create(grade_level=self.g7, name='ب')
+        self.a, self.b, self.c = (self.student(code, self.g7)[1] for code in ('A1', 'A2', 'A3'))
+        Enrollment.objects.filter(pk__in=[self.a.pk, self.b.pk]).update(section=self.a1)
+        Enrollment.objects.filter(pk=self.c.pk).update(section=self.b1)
+        self.teacher, self.teacher_client = self.make_user(StaffProfile.ROLE_TEACHER)
+        TeacherAssignment.objects.create(user=self.teacher, grade_level=self.g7, section=self.a1,
+                                         subject=Subject.objects.create(name='مادة الحضور'))
+
+    def day(self, back=0):
+        return (self.today - datetime.timedelta(days=back)).isoformat()
+
+    def save(self, *rows, client=None, back=0):
+        return (client or self.client).post('/api/attendance/save/', {'date': self.day(back), 'students': [
+            {'enrollment': e.pk, 'status': status, **dict(zip(['was'], was))} for e, status, *was in rows]}, format='json')
+
+    def overview(self, client=None, **params):
+        return (client or self.client).get('/api/attendance/', params)
+
+    def test_teacher_records_own_class_only(self):
+        res = self.overview(self.teacher_client)
+        self.assertEqual([(c['section_name'], c['students'], c['recorded']) for c in res.data['classes']], [('أ', 2, 0)])
+        self.assertIsNone(res.data['absent'])
+        res = self.save((self.a, 'present'), (self.b, 'absent'), client=self.teacher_client)
+        self.assertEqual(res.data, {'saved': 2, 'kept': [], 'left_out': 0})
+        row = self.overview(self.teacher_client).data['classes'][0]
+        self.assertEqual((row['recorded'], row['absent'], row['late']), (2, 1, 0))
+        self.assertEqual(self.save((self.c, 'absent'), client=self.teacher_client).status_code, 400)
+        res = self.save((self.a, 'late'), (self.c, 'absent'), client=self.teacher_client)
+        self.assertEqual((res.data['saved'], res.data['left_out']), (1, 1))
+        self.assertFalse(Attendance.objects.filter(enrollment=self.c).exists())
+        sheet = lambda section: self.teacher_client.get(
+            '/api/attendance/sheet/', {'grade': self.g7.pk, 'section': section.pk})
+        self.assertEqual([s['status'] for s in sheet(self.a1).data['students']], ['late', 'absent'])
+        self.assertNotIn('0912345678', str(sheet(self.a1).data))
+        self.assertEqual(sheet(self.b1).status_code, 400)
+        pk = Attendance.objects.get(enrollment=self.b).pk
+        for call in (lambda: self.teacher_client.post(f'/api/attendance/{pk}/follow_up/', {'contact': 'reached'}),
+                     lambda: self.teacher_client.get('/api/attendance/export/')):
+            self.assertEqual(call().status_code, 403)
+
+    def test_days_that_may_be_recorded(self):
+        self.assertEqual(self.save((self.a, 'present'), back=-1).status_code, 400)
+        self.assertEqual(self.save((self.a, 'present'), back=(self.today - self.y1.start_date).days + 1).status_code, 400)
+        self.assertEqual(self.save((self.a, 'present'), client=self.teacher_client, back=7).status_code, 200)
+        self.assertEqual(self.save((self.a, 'absent'), client=self.teacher_client, back=8).status_code, 400)
+        self.assertEqual(self.save((self.a, 'absent'), back=8).status_code, 200)
+        self.assertEqual(self.overview(date='x').status_code, 400)
+        for body in ({'date': self.day(), 'students': 'x'}, {'date': self.day(), 'students': []},
+                     {'students': [{'enrollment': self.a.pk, 'status': 'present'}]},
+                     {'date': self.day(), 'students': [{'enrollment': self.a.pk, 'status': 'gone'}]}):
+            self.assertEqual(self.client.post('/api/attendance/save/', body, format='json').status_code, 400, body)
+        self.assertEqual(self.save((self.a, 'late'), (self.a, 'absent')).status_code, 400)
+
+    def test_a_late_upload_keeps_what_the_office_recorded(self):
+        self.save((self.a, 'excused'))
+        res = self.save((self.a, 'absent', None), (self.b, 'present', None), client=self.teacher_client)
+        self.assertEqual((res.data['saved'], res.data['kept']), (1, ['Student A1']))
+        self.assertEqual(Attendance.objects.get(enrollment=self.a).status, 'excused')
+        # Sent twice, the same register changes nothing.
+        self.assertEqual(self.save((self.b, 'present', None), client=self.teacher_client).data['kept'], [])
+        self.assertEqual(self.save((self.a, 'late', 'excused'), client=self.teacher_client).data['saved'], 1)
+        self.save((self.a, None), (self.b, None))
+        self.assertFalse(Attendance.objects.exists())
+
+    def test_absent_list_and_follow_up(self):
+        for back, status in ((4, 'absent'), (3, 'present'), (2, 'excused'), (1, 'absent'), (0, 'absent')):
+            self.save((self.a, status), (self.b, 'absent' if back == 0 else 'present'), back=back)
+        rows = self.overview().data['absent']
+        self.assertEqual([(r['code'], r['in_a_row'], r['total']) for r in rows], [('A1', 3, 4), ('A2', 1, 1)])
+        self.assertEqual(rows[0]['parent_phone'], '0912345678')
+        res = self.client.post(f"/api/attendance/{rows[0]['id']}/follow_up/",
+                               {'contact': 'reached', 'note': 'مريض', 'status': 'excused'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        row = self.overview().data['absent'][0]
+        self.assertEqual((row['status'], row['contact'], row['note'], row['contacted_by']),
+                         ('excused', 'reached', 'مريض', self.client.handler._force_user.username))
+        for body in ({'status': 'present'}, {'contact': 'x'}):
+            self.assertEqual(self.client.post(f"/api/attendance/{row['id']}/follow_up/", body, format='json').status_code, 400)
+        self.save((self.a, 'late'))
+        self.assertEqual(self.client.post(f"/api/attendance/{row['id']}/follow_up/", {'note': 'x'}).status_code, 400)
+        Enrollment.objects.filter(pk=self.b.pk).update(status=Enrollment.STATUS_WITHDRAWN)
+        self.assertEqual(self.overview().data['absent'], [])
+
+    def test_excel_file(self):
+        self.save((self.a, 'present'), (self.b, 'late'), back=1)
+        self.save((self.a, 'absent'), (self.b, 'present'))
+        book = read_workbook(self.client.get('/api/attendance/export/'))
+        rows = book['ملخص الحضور']
+        self.assertEqual(column(rows, 'كود الطالب'), ['A1', 'A2'])
+        self.assertEqual((column(rows, 'أيام مسجلة'), column(rows, 'غائب'), column(rows, 'متأخر')), ([2, 2], [1, 0], [0, 1]))
+        self.assertEqual(column(book['الغياب والتأخر'], 'الحالة'), ['متأخر', 'غائب'])
+        only_today = read_workbook(self.client.get('/api/attendance/export/', {'from': self.day(), 'to': self.day()}))
+        self.assertEqual(column(only_today['ملخص الحضور'], 'أيام مسجلة'), [1, 1])
+        self.assertEqual(self.client.get('/api/attendance/export/', {'from': self.day(), 'to': self.day(1)}).status_code, 400)
+
+    def test_roles_stages_and_schools(self):
+        self.save((self.a, 'absent'))
+        pk = Attendance.objects.get().pk
+        finance = self.make_user(StaffProfile.ROLE_FINANCE)[1]
+        self.assertEqual(self.overview(finance).status_code, 403)
+        self.assertEqual(self.save((self.a, 'present'), client=finance).status_code, 403)
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        with_year = User.objects.get(username='nile_admin')
+        nile = with_year.staff_profile.school
+        AcademicYear._base_manager.filter(school=nile).delete()
+        AcademicYear._base_manager.create(school=nile, name='n', start_date=self.y1.start_date,
+                                          end_date=self.y1.end_date, is_current=True)
+        other = APIClient()
+        other.force_authenticate(with_year)
+        for client in (limited, other):
+            data = self.overview(client).data
+            self.assertEqual((data['absent'], [c for c in data['classes'] if c['grade'] == self.g7.pk]), ([], []))
+            self.assertEqual(client.get('/api/attendance/sheet/', {'grade': self.g7.pk, 'section': self.a1.pk}).status_code, 400)
+            self.assertEqual(self.save((self.a, 'present'), client=client).status_code, 400)
+            self.assertEqual(client.post(f'/api/attendance/{pk}/follow_up/', {'note': 'x'}).status_code, 400)
+            self.assertEqual(column(read_workbook(client.get('/api/attendance/export/'))['ملخص الحضور'], 'كود الطالب'), [])
+        self.assertEqual(self.overview(self.platform).status_code, 403)
+
+    def test_student_page_and_parent_portal(self):
+        parent, _ = self.activate_portal(self.issue(self.s1))
+        mine = lambda: next(s for s in parent.get('/api/portal/me/').data['students'] if s['id'] == self.s1.pk)
+        self.assertIsNone(mine()['attendance'])
+        enrollment = self.s1.enrollments.get()
+        self.save((enrollment, 'present'), back=1)
+        self.save((enrollment, 'absent'))
+        Attendance.objects.filter(status='absent').update(note='ملاحظة للإدارة')
+        shown = mine()['attendance']
+        self.assertEqual((shown['recorded'], shown['absent'], shown['today'], len(shown['last'])), (2, 1, 'absent', 1))
+        self.assertNotIn('ملاحظة', str(shown))
+        page = self.client.get(f'/api/students/{self.s1.pk}/').data['enrollments'][0]
+        self.assertEqual(page['attendance']['absent'], 1)

@@ -22,7 +22,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import exams, student_identity, student_import
-from .models import Charge, Payment, PaymentAllocation, Score, Student
+from .models import Attendance, Charge, Payment, PaymentAllocation, Score, Student
 from .serializers import _current_enrollment
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -165,6 +165,24 @@ def certificate_candidates(rows, grade, year):
     book = Workbook(write_only=True)
     _sheet(book, 'مرشحو الشهادة', columns, (line(n, r) for n, r in enumerate(rows, start=1)))
     return _response(book, f'مرشحو الشهادة {grade.name} {year.name}')
+
+
+def attendance(students, away, period):
+    """`students` is (enrollment, counts) pairs; `away` the records of anyone not simply present."""
+    statuses, contacts = dict(Attendance.STATUSES), dict(Attendance.CONTACTS)
+    book = Workbook(write_only=True)
+    _sheet(book, 'ملخص الحضور', [
+        ('كود الطالب', 14), ('اسم الطالب', 34), ('الصف', 26), ('أيام مسجلة', 12), ('حاضر', 9), ('متأخر', 9),
+        ('غائب', 9), ('غائب بعذر', 11),
+    ], ([e.student.student_code, e.student.name, e.class_name, n['recorded'], n['present'], n['late'], n['absent'],
+         n['excused']] for e, n in students))
+    _sheet(book, 'الغياب والتأخر', [
+        ('التاريخ', 13), ('كود الطالب', 14), ('اسم الطالب', 34), ('الصف', 26), ('الحالة', 12), ('ولي الأمر', 26),
+        ('هاتف ولي الأمر', 16), ('الاتصال بالأسرة', 16), ('السبب أو الملاحظة', 40),
+    ], ([r.date, r.enrollment.student.student_code, r.enrollment.student.name, r.enrollment.class_name,
+         statuses[r.status], r.enrollment.student.parent_name, r.enrollment.student.parent_phone,
+         contacts.get(r.contact, ''), r.note] for r in away))
+    return _response(book, 'الحضور', period)
 
 
 def import_template(grades):
