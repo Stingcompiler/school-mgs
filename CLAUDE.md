@@ -10,7 +10,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
 - `backend/` — Django 5.2 LTS + DRF. One app, `school/`, split by area:
   `models.py`, `views.py` (staff dashboard API), `finance_views.py`,
   `exam_views.py`, `payroll.py`, `portal.py` (parent/student portal),
-  `family_messages.py`, `page_views.py` (public school pages),
+  `section_views.py` (classes inside a grade), `family_messages.py`, `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and
   `operator_auth.py` (the platform operator), `exports.py` (Excel files of the
   lists), `tenancy.py`, `permissions.py`.

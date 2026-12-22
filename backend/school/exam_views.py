@@ -4,7 +4,7 @@ API for subjects, exams, score entry, the review workflow and report cards.
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Count
 from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -12,10 +12,11 @@ from rest_framework.response import Response
 
 from . import exams as svc, exports
 from .models import (
-    AcademicYear, Enrollment, Exam, ExamSubject, GradeSubject, Score, ScoreChange, Student,
+    AcademicYear, Enrollment, Exam, ExamSubject, GradeSubject, Score, Section, ScoreChange, Student,
     Subject, TeacherAssignment,
 )
 from .serializers import unique_in_school
+from .services import validate_section
 from .tenancy import current_school
 from .permissions import ACADEMIC, ADMIN, ALL_ROLES, REGISTRAR, TEACHER, RolePermission, get_role
 
@@ -74,10 +75,12 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
     user_name = serializers.SerializerMethodField()
     subject_name = serializers.CharField(source='subject.name', read_only=True)
     grade_name = serializers.CharField(source='grade_level.name', read_only=True)
+    section_name = serializers.CharField(source='section.name', read_only=True, default='')
 
     class Meta:
         model = TeacherAssignment
-        fields = ['id', 'user', 'user_name', 'grade_level', 'grade_name', 'subject', 'subject_name']
+        fields = ['id', 'user', 'user_name', 'grade_level', 'grade_name', 'section', 'section_name', 'subject',
+                  'subject_name']
         validators = []
 
     def get_user_name(self, obj):
@@ -87,10 +90,15 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
         profile = getattr(attrs['user'], 'staff_profile', None)
         if get_role(attrs['user']) != TEACHER or profile is None or profile.school_id != current_school().pk:
             raise ValidationError({'user': 'اختر حساباً بصلاحية «معلم».'})
-        if TeacherAssignment.objects.filter(
-            user=attrs['user'], grade_level=attrs['grade_level'], subject=attrs['subject'],
-        ).exists():
+        section = validate_section(attrs['grade_level'], attrs.get('section'))
+        given = TeacherAssignment.objects.filter(
+            user=attrs['user'], grade_level=attrs['grade_level'], subject=attrs['subject'])
+        if given.filter(section=section).exists():
             raise ValidationError('هذا التكليف موجود مسبقاً.')
+        if section and given.filter(section__isnull=True).exists():
+            raise ValidationError('المعلم مكلّف بهذه المادة في كل فصول الصف. ألغِ ذلك التكليف أولاً لتحدد فصولاً بعينها.')
+        if section is None and given.exists():
+            raise ValidationError('المعلم مكلّف بهذه المادة في فصول من هذا الصف. ألغِ تكليفات الفصول أولاً لتكلّفه بالصف كله.')
         if not GradeSubject.objects.filter(grade_level=attrs['grade_level'], subject=attrs['subject']).exists():
             raise ValidationError({'subject': 'هذه المادة ليست من مواد الصف؛ أضفها لمواد الصف أولاً.'})
         return attrs
@@ -193,8 +201,8 @@ class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, m
     serializer_class = TeacherAssignmentSerializer
 
     def get_queryset(self):
-        qs = TeacherAssignment.objects.select_related('user', 'subject', 'grade_level').order_by(
-            'user__username', 'grade_level__order', 'subject__order')
+        qs = TeacherAssignment.objects.select_related('user', 'subject', 'grade_level', 'section').order_by(
+            'user__username', 'grade_level__order', 'section__name', 'subject__order')
         if get_role(self.request.user) == TEACHER:
             qs = qs.filter(user=self.request.user)
         return qs
@@ -208,31 +216,38 @@ class TeacherAssignmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, m
         year = AcademicYear.get_current()
         rows = {}
         for a in TeacherAssignment.objects.filter(user=request.user).select_related(
-                'grade_level__school_stage', 'subject').order_by('grade_level__order', 'subject__order'):
+                'grade_level__school_stage', 'subject', 'section').order_by(
+                'grade_level__order', 'section__name', 'subject__order'):
             g = a.grade_level
-            row = rows.setdefault(g.pk, {
-                'grade': g.pk, 'grade_name': g.name,
+            row = rows.setdefault((g.pk, a.section_id), {
+                'grade': g.pk, 'section': a.section_id,
+                'grade_name': f'{g.name} ({a.section.name})' if a.section else g.name,
                 'stage_name': g.school_stage.name if g.school_stage_id else '', 'subjects': [], 'students': [], 'open_exams': [],
             })
             row['subjects'].append(a.subject.name)
+            row.setdefault('_subjects', set()).add(a.subject_id)
         if year and rows:
-            # Match the subject and grade together, including teachers assigned to several grades.
-            assignment = TeacherAssignment.objects.filter(user=request.user, subject_id=OuterRef('subject_id'),
-                                                          grade_level_id=OuterRef('exam__grade_level_id'))
-            open_exams = (ExamSubject.objects.filter(exam__academic_year=year, exam__status=Exam.STATUS_DRAFT)
-                          .filter(Exists(assignment)).order_by('-exam__created_at', '-exam_id')
-                          .values_list('exam__grade_level_id', 'exam_id', 'exam__name').distinct())
-            for grade_id, exam_id, name in open_exams:
-                if grade_id in rows:
-                    rows[grade_id]['open_exams'].append({'id': exam_id, 'name': name})
-            enrollments = Enrollment.objects.filter(academic_year=year, grade_level__in=rows).exclude(
-                status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED],
-            ).select_related('student', 'grade_level').order_by('student__name')
-            for e in enrollments:
-                rows[e.grade_level_id]['students'].append({
+            open_exams = {}
+            for grade, subject, pk, name in ExamSubject.objects.filter(
+                    exam__academic_year=year, exam__status=Exam.STATUS_DRAFT,
+                    exam__grade_level__in={grade for grade, _ in rows},
+            ).order_by('-exam__created_at', '-exam_id').values_list(
+                    'exam__grade_level_id', 'subject_id', 'exam_id', 'exam__name'):
+                open_exams.setdefault((grade, pk, name), set()).add(subject)
+            enrollments = list(svc.taught_by(request.user, Enrollment.objects.filter(academic_year=year)).exclude(
+                status__in=svc.EXCLUDED_STATUSES,
+            ).select_related('student', 'grade_level', 'section').order_by('student__name'))
+            for (grade, section), row in rows.items():
+                # Only the exams that include a subject they teach in this class.
+                row['open_exams'] = [{'id': pk, 'name': name} for (g, pk, name), subjects in open_exams.items()
+                                     if g == grade and subjects & row['_subjects']]
+                row['students'] = [{
                     'name': e.student.name, 'code': e.student.student_code,
                     'track': e.get_specialization_display() if e.grade_level.has_specialization else '',
-                })
+                    'section': e.section.name if e.section and section is None else '',
+                } for e in enrollments if e.grade_level_id == grade and section in (None, e.section_id)]
+        for row in rows.values():
+            del row['_subjects']
         return Response({'year': year.name if year else None, 'classes': list(rows.values())})
 
     @action(detail=False, methods=['get'])
@@ -305,17 +320,20 @@ class ExamViewSet(viewsets.ModelViewSet):
         exam_list = list(self.get_queryset())
         if not exam_list:
             raise ValidationError({'error': 'لا توجد امتحانات بهذه التصفية. غيّر الصف أو الحالة.'})
-        return exports.exam_marks(exam_list, f'نتائج {year.name}', self._visible_subjects())
+        return exports.exam_marks(exam_list, f'نتائج {year.name}', self._teacher_scope())
 
     @action(detail=True, url_path='export')
     def export_sheet(self, request, pk=None):
         exam = self.get_object()
-        name = f'{exam.name} {exam.grade_level.name} {exam.academic_year.name}'
-        return exports.exam_marks([exam], name, self._visible_subjects())
+        section = request.query_params.get('section', '')  # one class, as filtered on the sheet
+        one = Section.objects.filter(pk=section, grade_level=exam.grade_level).first() if section.isdecimal() else None
+        name = f'{exam.name} {one or exam.grade_level.name} {exam.academic_year.name}'
+        return exports.exam_marks([exam], name, self._teacher_scope(), section)
 
-    def _visible_subjects(self):
+    def _teacher_scope(self):
+        """For a teacher, what each exam shows them; None for staff, who see it all."""
         user = self.request.user
-        return (lambda exam: svc.subjects_user_can_enter(user, exam)) if get_role(user) == TEACHER else None
+        return (lambda exam: svc.entry_scope(user, exam)) if get_role(user) == TEACHER else None
 
     @action(detail=True, methods=['get'])
     def sheet(self, request, pk=None):
@@ -328,19 +346,10 @@ class ExamViewSet(viewsets.ModelViewSet):
         exam = self.get_object()
         role = get_role(request.user)
         subjects, rows = svc.compute_results(exam)
-        editable = svc.subjects_user_can_enter(request.user, exam)
+        editable = svc.entry_scope(request.user, exam)
         if role == TEACHER:
-            visible = editable
-            subjects = [s for s in subjects if s.pk in visible]
-            rows = [{
-                'enrollment': r['enrollment'], 'student': r['student'], 'student_name': r['student_name'],
-                'student_code': r['student_code'], 'specialization': r['specialization'],
-                'cells': [c for c in r['cells'] if c['exam_subject'] in visible],
-            } for r in rows]
-        missing = svc.missing_summary(exam)
-        if role == TEACHER:
-            missing['subjects'] = [m for m in missing['subjects'] if m['exam_subject'] in editable]
-            missing['total_missing'] = sum(m['missing'] for m in missing['subjects'])
+            subjects, rows = svc.within_scope(editable, subjects, rows)
+        missing = svc.missing_summary(exam, editable if role == TEACHER else None)
         return Response({
             'exam': ExamSerializer(exam).data,
             'subjects': [{
@@ -434,7 +443,7 @@ def report_card(student, year):
     included: used by the dashboard and by the parent portal.
     """
     enrollment = student.enrollments.filter(academic_year=year).select_related(
-        'academic_year', 'grade_level').first() if year else None
+        'academic_year', 'grade_level', 'section').first() if year else None
     if enrollment is None:
         return {
             'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
@@ -466,11 +475,12 @@ def report_card(student, year):
             'failed_subjects': row['failed_subjects'],
             # Out of the ranked students of the same track, not the whole grade.
             'rank': row['rank'], 'class_size': row['rank_of'],
+            'section_rank': row['section_rank'], 'section_size': row['section_rank_of'],
         })
     return {
         'student': {'id': student.pk, 'name': student.name, 'code': student.student_code},
         'year': enrollment.academic_year.name,
-        'grade': enrollment.grade_level.name,
+        'grade': enrollment.class_name,
         'specialization': enrollment.get_specialization_display() if enrollment.grade_level.has_specialization else None,
         'exams': result,
     }

@@ -302,6 +302,30 @@ class GradeLevel(SchoolOwned):
         ).order_by('order').first()
 
 
+class Section(models.Model):
+    """
+    A class (فصل) inside a grade, such as أ or ب. It stays from year to year;
+    who sits in it is on each year's enrollment. A class no longer opened is
+    kept, inactive, for the earlier years' students.
+    """
+
+    SCHOOL_PATH = 'grade_level__school'
+    objects = SchoolScopedManager()
+
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='sections')
+    name = models.CharField(max_length=30)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['grade_level__order', 'name']
+        constraints = [
+            models.UniqueConstraint(fields=['grade_level', 'name'], name='section_name_unique_per_grade'),
+        ]
+
+    def __str__(self):
+        return f'{self.grade_level} ({self.name})'
+
+
 class Enrollment(models.Model):
     """A student's registration for one academic year in one grade."""
 
@@ -326,6 +350,8 @@ class Enrollment(models.Model):
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='enrollments')
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name='enrollments')
     grade_level = models.ForeignKey(GradeLevel, on_delete=models.PROTECT, related_name='enrollments')
+    # Empty: the grade has one class, or the student was not put in one yet.
+    section = models.ForeignKey(Section, on_delete=models.PROTECT, null=True, blank=True, related_name='enrollments')
     specialization = models.CharField(max_length=3, choices=Student.SPECIALIZATIONS, default='Gen')
     status = models.CharField(max_length=20, choices=STATUSES, default=STATUS_ACTIVE)
     notes = models.TextField(blank=True)
@@ -342,6 +368,11 @@ class Enrollment(models.Model):
 
     def __str__(self):
         return f"{self.student} - {self.academic_year} - {self.grade_level}"
+
+    @property
+    def class_name(self):
+        """The grade with its class: «الأول المتوسط (أ)»."""
+        return f'{self.grade_level.name} ({self.section.name})' if self.section_id else self.grade_level.name
 
     def totals(self):
         """Net charges, amount paid, amount allocated, remaining and credit."""
@@ -720,7 +751,7 @@ class GradeSubject(models.Model):
 
 
 class TeacherAssignment(models.Model):
-    """A teacher may enter scores for this subject in this grade."""
+    """A teacher may enter scores for this subject in this grade, or in one of its classes only."""
 
     SCHOOL_PATH = 'grade_level__school'
     objects = SchoolScopedManager()
@@ -728,9 +759,15 @@ class TeacherAssignment(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='teaching')
     grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='teachers')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='teachers')
+    # Empty: every class of the grade.
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, null=True, blank=True, related_name='teachers')
 
     class Meta:
-        unique_together = ['user', 'grade_level', 'subject']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'grade_level', 'subject'], condition=models.Q(section__isnull=True),
+                                    name='teaching_unique_per_grade'),
+            models.UniqueConstraint(fields=['user', 'subject', 'section'], name='teaching_unique_per_section'),
+        ]
 
     def __str__(self):
         return f"{self.user} - {self.grade_level} - {self.subject}"
@@ -1504,6 +1541,7 @@ def _portal_accounts(queryset, stages):
 for _model, _scope in {
     Stage: _by_path('pk'),
     GradeLevel: _by_path('school_stage'),
+    Section: _by_path('grade_level__school_stage'),
     Enrollment: _by_path('grade_level__school_stage'),
     FeePlan: _by_path('grade_level__school_stage'),
     FeePlanItem: _by_path('plan__grade_level__school_stage'),

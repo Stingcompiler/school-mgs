@@ -18,6 +18,7 @@ function StudentForm() {
         parent_name: '',
         parent_phone: '',
         grade_level: '',
+        section: '',
         specialization: 'Gen',
         previous_school: '',
         ...emptyIdentity,
@@ -60,6 +61,7 @@ function StudentForm() {
                 parent_name: data.parent_name,
                 parent_phone: data.parent_phone,
                 grade_level: current?.grade_level || '',
+                section: current?.section || '',
                 specialization: current?.specialization || 'Gen',
                 previous_school: data.previous_school || '',
                 ...identityOf(data),
@@ -81,6 +83,7 @@ function StudentForm() {
                 [name]: name === 'grade_level' ? Number(value) : value
             };
 
+            if (name === 'grade_level') newData.section = '';
             // Grades without tracks are always "general"
             if (name === 'grade_level' && !grades.find((g) => g.id === Number(value))?.has_specialization) {
                 newData.specialization = 'Gen';
@@ -97,10 +100,12 @@ function StudentForm() {
 
         const submitData = identityPayload(formData);
 
-        // Grade and track belong to the yearly enrollment. Payments fix the
-        // grade (its fees are paid), but not the track.
+        // Grade, class and track belong to the yearly enrollment. Payments fix
+        // the grade (its fees are paid), but not the class or the track.
         if (!hasCurrentEnrollment || gradeLocked) delete submitData.grade_level;
         else submitData.grade_level = Number(submitData.grade_level);
+        if (!hasCurrentEnrollment || !selectedGrade) delete submitData.section;
+        else submitData.section = Number(submitData.section) || null;
         if (!hasCurrentEnrollment) delete submitData.specialization;
         else if (!selectedGrade?.has_specialization) submitData.specialization = 'Gen';
 
@@ -256,6 +261,16 @@ function StudentForm() {
                             </p>
                         )}
                     </div>
+
+                    {hasCurrentEnrollment && selectedGrade?.sections.length > 0 && (
+                        <div>
+                            <label htmlFor="student-section" className="block text-gray-700 font-medium mb-2">الفصل</label>
+                            <select id="student-section" name="section" value={formData.section} onChange={handleChange} className={inputClass}>
+                                <option value="">بلا فصل</option>
+                                {selectedGrade.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </select>
+                        </div>
+                    )}
 
                     {/* Specialization */}
                     <div>

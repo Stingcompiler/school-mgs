@@ -90,6 +90,7 @@ export function PortalResults() {
                                 <p className="text-lg font-extrabold text-gray-800 mt-1">
                                     {exam.rank ? `${exam.rank} من ${exam.class_size}` : `${exam.total ?? '—'} / ${exam.max_total}`}
                                 </p>
+                                {exam.section_rank && <p className="text-xs text-gray-600">في الفصل: {exam.section_rank} من {exam.section_size}</p>}
                             </div>
                         </div>
                         <table className="w-full text-sm">

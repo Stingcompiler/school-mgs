@@ -42,7 +42,7 @@ export default function ArrearsFamilies({ families, schoolName, year }) {
                         <ul className="mt-1 text-sm text-gray-700">
                             {f.students.map((s) => (
                                 <li key={s.student_id} className="flex justify-between gap-3">
-                                    <span><Link to={`/dashboard/students/${s.student_id}`} className="text-primary-700 underline">{s.student_name}</Link> · {s.grade_level_name}</span>
+                                    <span><Link to={`/dashboard/students/${s.student_id}`} className="text-primary-700 underline">{s.student_name}</Link> · {s.class_name}</span>
                                     <span>{formatMoney(s.remaining)}</span>
                                 </li>
                             ))}

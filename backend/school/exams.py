@@ -6,6 +6,7 @@ scores, the review workflow and computing results.
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from .models import (
@@ -45,23 +46,55 @@ def exam_enrollments(exam):
     """Students sitting the exam: its year and grade, minus those who left."""
     return Enrollment.objects.filter(
         academic_year=exam.academic_year, grade_level=exam.grade_level,
-    ).exclude(status__in=EXCLUDED_STATUSES).select_related('student').order_by('student__name')
+    ).exclude(status__in=EXCLUDED_STATUSES).select_related('student', 'section').order_by('student__name')
 
 
 # ---------------------------------------------------------- permissions
 
-def subjects_user_can_enter(user, exam):
-    """ExamSubject ids this user may enter scores for."""
+def entry_scope(user, exam):
+    """
+    What this user may enter: {ExamSubject id: None, for every student, or
+    the ids of the classes (فصول) they teach it in}.
+    """
     role = get_role(user)
     subjects = exam.subjects.all()
     if role in (ADMIN, ACADEMIC):
-        return {s.pk for s in subjects}
-    if role == TEACHER:
-        assigned = set(TeacherAssignment.objects.filter(
-            user=user, grade_level=exam.grade_level,
-        ).values_list('subject_id', flat=True))
-        return {s.pk for s in subjects if s.subject_id in assigned}
-    return set()
+        return {s.pk: None for s in subjects}
+    if role != TEACHER:
+        return {}
+    taught = {}
+    for subject, section in TeacherAssignment.objects.filter(
+            user=user, grade_level=exam.grade_level).values_list('subject_id', 'section_id'):
+        if section is None or taught.get(subject, ()) is None:
+            taught[subject] = None
+        else:
+            taught.setdefault(subject, set()).add(section)
+    return {s.pk: taught[s.subject_id] for s in subjects if s.subject_id in taught}
+
+
+def may_enter(scope, exam_subject_id, section_id):
+    return exam_subject_id in scope and (scope[exam_subject_id] is None or section_id in scope[exam_subject_id])
+
+
+def within_scope(scope, subjects, rows):
+    """A teacher's part of `compute_results`: their subjects and students, without totals or ranks."""
+    kept = []
+    for r in rows:
+        if any(may_enter(scope, pk, r['section']) for pk in scope):
+            kept.append({
+                **{k: r[k] for k in ('enrollment', 'student', 'student_name', 'student_code', 'specialization',
+                                     'section', 'section_name')},
+                'cells': [c if may_enter(scope, c['exam_subject'], r['section'])
+                          else {'exam_subject': c['exam_subject'], 'applies': False}
+                          for c in r['cells'] if c['exam_subject'] in scope],
+            })
+    return [s for s in subjects if s.pk in scope], kept
+
+
+def taught_by(user, enrollments):
+    """The enrollments in the grades and classes a teacher is assigned to."""
+    return enrollments.filter(Exists(TeacherAssignment.objects.filter(
+        Q(section__isnull=True) | Q(section=OuterRef('section')), user=user, grade_level=OuterRef('grade_level'))))
 
 
 # --------------------------------------------------------------- scores
@@ -102,7 +135,7 @@ def save_scores(exam, entries, user):
     if exam.status != Exam.STATUS_DRAFT:
         raise ValidationError('لا يمكن تعديل الدرجات إلا في مرحلة الرصد. اطلب إعادة فتح الامتحان.')
 
-    allowed = subjects_user_can_enter(user, exam)
+    allowed = entry_scope(user, exam)
     exam_subjects = {s.pk: s for s in exam.subjects.select_related('subject')}
     enrollments = {e.pk: e for e in exam_enrollments(exam)}
     changed = 0
@@ -118,8 +151,8 @@ def save_scores(exam, entries, user):
         if es is None or enrollment is None:
             errors.append(f'السطر {i + 1}: مادة أو طالب لا يخص هذا الامتحان.')
             continue
-        if es.pk not in allowed:
-            raise PermissionDenied(f'ليست لديك صلاحية رصد مادة {es.subject.name}.')
+        if not may_enter(allowed, es.pk, enrollment.section_id):
+            raise PermissionDenied(f'ليست لديك صلاحية رصد مادة {es.subject.name} للطالب {enrollment.student.name}.')
         if not es.applies_to(enrollment):
             errors.append(f'{enrollment.student.name}: مادة {es.subject.name} ليست من مواد تخصصه.')
             continue
@@ -278,6 +311,8 @@ def compute_results(exam, enrollments=None):
             'student_name': e.student.name,
             'student_code': e.student.student_code,
             'specialization': e.specialization,
+            'section': e.section_id,
+            'section_name': e.section.name if e.section_id else '',
             'cells': cells,
             'total': str(_q(total)),
             'max_total': str(_q(maximum)),
@@ -287,27 +322,36 @@ def compute_results(exam, enrollments=None):
             'outcome': outcome,
             'rank': None,
             'rank_of': None,
+            'section_rank': None,
+            'section_rank_of': None,
         })
 
     # Tracks (علمي / أدبي) sit different subjects, so each is ranked on its
     # own: «الثالث من 20 في العلمي», never against the other track.
     by_track = exam.grade_level.has_specialization
+    complete = [r for r in rows if r['outcome'] != 'incomplete' and r['percentage'] is not None]
+    _rank(complete, 'rank', lambda r: r['specialization'] if by_track else '')
+    _rank([r for r in complete if r['section']], 'section_rank',
+          lambda r: (r['section'], r['specialization'] if by_track else ''))
+    return subjects, rows
+
+
+def _rank(rows, field, group_of):
+    """Set `field` and `field`_of on each row: its place by percentage among the rows of its group."""
     groups = {}
     for r in rows:
-        if r['outcome'] != 'incomplete' and r['percentage'] is not None:
-            groups.setdefault(r['specialization'] if by_track else '', []).append(r)
+        groups.setdefault(group_of(r), []).append(r)
     for ranked in groups.values():
         ranked.sort(key=lambda r: Decimal(r['percentage']), reverse=True)
         previous, rank = None, 0
         for position, row in enumerate(ranked, start=1):
             if row['percentage'] != previous:
                 rank, previous = position, row['percentage']
-            row['rank'], row['rank_of'] = rank, len(ranked)
-    return subjects, rows
+            row[field], row[f'{field}_of'] = rank, len(ranked)
 
 
-def missing_summary(exam):
-    """How many scores are still to be entered, per subject."""
+def missing_summary(exam, scope=None):
+    """How many scores are still to be entered, per subject (within a teacher's `entry_scope`, when given)."""
     subjects = list(exam.subjects.select_related('subject'))
     enrollments = list(exam_enrollments(exam))
     entered = {}
@@ -316,7 +360,10 @@ def missing_summary(exam):
     per_subject = []
     total = 0
     for es in subjects:
-        expected = [e for e in enrollments if es.applies_to(e)]
+        if scope is not None and es.pk not in scope:
+            continue
+        expected = [e for e in enrollments if es.applies_to(e)
+                    and (scope is None or may_enter(scope, es.pk, e.section_id))]
         missing = [e for e in expected if e.pk not in entered.get(es.pk, set())]
         total += len(missing)
         per_subject.append({

@@ -22,6 +22,7 @@ function StudentList() {
     const [loadFailed, setLoadFailed] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [levelFilter, setLevelFilter] = useState('');
+    const [sectionFilter, setSectionFilter] = useState('');
     const [specFilter, setSpecFilter] = useState('');
     const [yearFilter, setYearFilter] = useState(''); // '' = current year
     const [years, setYears] = useState([]);
@@ -29,6 +30,7 @@ function StudentList() {
     const { hasRole } = useAuth();
     const filtered = Boolean(search || levelFilter || yearFilter || specFilter);
     const canAdd = hasRole('admin', 'registrar');
+    const sections = grades.find((g) => String(g.id) === levelFilter)?.sections || [];
     const canDelete = hasRole('admin');
     const showMoney = hasRole('admin', 'finance', 'registrar');
 
@@ -41,16 +43,17 @@ function StudentList() {
     // 2. Reset page to 1 when filters change
     useEffect(() => {
         setCurrentPage(1);
-    }, [search, levelFilter, specFilter, yearFilter]);
+    }, [search, levelFilter, sectionFilter, specFilter, yearFilter]);
 
     // 3. Load students when page or filters change
     useEffect(() => {
         loadStudents();
-    }, [currentPage, search, levelFilter, specFilter, yearFilter]);
+    }, [currentPage, search, levelFilter, sectionFilter, specFilter, yearFilter]);
 
     const filters = () => ({
         ...(search && { search }),
         ...(levelFilter && { grade: levelFilter }),
+        ...(sectionFilter && { section: sectionFilter }),
         ...(yearFilter && { year: yearFilter }),
         ...(specFilter && { specialization: specFilter }),
     });
@@ -116,7 +119,7 @@ function StudentList() {
         }
     };
 
-    const gradeLabel = (student) => student.enrollment?.grade_level_name || 'غير مقيد';
+    const gradeLabel = (student) => student.enrollment?.class_name || 'غير مقيد';
     const specOf = (student) => (student.enrollment?.has_specialization ? student.enrollment.specialization : null);
 
     const getSpecLabel = (spec) => {
@@ -171,6 +174,11 @@ function StudentList() {
                             بيانات ناقصة
                         </Link>
                     </>}
+                    {hasRole('admin', 'registrar', 'academic') && (
+                        <Link to={`/dashboard/sections${levelFilter && `?grade=${levelFilter}`}`} className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
+                            الفصول
+                        </Link>
+                    )}
                     <ExportButton load={() => api.download('/students/', filters())} disabled={loading || students.length === 0} />
                 </div>
             </div>
@@ -196,7 +204,7 @@ function StudentList() {
                         <select
                             aria-label="الصف"
                             value={levelFilter}
-                            onChange={(e) => setLevelFilter(e.target.value)}
+                            onChange={(e) => { setLevelFilter(e.target.value); setSectionFilter(''); }}
                             className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
                         >
                             <option value="">جميع الصفوف</option>
@@ -204,6 +212,19 @@ function StudentList() {
                                 <option key={g.id} value={g.id}>{g.name}</option>
                             ))}
                         </select>
+
+                        {sections.length > 0 && (
+                            <select
+                                aria-label="الفصل"
+                                value={sectionFilter}
+                                onChange={(e) => setSectionFilter(e.target.value)}
+                                className="px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
+                            >
+                                <option value="">كل الفصول</option>
+                                {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                <option value="none">بلا فصل</option>
+                            </select>
+                        )}
 
                         {/* Year Filter */}
                         <select
@@ -247,7 +268,7 @@ function StudentList() {
                     <div className="flex-1 flex flex-col items-center justify-center py-16">
                         <p className="text-gray-600 mb-4">{filtered ? 'لم نعثر على طالب بهذه البيانات.' : 'لا يوجد طلاب في سجل العام الحالي.'}</p>
                         {filtered && <button type="button" className="font-bold text-primary-700 underline" onClick={() => {
-                            setSearch(''); setLevelFilter(''); setSpecFilter(''); setYearFilter('');
+                            setSearch(''); setLevelFilter(''); setSectionFilter(''); setSpecFilter(''); setYearFilter('');
                         }}>مسح المرشحات</button>}
                     </div>
                 ) : (

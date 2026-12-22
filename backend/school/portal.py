@@ -197,7 +197,7 @@ def _charges(enrollment, today):
 
 
 def _current_enrollment(student):
-    enrollments = student.enrollments.select_related('academic_year', 'grade_level')
+    enrollments = student.enrollments.select_related('academic_year', 'grade_level', 'section')
     current = AcademicYear.get_current()
     return (enrollments.filter(academic_year=current).first() if current else None) or \
         enrollments.order_by('-academic_year__start_date').first()
@@ -208,7 +208,7 @@ def _student_summary(student, today, fees=True):
     data = {'id': student.pk, 'name': student.name, 'student_code': student.student_code,
             'enrollment': None}
     if e is not None and not fees:
-        data['enrollment'] = {'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+        data['enrollment'] = {'id': e.pk, 'year': e.academic_year.name, 'grade': e.class_name,
                               'status_display': e.get_status_display()}
     elif e is not None:
         totals = e.totals()
@@ -224,7 +224,7 @@ def _student_summary(student, today, fees=True):
                              .order_by('-payment__paid_at', '-pk').values_list('pk', flat=True).first())
         data['enrollment'] = {
             'latest_receipt_id': latest_receipt_id,
-            'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+            'id': e.pk, 'year': e.academic_year.name, 'grade': e.class_name,
             'status_display': e.get_status_display(),
             'total_charges': _money(totals['total_charges']), 'total_paid': _money(totals['total_paid']),
             'remaining': _money(totals['remaining']), 'overdue': f'{overdue:.2f}',
@@ -456,7 +456,7 @@ class PortalFeesView(PortalView):
     def get(self, request, student_id):
         _require_fees(request.portal_account)
         student = _student_of(request.portal_account, student_id)
-        enrollments = list(student.enrollments.select_related('academic_year', 'grade_level')
+        enrollments = list(student.enrollments.select_related('academic_year', 'grade_level', 'section')
                            .order_by('-academic_year__start_date'))
         if not enrollments:
             return Response({'student': {'id': student.pk, 'name': student.name}, 'enrollments': [],
@@ -468,10 +468,10 @@ class PortalFeesView(PortalView):
         receipts = Receipt.objects.filter(payment__enrollment=chosen).select_related('payment')
         return Response({
             'student': {'id': student.pk, 'name': student.name, 'student_code': student.student_code},
-            'enrollments': [{'id': e.pk, 'year': e.academic_year.name, 'grade': e.grade_level.name,
+            'enrollments': [{'id': e.pk, 'year': e.academic_year.name, 'grade': e.class_name,
                              'is_current': e.academic_year.is_current} for e in enrollments],
             'enrollment': {
-                'id': chosen.pk, 'year': chosen.academic_year.name, 'grade': chosen.grade_level.name,
+                'id': chosen.pk, 'year': chosen.academic_year.name, 'grade': chosen.class_name,
                 'status_display': chosen.get_status_display(),
                 'totals': {'total_charges': _money(totals['total_charges']),
                            'total_paid': _money(totals['total_paid']),
@@ -528,8 +528,8 @@ class PortalResultsView(PortalView):
         data = report_card(student, year)
         if not account.school.portal_show_rank:
             for exam in data['exams']:
-                exam.pop('rank', None)
-                exam.pop('class_size', None)
+                for key in ('rank', 'class_size', 'section_rank', 'section_size'):
+                    exam.pop(key, None)
         data['years'] = [{'id': e.academic_year_id, 'name': e.academic_year.name,
                           'is_current': e.academic_year.is_current} for e in enrollments]
         data['year_id'] = year.pk if year else None

@@ -81,7 +81,7 @@ def missing_data(year):
     rows = enrolled.filter(
         Q(student__id_number='') | Q(student__birth_date__isnull=True) | Q(student__gender='')
         | Q(grade_level__has_specialization=True, specialization='Gen')
-    ).select_related('student', 'grade_level').order_by('-grade_level__order', 'student__name')
+    ).select_related('student', 'grade_level', 'section').order_by('-grade_level__order', 'student__name')
     grades = {}
     for enrollment in rows:
         student, grade = enrollment.student, enrollment.grade_level
@@ -97,5 +97,6 @@ def missing_data(year):
             'id_document': student.id_document, 'id_number': student.id_number,
             'birth_date': student.birth_date, 'gender': student.gender,
             'specialization': enrollment.specialization, 'missing': missing,
+            'section_name': enrollment.section.name if enrollment.section else '',
         })
     return {'year': year.name, 'students': enrolled.count(), 'grades': list(grades.values())}

@@ -20,6 +20,7 @@ from school import arabic, services
 from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
+    Section,
     AcademicYear, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
@@ -2770,6 +2771,7 @@ class PortalResultsTests(ExamFixture):
         result = parent.get(url).data['exams'][0]
         self.assertEqual(result['percentage'], '80.00')
         self.assertNotIn('rank', result)  # hidden unless the school chooses to show it
+        self.assertNotIn('section_rank', result)
         self.assertEqual(self.client.patch('/api/portal-settings/', {'portal_show_rank': True},
                                            format='json').status_code, 200)
         self.assertEqual(parent.get(url).data['exams'][0]['rank'], 1)
@@ -3712,3 +3714,222 @@ class ExcelExportTests(Fixture):
             _, e = self.student(f'Q{n}', self.g7)
             self.pay(e, 1000)
         self.assertEqual([queries(u) for u in urls], before)
+
+
+class SectionTests(Fixture):
+    """Classes (فصول) inside a grade: optional, and never touching fees or the grade's own results."""
+
+    def setUp(self):
+        super().setUp()
+        self.s1, self.e1 = self.student('P1', self.g6)
+        self.s2, self.e2 = self.student('P2', self.g6)
+        self.s3, self.e3 = self.student('P3', self.g6)
+        self.a, self.b = self.section('أ'), self.section('ب')
+
+    def section(self, name, grade=None):
+        res = self.client.post('/api/sections/', {'grade_level': (grade or self.g6).pk, 'name': name}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return Section.objects.get(pk=res.data['id'])
+
+    def assign(self, pairs, client=None):
+        return (client or self.client).post('/api/sections/assign/', {'students': [
+            {'enrollment': e.pk, 'section': s and s.pk} for e, s in pairs]}, format='json')
+
+    def test_names_are_unique_in_a_grade_only(self):
+        for name in ('أ', 'ا', ' أ ', '  '):
+            res = self.client.post('/api/sections/', {'grade_level': self.g6.pk, 'name': name}, format='json')
+            self.assertEqual(res.status_code, 400, name)
+        self.section('أ', self.g7)
+        url = f'/api/sections/{self.b.pk}/'
+        self.assertEqual(self.client.patch(url, {'name': 'أ'}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'grade_level': self.g7.pk}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'name': 'ج'}, format='json').status_code, 200)
+        grade = next(g for g in self.client.get('/api/grade-levels/').data if g['id'] == self.g6.pk)
+        self.assertEqual([s['name'] for s in grade['sections']], ['أ', 'ج'])
+
+    def test_assigning_after_payments_keeps_the_fees(self):
+        self.assertEqual(self.pay(self.e1, 100000).status_code, 201)
+        before = self.e1.totals()
+        res = self.assign([(self.e1, self.a), (self.e2, self.b), (self.e3, None)])
+        self.assertEqual((res.status_code, res.data), (200, {'saved': 2}))
+        self.e1.refresh_from_db()
+        self.assertEqual((self.e1.section, self.e1.totals()), (self.a, before))
+        roster = self.client.get(f'/api/sections/roster/?grade={self.g6.pk}').data
+        self.assertEqual([s['section'] for s in roster['students']], [self.a.pk, self.b.pk, None])
+        detail = self.client.get(f'/api/students/{self.s1.pk}/').data['enrollments'][0]
+        self.assertEqual(detail['class_name'], f'{self.g6.name} (أ)')
+
+    def test_a_bad_assignment_changes_nothing(self):
+        other = self.section('أ', self.g7)
+        self.assertEqual(self.assign([(self.e1, self.a), (self.e2, other)]).status_code, 400)
+        for students in ('x', [1], [{'section': self.a.pk}], [{'enrollment': 'x'}],
+                         [{'enrollment': self.e1.pk, 'section': self.a.pk}, {'enrollment': 10 ** 6}]):
+            res = self.client.post('/api/sections/assign/', {'students': students}, format='json')
+            self.assertEqual(res.status_code, 400, students)
+        for query in ('', '?grade=x', f'?grade={self.g6.pk}&year=x'):
+            self.assertEqual(self.client.get(f'/api/sections/roster/{query}').status_code, 400, query)
+        self.assertFalse(Enrollment.objects.filter(section__isnull=False).exists())
+
+    def test_student_form_sets_and_clears_the_class(self):
+        self.assertEqual(self.create_student('P4', self.g6, section=self.a.pk).status_code, 201)
+        enrollment = Enrollment.objects.get(student__student_code='P4')
+        self.assertEqual(enrollment.section, self.a)
+        self.assertEqual(self.create_student('P5', self.g7, section=self.a.pk).status_code, 400)
+        self.assertFalse(Student.objects.filter(student_code='P5').exists())
+        url = f'/api/students/{enrollment.student_id}/'
+        self.client.patch(url, {'phone': '0912000000'}, format='json')
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.section, self.a)  # not mentioned, not touched
+        self.assertEqual(self.client.patch(url, {'section': self.b.pk}, format='json').status_code, 200)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.section, self.b)
+        # Another grade: the old class does not follow.
+        self.assertEqual(self.client.patch(url, {'grade_level': self.g7.pk}, format='json').status_code, 200)
+        enrollment.refresh_from_db()
+        self.assertEqual((enrollment.grade_level, enrollment.section), (self.g7, None))
+
+    def test_list_filter_and_file(self):
+        self.assign([(self.e1, self.b), (self.e2, self.a)])
+
+        def codes(query):
+            return [r['student_code'] for r in self.client.get(f'/api/students/?{query}').data]
+        self.assertEqual(codes(f'section={self.a.pk}'), ['P2'])
+        self.assertEqual(codes('section=none'), ['P3'])
+        rows = read_workbook(self.client.get(f'/api/students/export/?grade={self.g6.pk}'))['الطلاب']
+        self.assertEqual(list(zip(column(rows, 'كود الطالب'), column(rows, 'الفصل'))),
+                         [('P3', None), ('P2', 'أ'), ('P1', 'ب')])
+        one = read_workbook(self.client.get(f'/api/students/export/?section={self.b.pk}'))['الطلاب']
+        self.assertEqual(column(one, 'كود الطالب'), ['P1'])
+
+    def test_deleting_a_class(self):
+        self.assign([(self.e1, self.a)])
+        self.assertEqual(self.client.delete(f'/api/sections/{self.a.pk}/').status_code, 409)
+        self.assertEqual(self.client.delete(f'/api/sections/{self.b.pk}/').status_code, 204)
+        self.assertFalse(Section.objects.filter(pk=self.b.pk).exists())
+        # Used in an earlier year only: closed, and that year still shows it.
+        AcademicYear.objects.filter(pk=self.y1.pk).update(is_current=False)
+        AcademicYear.objects.filter(pk=self.y2.pk).update(is_current=True)
+        self.assertEqual(self.client.delete(f'/api/sections/{self.a.pk}/').status_code, 204)
+        self.assertEqual(self.client.get('/api/sections/').data, [])
+        self.e1.refresh_from_db()
+        self.assertEqual(self.e1.class_name, f'{self.g6.name} (أ)')
+        self.assertEqual(self.section('أ').pk, self.a.pk)  # opened again under its name
+
+    def test_year_end_moves_to_the_class_of_the_same_name(self):
+        next_a = self.section('أ', self.g7)
+        self.assign([(self.e1, self.a), (self.e2, self.b)])
+        services.promote_all(self.y1, self.y2, self.admin, {self.e3.pk: 'repeated'})
+        new = {e.student.student_code: e for e in Enrollment.objects.filter(academic_year=self.y2)}
+        self.assertEqual((new['P1'].grade_level, new['P1'].section), (self.g7, next_a))
+        self.assertEqual((new['P2'].grade_level, new['P2'].section), (self.g7, None))  # no «ب» there
+
+    def test_roles_stages_and_schools(self):
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER):
+            client = self.make_user(role)[1]
+            self.assertEqual(client.get('/api/sections/').status_code, 200)
+            self.assertEqual(client.get(f'/api/sections/roster/?grade={self.g6.pk}').status_code, 403)
+            self.assertEqual(self.assign([(self.e1, self.a)], client).status_code, 403)
+        self.assertEqual(self.assign([(self.e1, self.a)], self.make_user(StaffProfile.ROLE_REGISTRAR)[1]).status_code, 200)
+
+        manager, mgr = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'secondary-head')
+        manager.staff_profile.stages.set([self.g8.school_stage])
+        self.assert_out_of_reach(mgr)
+        self.assertEqual(mgr.post('/api/sections/', {'grade_level': self.g8.pk, 'name': 'أ'}, format='json').status_code, 201)
+
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assert_out_of_reach(other)
+
+    def assert_out_of_reach(self, client):
+        self.assertEqual(client.get('/api/sections/').data, [])
+        self.assertEqual(client.get(f'/api/sections/roster/?grade={self.g6.pk}').status_code, 400)
+        self.assertEqual(self.assign([(self.e2, self.b)], client).status_code, 400)
+        self.assertEqual(client.post('/api/sections/', {'grade_level': self.g6.pk, 'name': 'ج'}, format='json').status_code, 400)
+        self.assertEqual(client.patch(f'/api/sections/{self.a.pk}/', {'name': 'ج'}, format='json').status_code, 404)
+        self.assertEqual(client.delete(f'/api/sections/{self.b.pk}/').status_code, 404)
+        self.e2.refresh_from_db()
+        self.assertIsNone(self.e2.section)
+
+
+class SectionExamTests(Fixture):
+    """A teacher given one class of a grade sees and enters that class only."""
+
+    def setUp(self):
+        super().setUp()
+        self.math = Subject.objects.create(name='رياضيات تجريبية', order=901)
+        self.art = Subject.objects.create(name='فنون تجريبية', order=902)
+        for subject in (self.math, self.art):
+            GradeSubject.objects.create(grade_level=self.g6, subject=subject, max_score=100, pass_score=50)
+        self.a = Section.objects.create(grade_level=self.g6, name='أ')
+        self.b = Section.objects.create(grade_level=self.g6, name='ب')
+        self.e = {}
+        for code, section in (('P1', self.a), ('P2', self.b), ('P3', self.b)):
+            self.e[code] = self.student(code, self.g6)[1]
+            Enrollment.objects.filter(pk=self.e[code].pk).update(section=section)
+        self.teacher, self.t = self.make_user(StaffProfile.ROLE_TEACHER, 'math-teacher')
+        res = self.client.post('/api/exams/', {'academic_year': self.y1.pk, 'grade_level': self.g6.pk,
+                                               'name': 'رصد شهري', 'kind': 'monthly'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.exam = Exam.objects.get(pk=res.data['id'])
+        self.url = f'/api/exams/{self.exam.pk}/'
+        self.es = {s.subject_id: s.pk for s in self.exam.subjects.all()}
+
+    def give(self, subject, section=None):
+        return self.client.post('/api/teacher-assignments/', {
+            'user': self.teacher.pk, 'grade_level': self.g6.pk, 'subject': subject.pk,
+            'section': section and section.pk}, format='json').status_code
+
+    def enter(self, client, *marks):
+        return client.post(f'{self.url}scores/', {'scores': [
+            {'exam_subject': self.es[subject.pk], 'enrollment': self.e[code].pk, 'status': 'present', 'score': score}
+            for code, subject, score in marks]}, format='json').status_code
+
+    def test_teacher_of_one_class(self):
+        self.assertEqual(self.give(self.math, self.b), 201)
+        sheet = self.t.get(f'{self.url}sheet/').data
+        self.assertEqual([r['student_code'] for r in sheet['rows']], ['P2', 'P3'])
+        self.assertNotIn('rank', sheet['rows'][0])
+        self.assertEqual(sheet['missing']['total_missing'], 2)
+        self.assertEqual(self.enter(self.t, ('P2', self.math, 70)), 200)
+        self.assertEqual(self.enter(self.t, ('P1', self.math, 70)), 403)
+        self.assertEqual(self.enter(self.t, ('P2', self.art, 70)), 403)
+        mine = self.t.get('/api/teacher-assignments/mine/').data['classes']
+        self.assertEqual([(c['grade_name'], [s['code'] for s in c['students']], len(c['open_exams'])) for c in mine],
+                         [(f'{self.g6.name} (ب)', ['P2', 'P3'], 1)])
+        self.assertEqual(self.t.get('/api/dashboard/stats/').data['total_students'], 2)
+        rows = list(read_workbook(self.t.get(f'{self.url}export/')).values())[1]
+        codes = [value for row in rows for value in row if value in self.e]
+        self.assertEqual(codes, ['P2', 'P3'])
+
+    def test_one_subject_in_a_class_and_another_in_the_whole_grade(self):
+        self.assertEqual(self.give(self.math, self.b), 201)
+        self.assertEqual(self.give(self.art), 201)
+        rows = {r['student_code']: [c['applies'] for c in r['cells']] for r in self.t.get(f'{self.url}sheet/').data['rows']}
+        self.assertEqual(rows, {'P1': [False, True], 'P2': [True, True], 'P3': [True, True]})
+        self.assertEqual(self.enter(self.t, ('P1', self.art, 60)), 200)
+        self.assertEqual(self.enter(self.t, ('P1', self.math, 60)), 403)
+        self.assertEqual(self.t.get('/api/dashboard/stats/').data['total_students'], 3)
+
+    def test_assignments_do_not_overlap(self):
+        self.assertEqual(self.give(self.math, Section.objects.create(grade_level=self.g7, name='أ')), 400)
+        self.assertEqual([self.give(self.math, s) for s in (self.a, self.a, self.b, None)], [201, 400, 201, 400])
+        self.assertEqual([self.give(self.art), self.give(self.art, self.a), self.give(self.art)], [201, 400, 400])
+
+    def test_rank_in_the_class_beside_the_grade(self):
+        marks = [('P1', 90), ('P2', 80), ('P3', 85)]
+        self.assertEqual(self.enter(self.client, *[(c, s, m) for c, m in marks for s in (self.math, self.art)]), 200)
+        rows = {r['student_code']: (r['rank'], r['section_rank'], r['section_rank_of'])
+                for r in self.client.get(f'{self.url}sheet/').data['rows']}
+        self.assertEqual(rows, {'P1': (1, 1, 1), 'P3': (2, 1, 2), 'P2': (3, 2, 2)})
+        for action in ('submit', 'approve', 'publish'):
+            self.client.post(f'{self.url}transition/', {'action': action}, format='json')
+        card = self.client.get(f"/api/students/{self.e['P3'].student_id}/report-card/").data
+        self.assertEqual(card['grade'], f'{self.g6.name} (ب)')
+        self.assertEqual((card['exams'][0]['rank'], card['exams'][0]['section_rank']), (2, 1))
+        rows = list(read_workbook(self.client.get(f'{self.url}export/?section={self.b.pk}')).values())[1]
+        self.assertEqual([v for row in rows for v in row if v in self.e], ['P2', 'P3'])

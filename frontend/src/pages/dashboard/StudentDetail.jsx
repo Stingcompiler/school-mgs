@@ -242,7 +242,7 @@ function StudentDetail() {
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print:grid-cols-3">
                             <div className="py-2 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-primary-600 print:text-black">الصف</p>
-                                <p className="font-bold text-primary-700 text-lg print:text-black">{shown?.grade_level_name || '-'}</p>
+                                <p className="font-bold text-primary-700 text-lg print:text-black">{shown?.class_name || '-'}</p>
                             </div>
                             <div className="py-2 print:bg-transparent print:border print:border-gray-200">
                                 <p className="text-sm text-accent-600 print:text-black">التخصص</p>
@@ -275,7 +275,7 @@ function StudentDetail() {
                                 <div>
                                     <h2 className="font-bold text-gray-800 flex items-center gap-2 print:text-lg">
                                         <CalendarCheck className="w-5 h-5 text-primary-600 print:hidden" />
-                                        {enrollment.academic_year_name} — {enrollment.grade_level_name}
+                                        {enrollment.academic_year_name} — {enrollment.class_name}
                                     </h2>
                                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[enrollment.status] || ''}`}>
                                         {enrollment.status_display}

@@ -456,6 +456,28 @@ class ApiService {
         return this.request(`/grade-levels/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
     }
 
+    // Classes (فصول) of a grade, and which students sit in each.
+    getSectionRoster(grade, year) {
+        return this.request(`/sections/roster/?${new URLSearchParams({ grade, ...(year && { year }) })}`);
+    }
+
+    createSection(data) {
+        return this.request('/sections/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateSection(id, data) {
+        return this.request(`/sections/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    deleteSection(id) {
+        return this.request(`/sections/${id}/`, { method: 'DELETE' });
+    }
+
+    /** `students`: [{enrollment, section}]; a null section takes the student out of their class. */
+    assignSections(students) {
+        return this.request('/sections/assign/', { method: 'POST', body: JSON.stringify({ students }) });
+    }
+
     getFeePlans(yearId) {
         return this.request(`/fee-plans/${yearId ? `?year=${yearId}` : ''}`);
     }

@@ -121,6 +121,7 @@ function ReportCard() {
                             <span>النسبة: <b>{exam.percentage ? `${formatMark(exam.percentage)}%` : '-'}</b></span>
                             <span>النتيجة: <b className={OUTCOME_LABELS[exam.outcome].className}>{OUTCOME_LABELS[exam.outcome].label}</b></span>
                             {exam.rank && <span>الترتيب: <b>{exam.rank}</b> من {exam.class_size}</span>}
+                            {exam.section_rank && <span>الترتيب في الفصل: <b>{exam.section_rank}</b> من {exam.section_size}</span>}
                             {exam.failed_subjects.length > 0 && <span className="text-red-600">مواد الرسوب: {exam.failed_subjects.join('، ')}</span>}
                         </div>
                     </div>
