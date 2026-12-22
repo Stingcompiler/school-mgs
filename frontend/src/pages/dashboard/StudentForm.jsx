@@ -97,16 +97,12 @@ function StudentForm() {
 
         const submitData = identityPayload(formData);
 
-        if (!hasCurrentEnrollment || gradeLocked) {
-            // Grade belongs to the yearly enrollment; nothing to change here.
-            delete submitData.grade_level;
-            delete submitData.specialization;
-        } else {
-            submitData.grade_level = Number(submitData.grade_level);
-            if (!selectedGrade?.has_specialization) {
-                submitData.specialization = 'Gen';
-            }
-        }
+        // Grade and track belong to the yearly enrollment. Payments fix the
+        // grade (its fees are paid), but not the track.
+        if (!hasCurrentEnrollment || gradeLocked) delete submitData.grade_level;
+        else submitData.grade_level = Number(submitData.grade_level);
+        if (!hasCurrentEnrollment) delete submitData.specialization;
+        else if (!selectedGrade?.has_specialization) submitData.specialization = 'Gen';
 
         try {
             if (isEdit) {
@@ -272,7 +268,7 @@ function StudentForm() {
                             name="specialization"
                             value={formData.specialization}
                             onChange={handleChange}
-                            disabled={!hasCurrentEnrollment || gradeLocked || !selectedGrade?.has_specialization}
+                            disabled={!hasCurrentEnrollment || !selectedGrade?.has_specialization}
                             className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${!selectedGrade?.has_specialization ? 'bg-gray-50 text-gray-600 cursor-not-allowed' : ''}`}
                         >
                             <option value="Gen">عام</option>

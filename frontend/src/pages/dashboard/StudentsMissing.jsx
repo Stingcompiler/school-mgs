@@ -1,4 +1,4 @@
-/** This year's students who still lack an identity number, birth date or gender, completed grade by grade. */
+/** This year's students who still lack an identity number, birth date, gender or track, completed grade by grade. */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Printer } from 'lucide-react';
@@ -6,14 +6,19 @@ import api from '../../api';
 import LoadError from '../../components/common/LoadError';
 import IdentityFields, { ID_DOCUMENTS, identityOf, identityPayload } from '../../components/students/IdentityFields';
 import { useAuth } from '../../context/AuthContext';
-import { STUDENTS, countOf, errorText, formatDate, smallInputClass } from '../../lib/format';
+import { SPEC_LABELS, STUDENTS, countOf, errorText, formatDate, smallInputClass } from '../../lib/format';
 
-const LABELS = { id_number: 'رقم الوثيقة', birth_date: 'تاريخ الميلاد', gender: 'النوع' };
+const LABELS = { id_number: 'رقم الوثيقة', birth_date: 'تاريخ الميلاد', gender: 'النوع', specialization: 'التخصص' };
+// «عام» in a grade split into tracks means none was chosen yet.
+const isMissing = (values, key) => (key === 'specialization' ? values[key] === 'Gen' : !values[key]);
 const GENDERS = { m: 'ذكر', f: 'أنثى' };
 const documentName = (key) => ID_DOCUMENTS.find(([k]) => k === key)?.[1];
 
-function CompleteForm({ student, onSaved, onCancel }) {
-    const [values, setValues] = useState(identityOf(student));
+function CompleteForm({ student, tracks, onSaved, onCancel }) {
+    const [values, setValues] = useState({
+        ...identityOf(student), ...(tracks && { specialization: student.specialization }),
+    });
+    const change = (e) => setValues({ ...values, [e.target.name]: e.target.value });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
 
@@ -34,8 +39,17 @@ function CompleteForm({ student, onSaved, onCancel }) {
         <form onSubmit={save} className="mt-3 space-y-3 print:hidden">
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <IdentityFields small idPrefix={`missing-${student.id}`} values={values}
-                    onChange={(e) => setValues({ ...values, [e.target.name]: e.target.value })} />
+                <IdentityFields small idPrefix={`missing-${student.id}`} values={values} onChange={change} />
+                {tracks && (
+                    <div>
+                        <label htmlFor={`missing-${student.id}-track`} className="block text-sm text-gray-700 mb-1">التخصص</label>
+                        <select id={`missing-${student.id}-track`} name="specialization" value={values.specialization} onChange={change} className={smallInputClass}>
+                            <option value="Gen">غير محدد</option>
+                            <option value="Sci">{SPEC_LABELS.Sci}</option>
+                            <option value="Lit">{SPEC_LABELS.Lit}</option>
+                        </select>
+                    </div>
+                )}
             </div>
             <div className="flex gap-2">
                 <button data-write type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
@@ -50,13 +64,14 @@ function CompleteForm({ student, onSaved, onCancel }) {
 /** On paper: a sheet the class teacher fills in by hand. */
 function PrintSheet({ grade, year, schoolName }) {
     const cell = 'border border-gray-400 px-2 py-2 text-right';
+    const tracks = grade.has_specialization;
     return (
         <div className="hidden print:block">
             <h1 className="text-xl font-bold text-center">{schoolName}</h1>
             <p className="text-center mb-4">بيانات الطلاب الناقصة: {grade.name}، {year}</p>
             <table className="w-full text-sm border-collapse">
                 <thead>
-                    <tr>{['الاسم', 'الكود', 'رقم الوثيقة ونوعها', 'تاريخ الميلاد', 'النوع'].map((h) => <th key={h} className={cell}>{h}</th>)}</tr>
+                    <tr>{['الاسم', 'الكود', 'رقم الوثيقة ونوعها', 'تاريخ الميلاد', 'النوع', ...(tracks ? ['التخصص'] : [])].map((h) => <th key={h} className={cell}>{h}</th>)}</tr>
                 </thead>
                 <tbody>
                     {grade.students.map((s) => (
@@ -66,6 +81,7 @@ function PrintSheet({ grade, year, schoolName }) {
                             <td className={`${cell} w-1/4`}>{s.id_number && <>{documentName(s.id_document)} <bdi>{s.id_number}</bdi></>}</td>
                             <td className={`${cell} w-1/6`}>{s.birth_date && formatDate(s.birth_date)}</td>
                             <td className={cell}>{GENDERS[s.gender]}</td>
+                            {tracks && <td className={cell}>{!isMissing(s, 'specialization') && SPEC_LABELS[s.specialization]}</td>}
                         </tr>
                     ))}
                 </tbody>
@@ -96,7 +112,7 @@ export default function StudentsMissing() {
 
     // The row leaves the list once nothing is missing; a grade stays shown while it is being worked on.
     const applySaved = (student, values) => {
-        const missing = Object.keys(LABELS).filter((key) => !values[key]);
+        const missing = Object.keys(LABELS).filter((key) => key in values && isMissing(values, key));
         setData((d) => ({
             ...d,
             grades: d.grades.map((g) => ({
@@ -124,7 +140,7 @@ export default function StudentsMissing() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">بيانات ناقصة</h1>
                     <p className="text-gray-600">
-                        طلاب العام الحالي الذين ينقصهم رقم الوثيقة أو تاريخ الميلاد أو النوع. أكملها قبل تسجيلهم لامتحانات الشهادة.
+                        طلاب العام الحالي الذين ينقصهم رقم الوثيقة أو تاريخ الميلاد أو النوع، أو التخصص في الصفوف التي فيها علمي وأدبي. أكملها قبل تسجيلهم لامتحانات الشهادة.
                     </p>
                 </div>
             </div>
@@ -173,7 +189,7 @@ export default function StudentsMissing() {
                                         )}
                                     </div>
                                     {open === s.id && (
-                                        <CompleteForm student={s} onCancel={() => setOpen(null)} onSaved={(values) => applySaved(s, values)} />
+                                        <CompleteForm student={s} tracks={grade.has_specialization} onCancel={() => setOpen(null)} onSaved={(values) => applySaved(s, values)} />
                                     )}
                                 </li>
                             ))}

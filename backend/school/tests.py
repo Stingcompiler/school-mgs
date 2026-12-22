@@ -317,6 +317,18 @@ class StudentIdentityTests(Fixture):
         data = self.client.get('/api/students/missing_data/').data
         self.assertEqual((data['students'], data['grades']), (1, []))
 
+    def test_a_track_is_missing_only_where_the_grade_has_tracks(self):
+        top, enrollment = self.student('T', self.g8)
+        other, _ = self.student('A')
+        self.patch(top, **self.FULL)
+        self.patch(other, **{**self.FULL, 'id_number': '2'})
+        self.assertEqual(self.missing(), {'T': ['specialization']})
+        self.pay(enrollment, 1000)  # a payment fixes the grade, not the track
+        self.assertEqual(self.patch(top, specialization='Sci').status_code, 200)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.specialization, 'Sci')
+        self.assertEqual(self.missing(), {})
+
     def test_students_who_left_are_not_listed(self):
         _, enrollment = self.student('A')
         Enrollment.objects.filter(pk=enrollment.pk).update(status=Enrollment.STATUS_WITHDRAWN)
@@ -428,6 +440,11 @@ class PromotionReviewTests(Fixture):
         res = self.promote(decisions={str(self.failed.pk): 'repeated'})
         self.assertEqual((res.data['repeated'], res.data['held']), (1, 0))
         self.assertEqual(self.next_grade(self.failed), self.g6)
+
+    def test_the_review_counts_students_entering_a_grade_with_tracks(self):
+        self.assertEqual(self.review()['without_track'], 0)  # the sixth grade leads to one without
+        self.student('UP', self.g7)
+        self.assertEqual(self.review()['without_track'], 1)
 
     def test_the_school_may_still_move_them(self):
         self.assertEqual(self.promote(decisions={str(self.failed.pk): 'promoted'}).data['promoted'], 3)
@@ -758,6 +775,29 @@ class PaymentTests(Fixture):
         self.assertTrue(res.data['uniform_unlocked'], res.data)
         e2.refresh_from_db()
         self.assertIsNotNone(e2.books_delivered_at)
+
+    def test_an_exempted_first_installment_releases_uniform_and_books(self):
+        _, granted = self.student('G1')
+        res = self.client.post(f'/api/enrollments/{granted.pk}/discount/', {'percent': 50, 'reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        granted.refresh_from_db()
+        self.assertIsNone(granted.uniform_delivered_at)  # half is still owed
+        self.client.post(f'/api/enrollments/{granted.pk}/discount/', {'percent': 100, 'reason': 'منحة'}, format='json')
+        granted.refresh_from_db()
+        self.assertIsNotNone(granted.uniform_delivered_at)
+        self.assertIsNotNone(granted.books_delivered_at)
+
+        # Part paid, and the rest of that one installment exempted.
+        _, helped = self.student('G2')
+        self.pay(helped, 40000)
+        first, second = (helped.charges.get(installment_number=n) for n in (1, 2))
+        self.client.patch(f'/api/charges/{second.pk}/', {'discount': 100000, 'discount_reason': 'منحة'}, format='json')
+        helped.refresh_from_db()
+        self.assertIsNone(helped.uniform_delivered_at)  # the second installment does not count
+        res = self.client.patch(f'/api/charges/{first.pk}/', {'discount': 60000, 'discount_reason': 'منحة'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        helped.refresh_from_db()
+        self.assertIsNotNone(helped.uniform_delivered_at)
 
     def test_old_deliveries_go_to_the_year_they_happened_in(self):
         import importlib

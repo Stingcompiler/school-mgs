@@ -180,7 +180,13 @@ def promotion_review(year):
                 'grade': enrollment.grade_level.name, 'exam': exam.name,
                 'failed_subjects': row['failed_subjects'],
             })
-    return {'waiting': len(waiting), 'without_result': len(waiting) - len(results), 'failed': failed}
+    # Entering a grade split into tracks with none chosen: they get no track subjects.
+    next_grades = {e.grade_level_id: e.grade_level for e in waiting}
+    next_grades = {pk: grade.next_level() for pk, grade in next_grades.items()}
+    without_track = sum(1 for e in waiting if e.specialization == 'Gen'
+                        and next_grades[e.grade_level_id] and next_grades[e.grade_level_id].has_specialization)
+    return {'waiting': len(waiting), 'without_result': len(waiting) - len(results),
+            'without_track': without_track, 'failed': failed}
 
 
 @transaction.atomic
@@ -236,7 +242,7 @@ def discount_tuition(enrollment, percent, reason, user=None):
         raise ValidationError({'reason': 'اذكر سبب الخصم (مثلاً: منحة أخوة).'})
     # Same lock as record_payment, so a payment cannot land between reading
     # what was paid and saving the discount.
-    Enrollment.objects.select_for_update().get(pk=enrollment.pk)
+    enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
     charges = list(Charge.objects.select_for_update().filter(enrollment=enrollment, kind='tuition'))
     if not charges:
         raise ValidationError({'percent': 'لا توجد أقساط دراسية على هذا القيد.'})
@@ -251,6 +257,7 @@ def discount_tuition(enrollment, percent, reason, user=None):
         c.discount_reason = f'{reason.strip()} ({percent.normalize():f}%)'[:300]
         c.save(update_fields=['discount', 'discount_reason'])
         total += c.discount
+    release_uniform_and_books(enrollment)
     return {'charges': len(charges), 'limited': limited, 'total_discount': total}
 
 
@@ -393,7 +400,7 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         total_paid=totals['total_paid'],
         remaining_amount=totals['remaining'],
     )
-    unlocked = _release_uniform_and_books(enrollment)
+    unlocked = release_uniform_and_books(enrollment)
     return payment, receipt, unlocked
 
 
@@ -438,10 +445,12 @@ def void_payment(payment, user, reason):
     return payment
 
 
-def _release_uniform_and_books(enrollment):
+def release_uniform_and_books(enrollment):
     """
-    Uniform and books are handed over every year, once that year's first
-    tuition installment is fully paid. Returns True if this call released them.
+    Uniform and books are handed over every year, once nothing is left to pay
+    on that year's first tuition installment: paid, discounted, or both.
+    Called after a payment and after a discount. Returns True if this call
+    released them.
     """
     first = enrollment.charges.filter(kind='tuition', installment_number=1).first()
     if first is None or charge_paid(first) < first.net_amount:
