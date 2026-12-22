@@ -14,7 +14,7 @@ from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from rest_framework.test import APIClient
 
 from school import arabic, services
@@ -3941,3 +3941,168 @@ class SectionExamTests(Fixture):
         self.assertEqual((card['exams'][0]['rank'], card['exams'][0]['section_rank']), (2, 1))
         rows = list(read_workbook(self.client.get(f'{self.url}export/?section={self.b.pk}')).values())[1]
         self.assertEqual([v for row in rows for v in row if v in self.e], ['P2', 'P3'])
+
+
+class StudentImportTests(Fixture):
+    """Many students from one Excel file: checked first, then saved whole or not at all."""
+
+    HEAD = ['الاسم', 'الصف', 'الفصل', 'اسم ولي الأمر', 'رقم هاتف ولي الأمر', 'الكود', 'تاريخ الميلاد', 'الجنس', 'الرقم الوطني',
+            'التخصص', 'ملاحظة']
+
+    def row(self, name='طالب أول', grade=None, section=None, phone='0912345678', code=None, birth=None, gender=None,
+            number=None, track=None):
+        return [name, grade or self.g6.name, section, 'ولي الأمر', phone, code, birth, gender, number, track, None]
+
+    def send(self, rows, client=None, save=False, head=None, raw=None):
+        if raw is None:
+            book = Workbook()
+            book.active.append(['مدرسة تجريبية'])  # a title above the headings
+            book.active.append(head or self.HEAD)
+            for row in rows:
+                book.active.append(row)
+            out = io.BytesIO()
+            book.save(out)
+            raw = out.getvalue()
+        return (client or self.client).post('/api/students/import_file/', {
+            'file': SimpleUploadedFile('s.xlsx', raw), **({'save': 'true'} if save else {})}, format='multipart')
+
+    def problems(self, *rows):
+        res = self.send(rows, save=True)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertFalse(res.data['saved'])
+        return {e['row']: ' '.join(e['messages']) for e in res.data['errors']}
+
+    def test_check_saves_nothing_then_save_enrolls_everyone(self):
+        rows = [
+            self.row('أحمد علي', section='أ', phone=912345678, birth=datetime.datetime(2015, 3, 25), gender='ذكر',
+                     number=11990011223),
+            self.row('سارة علي', section='أ', phone='٠٩١٢٣٤٥٦٧٨', birth='٢٥/٣/٢٠١٤', gender='انثى', code='K-7'),
+            [None] * 11,
+            self.row('منى عمر', grade='الصف ' + self.g8.name, track='علمي', phone='+249912000111'),
+        ]
+        res = self.send(rows)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['saved'], res.data['students'], res.data['errors']), (False, 3, []))
+        self.assertEqual(res.data['new_sections'], [f'{self.g6.name} (أ)'])
+        self.assertEqual(res.data['unused'], ['ملاحظة'])
+        self.assertEqual(res.data['preview'][0]['parent_phone'], '0912345678')
+        self.assertEqual((Student.objects.count(), Section.objects.count()), (0, 0))
+
+        res = self.send(rows, save=True)
+        self.assertTrue(res.data['saved'], res.data)
+        first, second, third = (Student.objects.get(name=n) for n in ('أحمد علي', 'سارة علي', 'منى عمر'))
+        self.assertEqual((first.student_code, first.parent_phone, first.id_number, first.gender, first.birth_date),
+                         ('1001', '0912345678', '11990011223', 'm', datetime.date(2015, 3, 25)))
+        self.assertEqual((second.student_code, second.parent_phone, second.gender, second.birth_date),
+                         ('K-7', '0912345678', 'f', datetime.date(2014, 3, 25)))
+        self.assertEqual(third.student_code, '1002')
+        enrollment = first.enrollments.get()
+        self.assertEqual((enrollment.academic_year, enrollment.section.name, enrollment.charges.count()), (self.y1, 'أ', 5))
+        self.assertEqual(third.enrollments.get().specialization, 'Sci')
+        self.assertEqual(Section.objects.count(), 1)
+
+        # The same file again: everyone is already there, and nobody is added twice.
+        again = self.send(rows, save=True).data
+        self.assertEqual((again['saved'], again['error_count'], Student.objects.count()), (False, 3, 3))
+
+    def test_one_wrong_row_saves_nobody(self):
+        found = self.problems(
+            self.row('سليم', section='ج'),
+            self.row('ب', grade='صف غير موجود'),
+            self.row('ج', phone='123'),
+            self.row('د', birth='31/02/2015', gender='غير'),
+            self.row('ه', track='علمي'),
+            self.row(None),
+            self.row('و', birth='01/01/2090'),
+        )
+        self.assertEqual(sorted(found), [4, 5, 6, 7, 8, 9])  # the row numbers seen in Excel
+        for row, text in ((4, 'صف غير موجود'), (5, 'غير مكتمل'), (6, '31/02/2015'), (6, 'الجنس'), (7, 'تخصص'),
+                          (8, 'اسم الطالب'), (9, 'تاريخ الميلاد')):
+            self.assertIn(text, found[row])
+        self.assertEqual((Student.objects.count(), Section.objects.count()), (0, 0))
+
+    def test_repeats_in_the_file_and_the_school(self):
+        self.student('77')
+        Student.objects.update(name='أحمد عمر', id_number='555')
+        found = self.problems(
+            self.row('احمد عمر'),                          # 3: already in the school
+            self.row('ب', code=77),                        # 4: its code
+            self.row('ج', number='5-55'),                  # 5: its number
+            self.row('د', code='9', number='600'), self.row('ه', code='٩'), self.row('و', number='600'),  # 6, 7, 8
+            self.row('ز'), self.row('ز'),                  # 9, 10
+        )
+        self.assertEqual(sorted(found), [3, 4, 5, 7, 8, 10])
+        self.assertIn('77', found[3])
+        for row in (7, 8):
+            self.assertIn('السطر 6', found[row])
+        self.assertIn('السطر 9', found[10])
+
+    def test_codes_continue_after_the_highest_number(self):
+        self.student('2040')
+        self.assertTrue(self.send([self.row('ا'), self.row('ب', code='2050'), self.row('ج')], save=True).data['saved'])
+        self.assertEqual(set(Student.objects.values_list('student_code', flat=True)), {'2040', '2050', '2051', '2052'})
+
+    def test_files_that_cannot_be_used(self):
+        for res in (self.send([], raw=b'not a workbook'), self.send([], raw=b'\xd0\xcf\x11\xe0 old xls'),
+                    self.send([]), self.send([self.row()], head=['عمود'] * 11),
+                    self.client.post('/api/students/import_file/', {}, format='multipart')):
+            self.assertEqual(res.status_code, 400)
+            self.assertIn('error', res.data)
+        with mock.patch('school.student_import.MAX_STUDENTS', 1):
+            self.assertEqual(self.send([self.row('ا'), self.row('ب')]).status_code, 400)
+        with mock.patch('school.student_import.MAX_UNPACKED', 10):
+            self.assertEqual(self.send([self.row()]).status_code, 400)
+        AcademicYear.objects.update(is_current=False)
+        self.assertEqual(self.send([self.row()]).status_code, 400)
+
+    def test_plan_limit_counts_the_whole_file(self):
+        plan = Plan.objects.create(name='صغيرة', max_students=2)
+        Subscription.objects.filter(school=self.school).update(plan=plan, complimentary=False, is_trial=False,
+                                                               period_end=timezone.localdate() + datetime.timedelta(30))
+        self.assertEqual(self.send([self.row(n) for n in 'ابج']).status_code, 400)
+        self.assertTrue(self.send([self.row(n) for n in 'اب'], save=True).data['saved'])
+        self.assertEqual(self.create_student('Z').status_code, 400)
+
+    def test_roles_stages_and_schools(self):
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_ACADEMIC, StaffProfile.ROLE_TEACHER):
+            client = self.make_user(role)[1]
+            self.assertEqual(self.send([self.row()], client).status_code, 403)
+            self.assertEqual(client.get('/api/students/import_template/').status_code, 403)
+        self.student('S9', self.g8)
+        Student.objects.update(name='سارة')
+        manager, mgr = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        data = self.send([self.row('أ', grade=self.g8.name), self.row('سارة')], mgr).data
+        self.assertEqual([e['row'] for e in data['errors']], [3, 4])
+        self.assertNotIn('S9', str(data))  # a student of another stage is not described
+
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        res = other.get('/api/students/import_template/')
+        names = [r[0] for r in read_workbook(res)['القوائم'][1:] if r[0]]
+        self.assertTrue(names)
+        self.assertNotIn(self.g6.name, names)
+
+    def test_template_and_exported_list_can_be_read_back(self):
+        res = self.client.get('/api/students/import_template/')
+        book = load_workbook(io.BytesIO(res.content))
+        sheet = book['الطلاب']
+        self.assertEqual(sheet.column_dimensions['G'].number_format, '@')
+        heads = [c.value for c in sheet[1]]
+        for heading, value in (('اسم الطالب *', 'أحمد'), ('الصف *', self.g7.name), ('ولي الأمر *', 'علي'),
+                               ('هاتف ولي الأمر *', '0912345678')):
+            sheet.cell(2, heads.index(heading) + 1, value)
+        out = io.BytesIO()
+        book.save(out)
+        data = self.send([], raw=out.getvalue(), save=True).data
+        self.assertTrue(data['saved'], data)
+        self.assertEqual(data['unused'], [])
+        exported = self.client.get('/api/students/export/').content
+        Student.objects.update(name='غيره', student_code='X')
+        self.assertTrue(self.send([], raw=exported, save=True).data['saved'])
+        self.assertEqual(Student.objects.get(student_code='1001').enrollments.get().grade_level, self.g7)

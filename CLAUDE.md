@@ -13,7 +13,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `section_views.py` (classes inside a grade), `family_messages.py`, `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and
   `operator_auth.py` (the platform operator), `exports.py` (Excel files of the
-  lists), `tenancy.py`, `permissions.py`.
+  lists), `student_import.py` (adding students from an Excel file), `tenancy.py`, `permissions.py`.
 - `frontend/` — React + Vite + Tailwind 3.
   - `src/site/` public website (a school's own page: one file per layout in
     `site/schoolPage/`, listed in `lib/schoolLayouts.js`), `src/pages/dashboard/` school dashboard,

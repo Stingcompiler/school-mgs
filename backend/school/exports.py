@@ -19,8 +19,9 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import exams, student_identity
+from . import exams, student_identity, student_import
 from .models import Charge, Payment, PaymentAllocation, Score, Student
 from .serializers import _current_enrollment
 
@@ -142,6 +143,66 @@ def students(rows, year, user, with_money):
     book = Workbook(write_only=True)
     _sheet(book, 'الطلاب', columns, (line(s, e) for s, e in pairs))
     return _response(book, f'الطلاب {year.name}' if year else 'الطلاب')
+
+
+def import_template(grades):
+    """
+    The empty file a school fills in to add its students (student_import.py).
+    Phones, codes and document numbers are text cells, so Excel keeps their
+    first 0; grades and the other fixed words are chosen from a list.
+    """
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'الطلاب'
+    sheet.sheet_view.rightToLeft = True
+    sheet.freeze_panes = 'A2'
+    letters = {}
+    for index, (field, heading, width, required, _) in enumerate(student_import.COLUMNS, start=1):
+        letters[field] = letter = get_column_letter(index)
+        column = sheet.column_dimensions[letter]
+        column.width = width
+        column.number_format = 'dd/mm/yyyy' if field == 'birth_date' else '@'
+        cell = sheet.cell(1, index, f'{heading} *' if required else heading)
+        cell.font, cell.fill = HEADER_FONT, HEADER_FILL
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    lists = book.create_sheet('القوائم')
+    lists.sheet_view.rightToLeft = True
+    words = [
+        ('grade_level', 'صفوف المدرسة', [g.name for g in grades]),
+        ('specialization', 'التخصص', ['علمي', 'أدبي']),
+        ('gender', 'الجنس', [name for _, name in Student.GENDERS]),
+        ('id_document', 'نوع الوثيقة', [name for _, name in Student.ID_DOCUMENTS]),
+    ]
+    for index, (field, heading, values) in enumerate(words, start=1):
+        letter = get_column_letter(index)
+        lists.column_dimensions[letter].width = 24
+        lists.cell(1, index, heading).font = HEADER_FONT
+        for row, value in enumerate(values, start=2):
+            lists.cell(row, index, value).data_type = 's'
+        if values:
+            choice = DataValidation(type='list', formula1=f"'القوائم'!${letter}$2:${letter}${len(values) + 1}",
+                                    allow_blank=True, showErrorMessage=True, errorTitle='قيمة غير معروفة',
+                                    error='اختر من القائمة.')
+            choice.add(f'{letters[field]}2:{letters[field]}{student_import.MAX_STUDENTS + 1}')
+            sheet.add_data_validation(choice)
+
+    notes = book.create_sheet('تعليمات')
+    notes.sheet_view.rightToLeft = True
+    notes.column_dimensions['A'].width = 110
+    for line in (
+        'اكتب كل طالب في سطر من ورقة «الطلاب»، ولا تغيّر سطر العناوين.',
+        'الأعمدة التي عليها * مطلوبة. الباقي يمكن تركه فارغاً وإكماله لاحقاً.',
+        'كود الطالب: إن تركته فارغاً أعطى النظام الطالب رقماً متسلسلاً.',
+        'الصف: اختره من القائمة. أسماء الصفوف هي المسجلة في إعدادات المدرسة.',
+        'الفصل: مثل أ أو ب، للصفوف المقسّمة إلى فصول فقط. الفصل غير الموجود يُضاف إلى الصف عند الحفظ.',
+        'التخصص: للصفوف التي فيها علمي وأدبي فقط.',
+        'تاريخ الميلاد: اليوم ثم الشهر ثم السنة، مثل 25/03/2015.',
+        'نوع الوثيقة: إن تركته فارغاً فالرقم رقم وطني.',
+        f'الحد الأقصى في الملف الواحد {student_import.MAX_STUDENTS} طالب.',
+    ):
+        notes.append([line])
+    return _response(book, 'نموذج إضافة الطلاب')
 
 
 # --------------------------------------------------------------- finance

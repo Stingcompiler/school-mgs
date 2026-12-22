@@ -147,15 +147,22 @@ LIMITS = {
 }
 
 
-def check_limit(school, kind):
-    """Refuse adding one more student/staff account beyond the plan's limit."""
+def check_limit(school, kind, adding=1):
+    """Refuse adding students/staff accounts (one, unless `adding` says more) beyond the plan's limit."""
     subscription = get_subscription(school)
     if subscription is None or subscription.complimentary:
         return
     field, message = LIMITS[kind]
     limit = getattr(subscription.plan, field)
-    if limit is not None and usage(school)[kind] >= limit:
+    if limit is None:
+        return
+    room = limit - usage(school)[kind]
+    if room <= 0:
         raise ValidationError({'error': message.format(limit=limit)})
+    if adding > room:
+        raise ValidationError({
+            'error': f'المطلوب إضافته {adding}، والمتبقي في باقة المدرسة {room} (حدها {limit}). '
+                     'رقِّ الباقة، أو أضف عدداً أقل.'})
 
 
 def summary(school, subscription=None):
