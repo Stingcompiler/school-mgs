@@ -314,8 +314,26 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
             to_year = AcademicYear.objects.get(pk=request.data.get('to_year'))
         except (AcademicYear.DoesNotExist, ValueError, TypeError):
             raise ValidationError({'to_year': 'اختر العام الدراسي الجديد.'})
-        counts = services.promote_all(from_year, to_year, request.user)
+        counts = services.promote_all(from_year, to_year, request.user, self._decisions(request))
         return Response(counts)
+
+    @staticmethod
+    def _decisions(request):
+        """The school's choice for students who failed: {enrollment id: promoted or repeated}."""
+        raw = request.data.get('decisions') or {}
+        allowed = (Enrollment.STATUS_PROMOTED, Enrollment.STATUS_REPEATED)
+        try:
+            decisions = {int(pk): decision for pk, decision in raw.items()}
+        except (AttributeError, TypeError, ValueError):
+            raise ValidationError({'decisions': 'قرارات غير صالحة.'})
+        if any(decision not in allowed for decision in decisions.values()):
+            raise ValidationError({'decisions': 'القرار إما «ينتقل» أو «معيد».'})
+        return decisions
+
+    @action(detail=True)
+    def promotion_review(self, request, pk=None):
+        """Before moving everyone: who failed the final exam, and how many have no final result."""
+        return Response(services.promotion_review(self.get_object()))
 
 
 class StageViewSet(viewsets.ModelViewSet):
@@ -727,14 +745,17 @@ class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             d['enrollment'], d['amount'], method=d['method'], reference=d.get('reference', ''),
             notes=d.get('notes', ''), charge=d.get('charge'), user=request.user,
             allow_reused_reference=d.get('allow_reused_reference', False),
+            paid_on=d.get('paid_on'), attempt=d.get('attempt'),
         )
+        already_recorded = getattr(payment, 'already_recorded', False)
         return Response({
             'message': 'Payment recorded successfully',
             'payment': PaymentSerializer(payment).data,
             'receipt': ReceiptSerializer(receipt).data,
             'uniform_unlocked': unlocked,
             'books_unlocked': unlocked,
-        }, status=status.HTTP_201_CREATED)
+            'already_recorded': already_recorded,
+        }, status=status.HTTP_200_OK if already_recorded else status.HTTP_201_CREATED)
 
 
 class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):

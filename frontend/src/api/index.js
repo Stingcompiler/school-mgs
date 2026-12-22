@@ -385,10 +385,15 @@ class ApiService {
         return this.request(`/academic-years/${id}/set_current/`, { method: 'POST' });
     }
 
-    promoteAll(fromYearId, toYearId) {
+    /** Who failed the final exam, before promoteAll moves the rest. */
+    getPromotionReview(yearId) {
+        return this.request(`/academic-years/${yearId}/promotion_review/`);
+    }
+
+    promoteAll(fromYearId, toYearId, decisions = {}) {
         return this.request(`/academic-years/${fromYearId}/promote_all/`, {
             method: 'POST',
-            body: JSON.stringify({ to_year: toYearId }),
+            body: JSON.stringify({ to_year: toYearId, decisions }),
         });
     }
 

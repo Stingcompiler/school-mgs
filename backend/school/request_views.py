@@ -224,12 +224,15 @@ class PlatformRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, v
         }
         owner = _owner_of(lead)
         if owner is not None:  # an owner's request: the school joins their account, no new admin
-            data.update(owner=owner.pk, admin_username='', admin_password='')
+            data.update(owner=owner.pk, admin_username='', admin_email='')
+        elif not str(data.get('admin_username') or '').strip():
+            raise ValidationError({'admin_username': 'أدخل اسم دخول مدير المدرسة.'})
         serializer = SchoolSerializer(data=data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         default_note = ('جهّزنا المدرسة وأضفناها إلى حسابك، وبدأت فترة تجربتها المجانية. اخترها من أعلى لوحتك.'
                         if owner is not None else
-                        'جهّزنا نسخة مدرستك وبدأت فترة التجربة المجانية. سيصلك اسم الدخول وكلمة المرور من فريقنا.')
+                        'جهّزنا نسخة مدرستك وبدأت فترة التجربة المجانية. أرسلنا إلى بريد مدير المدرسة '
+                        'اسم الدخول ورابطاً يختار به كلمة المرور بنفسه.')
         with transaction.atomic():
             school = serializer.save()
             lead.school = school

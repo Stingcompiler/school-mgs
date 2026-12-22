@@ -3,6 +3,7 @@ Business operations that touch several models at once. Each runs in a
 single transaction so a failure never leaves half an operation behind.
 """
 
+import datetime
 from decimal import Decimal
 
 from django.db import transaction
@@ -13,7 +14,7 @@ from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
 from .models import (
-    AcademicYear, Charge, Enrollment, FeePlan, GradeLevel, Payment,
+    AcademicYear, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, School,
 )
 
@@ -147,17 +148,56 @@ def close_enrollment(enrollment, decision, next_year=None, grade_level=None,
     return new_enrollment
 
 
+def promotion_review(year):
+    """
+    What the final exams say about the students still to be moved from `year`:
+    who failed, and how many have no approved final result. Each student is
+    judged by the latest approved or published final exam that is complete for
+    them, so a second-round exam replaces the first.
+    """
+    from .exams import compute_results
+    waiting = list(Enrollment.objects.filter(academic_year=year, status=Enrollment.STATUS_ACTIVE)
+                   .select_related('grade_level', 'student').order_by('grade_level__order', 'student__name'))
+    by_grade = {}
+    for enrollment in waiting:
+        by_grade.setdefault(enrollment.grade_level_id, []).append(enrollment)
+    results = {}
+    finals = (Exam.objects.filter(academic_year=year, kind='final', grade_level__in=by_grade,
+                                  status__in=(Exam.STATUS_APPROVED, Exam.STATUS_PUBLISHED))
+              .select_related('grade_level').order_by(F('exam_date').desc(nulls_last=True), '-created_at'))
+    for exam in finals:
+        undecided = [e for e in by_grade[exam.grade_level_id] if e.pk not in results]
+        for row in compute_results(exam, undecided)[1] if undecided else ():
+            if row['outcome'] != 'incomplete' and row['percentage'] is not None:
+                results[row['enrollment']] = (exam, row)
+    failed = []
+    for enrollment in waiting:
+        exam, row = results.get(enrollment.pk, (None, None))
+        if row and row['outcome'] == 'failed':
+            failed.append({
+                'enrollment': enrollment.pk, 'student': enrollment.student_id,
+                'student_name': enrollment.student.name, 'student_code': enrollment.student.student_code,
+                'grade': enrollment.grade_level.name, 'exam': exam.name,
+                'failed_subjects': row['failed_subjects'],
+            })
+    return {'waiting': len(waiting), 'without_result': len(waiting) - len(results), 'failed': failed}
+
+
 @transaction.atomic
-def promote_all(from_year, to_year, user=None):
+def promote_all(from_year, to_year, user=None, decisions=None):
     """
     Year-end rollover: every still-active enrollment of `from_year` moves
     to the next grade in `to_year`, or graduates from the top grade.
     Students already decided individually (repeat, withdraw...) are left
-    as they are.
+    as they are. A student who failed the final exam is held back, undecided,
+    unless `decisions` ({enrollment id: 'promoted' or 'repeated'}) says
+    what the school chose.
     """
+    decisions = decisions or {}
     if to_year.start_date <= from_year.start_date:
         raise ValidationError({'to_year': 'العام الجديد يجب أن يكون بعد العام الحالي.'})
-    counts = {'promoted': 0, 'graduated': 0, 'skipped': 0}
+    counts = {'promoted': 0, 'graduated': 0, 'repeated': 0, 'held': 0, 'skipped': 0}
+    failed = {row['enrollment'] for row in promotion_review(from_year)['failed']}
     active = Enrollment.objects.filter(
         academic_year=from_year, status=Enrollment.STATUS_ACTIVE
     ).select_related('grade_level', 'student')
@@ -165,7 +205,13 @@ def promote_all(from_year, to_year, user=None):
         if Enrollment.objects.filter(student=enrollment.student, academic_year=to_year).exists():
             counts['skipped'] += 1
             continue
-        if enrollment.grade_level.next_level() is None:
+        decision = decisions.get(enrollment.pk)
+        if decision == Enrollment.STATUS_REPEATED:
+            close_enrollment(enrollment, Enrollment.STATUS_REPEATED, next_year=to_year, user=user)
+            counts['repeated'] += 1
+        elif enrollment.pk in failed and decision != Enrollment.STATUS_PROMOTED:
+            counts['held'] += 1
+        elif enrollment.grade_level.next_level() is None:
             close_enrollment(enrollment, Enrollment.STATUS_GRADUATED, user=user)
             counts['graduated'] += 1
         else:
@@ -232,13 +278,44 @@ def _reference_in_use(enrollment, reference):
             .exclude(method='cash').select_related('enrollment__student', 'receipt').order_by('paid_at'))
 
 
+def _payment_time(paid_on):
+    """Now, or noon (school time) of an earlier day the money was received."""
+    today = timezone.localdate()
+    if paid_on is None or paid_on == today:
+        return timezone.now()
+    if paid_on > today:
+        raise ValidationError({'paid_on': 'تاريخ الدفع لا يكون في المستقبل.'})
+    if (today - paid_on).days > 366:
+        raise ValidationError({'paid_on': 'تاريخ الدفع أقدم من سنة. راجع التاريخ.'})
+    return timezone.make_aware(datetime.datetime.combine(paid_on, datetime.time(12)))
+
+
+def _same_payment(earlier, amount, method, reference, paid_on):
+    """The payment this attempt already recorded, unless the cashier has since changed it."""
+    same = (earlier.amount == amount and earlier.method == method and earlier.reference == reference
+            and timezone.localdate(earlier.paid_at) == (paid_on or timezone.localdate(earlier.created_at)))
+    if not same or earlier.voided_at:
+        raise ValidationError({
+            'error': (f'سُجّلت دفعة من هذه النافذة قبل انقطاع الرد: {earlier.amount:,.0f} ج.س في الإيصال رقم '
+                      f'{earlier.receipt.number}{" (ملغى)" if earlier.voided_at else ""}. راجع الإيصال أولاً. '
+                      'إن كانت هذه دفعة أخرى فاضغط التسجيل مرة ثانية.'),
+            'attempt_used': True,
+        })
+    earlier.already_recorded = True
+    return earlier
+
+
 @transaction.atomic
 def record_payment(enrollment, amount, method='cash', reference='', notes='',
-                   charge=None, user=None, paid_at=None, allow_reused_reference=False):
+                   charge=None, user=None, paid_on=None, allow_reused_reference=False, attempt=None):
     """
     Record a payment and allocate it to the enrollment's charges, the chosen
     charge first and then the oldest due. A payment may cover part of a
     charge or several charges; it may not exceed what is still owed.
+    `paid_on` is the day the money was received, when it is entered later
+    (paper receipts written during an outage). `attempt` is the cashier's
+    key for this payment: sent again after a lost reply, it returns the
+    payment already recorded, marked `already_recorded`, instead of a second.
     Returns (payment, receipt, unlocked) where `unlocked` tells whether the
     uniform and books were released by this payment.
     """
@@ -252,6 +329,10 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         # Cash has no transfer number: one left over from a switched method
         # must not be stored or used to accept a "same transfer" override.
         reference, allow_reused_reference = '', False
+    if attempt:
+        earlier = Payment.objects.filter(enrollment=enrollment, attempt=attempt).select_related('receipt').first()
+        if earlier:
+            return _same_payment(earlier, amount, method, reference, paid_on), earlier.receipt, False
     if method != 'cash' and not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
     # The same transfer recorded twice is money counted twice. One transfer
@@ -290,7 +371,8 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         method=method,
         reference=reference,
         notes=notes or '',
-        paid_at=paid_at or timezone.now(),
+        paid_at=_payment_time(paid_on),
+        attempt=attempt,
         received_by=user,
     )
     left = amount

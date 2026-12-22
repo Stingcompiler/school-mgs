@@ -451,6 +451,9 @@ class Payment(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # The cashier's key for one attempt: repeated after a lost reply, it finds
+    # this payment instead of recording the money twice.
+    attempt = models.UUIDField(null=True, blank=True, editable=False)
     # A voided payment stays on record with its numbered receipt; its
     # allocations are released (kept here as they were) so the charges
     # are owed again, and it no longer counts as collected.
@@ -463,6 +466,9 @@ class Payment(models.Model):
 
     class Meta:
         ordering = ['-paid_at', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['enrollment', 'attempt'], name='payment_once_per_attempt'),
+        ]
 
     def __str__(self):
         return f"{self.enrollment.student} - {self.amount}"

@@ -570,6 +570,10 @@ class PaymentCreateSerializer(serializers.Serializer):
     )
     # Set after the cashier confirms one transfer pays for several students.
     allow_reused_reference = serializers.BooleanField(required=False, default=False)
+    # The day the money was received, when entered later; today if left out.
+    paid_on = serializers.DateField(required=False, allow_null=True)
+    # One key per payment attempt, so a retry never records it twice.
+    attempt = serializers.UUIDField(required=False, allow_null=True)
 
 
 # ---------------------------------------------------------------- results

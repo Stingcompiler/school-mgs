@@ -15,7 +15,7 @@ const STAGES = [
 ];
 
 const emptyForm = () => ({
-    name: '', slug: '', phone: '', address: '', stages: ['primary'], owner: '', admin_username: '', admin_password: '', admin_email: '',
+    name: '', slug: '', phone: '', address: '', stages: ['primary'], owner: '', admin_username: '', admin_email: '',
     plan: '', trial_days: 30,
 });
 
@@ -79,11 +79,11 @@ function Schools() {
             if (payload.owner) {  // an existing owner runs it too: no new admin account
                 payload.owner = Number(payload.owner);
                 payload.admin_username = '';
-                payload.admin_password = '';
                 payload.admin_email = '';
             } else delete payload.owner;
             const school = await api.saveSchool(payload);
-            notify('success', `أُنشئت «${school.name}» بصفوفها وموادها وفترة تجريبية ${payload.trial_days} يوماً`);
+            notify('success', `أُنشئت «${school.name}» بصفوفها وموادها وفترة تجريبية ${payload.trial_days} يوماً.`
+                + (payload.admin_username ? ' أُرسل رابط كلمة المرور إلى بريد المدير.' : ''));
             setForm(emptyForm());
             load();
         } catch (err) {
@@ -224,12 +224,12 @@ function Schools() {
                     <label className="text-sm text-gray-600">اسم الدخول
                         <input value={form.admin_username} onChange={(e) => setForm({ ...form, admin_username: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                     </label>
-                    <label className="text-sm text-gray-600">البريد الإلكتروني (لاستعادة كلمة المرور)
-                        <input type="email" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
+                    <label className="text-sm text-gray-600">بريد المدير
+                        <input type="email" required={!!form.admin_username} value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} className={smallInputClass} dir="ltr" autoComplete="off" />
                     </label>
-                    <label className="text-sm text-gray-600">كلمة المرور
-                        <input type="password" minLength={8} required={!!form.admin_username} value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} className={smallInputClass} autoComplete="new-password" />
-                    </label>
+                    <p className="sm:col-span-2 text-xs text-gray-600">
+                        يصل المدير على بريده اسم الدخول ورابط يختار به كلمة المرور بنفسه. لا تراها إدارة المنصة.
+                    </p>
                     </>}
                 </div>
                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-medium disabled:opacity-50">

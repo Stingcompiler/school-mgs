@@ -6,6 +6,8 @@ import LoadError from '../../../components/common/LoadError';
 import { PAYMENT_METHODS, countOf, errorText, khartoumToday, formatDate, formatMoney, smallInputClass } from '../../../lib/format';
 
 const RECEIPTS = ['إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً'];
+/** Money received on one day and entered on another: say when it was entered. */
+const enteredOn = (r) => (formatDate(r.created_at) === formatDate(r.paid_at) ? '' : ` (أُدخل ${formatDate(r.created_at)})`);
 const PERIODS = [['today', 'اليوم'], ['month', 'هذا الشهر'], ['year', 'كل العام'], ['custom', 'فترة أخرى']];
 
 /**
@@ -130,7 +132,7 @@ export default function ReceiptsTab({ yearId }) {
                                 </Link>
                                 <div className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600">
                                     <Link to={`/dashboard/students/${r.student}`} className="underline">{r.student_name}</Link>
-                                    <span>{r.method_display} · {formatDate(r.paid_at)}</span>
+                                    <span>{r.method_display} · {formatDate(r.paid_at)}{enteredOn(r)}</span>
                                     {r.voided_at && <strong className="text-red-700">ملغى</strong>}
                                 </div>
                             </li>)}
@@ -163,7 +165,7 @@ export default function ReceiptsTab({ yearId }) {
                                             {r.method_display}{r.reference ? ` · ${r.reference}` : ''}
                                         </td>
                                         <td className="hidden lg:table-cell px-4 py-3 text-sm text-gray-600">{formatMoney(r.remaining_amount)}</td>
-                                        <td className="px-4 py-3 text-sm text-gray-600">{formatDate(r.paid_at)}</td>
+                                        <td className="px-4 py-3 text-sm text-gray-600">{formatDate(r.paid_at)}{enteredOn(r)}</td>
                                         <td className="px-4 py-3">
                                             <Link to={`/dashboard/receipts/${r.id}`} aria-label="عرض الإيصال" className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 inline-flex">
                                                 <Printer className="w-4 h-4" />

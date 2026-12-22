@@ -86,7 +86,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
     const owner = lead.owner_account;
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState({
-        slug: '', admin_username: '', admin_password: '', stages: ['primary'], trial_days: 30, plan: lead.plan || '',
+        slug: '', admin_username: '', admin_email: lead.email || '', stages: ['primary'], trial_days: 30, plan: lead.plan || '',
     });
     const [saving, setSaving] = useState(false);
     const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -128,7 +128,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
             onSaved(updated);
             notify('success', owner
                 ? `أُنشئت «${updated.school_display}» وأُضيفت إلى حساب ${owner.username}.`
-                : `أُنشئت «${updated.school_display}» وبدأت تجربتها. أرسل للعميل اسم الدخول وكلمة المرور.`);
+                : `أُنشئت «${updated.school_display}» وبدأت تجربتها. وصل إلى بريد المدير اسم الدخول ورابط اختيار كلمة المرور.`);
         } catch (err) {
             notify('error', errorText(err, 'تعذر إنشاء المدرسة'));
         } finally {
@@ -159,8 +159,8 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                 <label className="text-xs text-gray-600">اسم دخول مدير المدرسة
                     <input className={`${smallInputClass} mt-1`} dir="ltr" value={form.admin_username} onChange={set('admin_username')} required autoComplete="off" />
                 </label>
-                <label className="text-xs text-gray-600">كلمة المرور
-                    <input className={`${smallInputClass} mt-1`} dir="ltr" value={form.admin_password} onChange={set('admin_password')} required autoComplete="new-password" />
+                <label className="text-xs text-gray-600">بريد مدير المدرسة
+                    <input type="email" className={`${smallInputClass} mt-1`} dir="ltr" value={form.admin_email} onChange={set('admin_email')} required autoComplete="off" />
                 </label>
                 </>}
                 <label className="text-xs text-gray-600">أيام التجربة
@@ -176,7 +176,7 @@ function ConvertForm({ lead, plans, onSaved, notify }) {
                     </div>
                 </div>
             </div>
-            {lead.email && !owner && <p className="text-xs text-gray-600">سيُربط بريد العميل ({lead.email}) بحساب المدير، ليستطيع استعادة كلمة المرور بنفسه.</p>}
+            {!owner && <p className="text-xs text-gray-600">يصل المدير على هذا البريد اسم الدخول ورابط يختار به كلمة المرور بنفسه. لا تراها إدارة المنصة.</p>}
             <div className="flex gap-2">
                 <button disabled={saving} className="px-4 py-2 rounded-lg bg-primary-700 text-white text-sm font-bold disabled:opacity-60">
                     {saving ? 'جارٍ الإنشاء…' : 'إنشاء المدرسة'}
