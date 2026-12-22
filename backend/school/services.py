@@ -61,13 +61,13 @@ def validate_specialization(grade_level, specialization):
     return specialization or 'Gen'
 
 
-@transaction.atomic
 def validate_section(grade_level, section):
     if section is not None and (section.grade_level_id != grade_level.pk or not section.is_active):
         raise ValidationError({'section': f'هذا الفصل ليس من فصول {grade_level.name}. اختر فصلاً آخر.'})
     return section
 
 
+@transaction.atomic
 def enroll(student, academic_year, grade_level, specialization='Gen', user=None, section=None):
     """Register a student for a year and create that year's charges."""
     if not grade_level.is_active:

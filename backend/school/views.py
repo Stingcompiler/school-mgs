@@ -18,6 +18,7 @@ from django.utils import timezone
 from rest_framework import mixins, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -25,7 +26,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import exports, password_reset, services, student_identity, subscriptions
+from . import exports, password_reset, services, student_identity, student_import, subscriptions
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -468,8 +469,20 @@ class StudentViewSet(viewsets.ModelViewSet):
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
         'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,), 'family': OFFICE_ROLES,
         'missing_data': (ADMIN, REGISTRAR), 'export': OFFICE_ROLES,
+        'import_template': (ADMIN, REGISTRAR), 'import_file': (ADMIN, REGISTRAR),
     }
     pagination_class = OptionalPagination
+
+    @action(detail=False)
+    def import_template(self, request):
+        """The empty Excel file for adding many students at once."""
+        return exports.import_template(GradeLevel.objects.filter(is_active=True))
+
+    @action(detail=False, methods=['post'], parser_classes=[MultiPartParser])
+    def import_file(self, request):
+        """Check a filled file, or with `save` add its students (all of them, or none if a row is wrong)."""
+        run = student_import.save if request.data.get('save') == 'true' else student_import.check
+        return Response(run(request.FILES.get('file'), current_school(), request))
 
     @action(detail=False)
     def export(self, request):

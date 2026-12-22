@@ -170,6 +170,9 @@ function StudentList() {
                             <Plus className="w-5 h-5" />
                             إضافة طالب
                         </Link>
+                        <Link data-write to="/dashboard/students/import" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
+                            إضافة من Excel
+                        </Link>
                         <Link to="/dashboard/students/missing" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
                             بيانات ناقصة
                         </Link>

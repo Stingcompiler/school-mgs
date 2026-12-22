@@ -6,7 +6,7 @@ import { errorText } from '../../lib/format';
  * Downloads the list beside it as an Excel file. `load` returns the file and
  * its name (api.exportStudents and the like) for the filters on screen.
  */
-export default function ExportButton({ load, disabled = false, title }) {
+export default function ExportButton({ load, disabled = false, title, label = 'تنزيل Excel' }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
 
@@ -34,7 +34,7 @@ export default function ExportButton({ load, disabled = false, title }) {
         <span className="inline-flex flex-wrap items-center gap-2 print:hidden">
             <button type="button" onClick={download} disabled={busy || disabled} title={title}
                 className="inline-flex items-center gap-2 rounded-xl bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50">
-                <Download className="w-4 h-4" aria-hidden /> {busy ? 'جارٍ التجهيز…' : 'تنزيل Excel'}
+                <Download className="w-4 h-4" aria-hidden /> {busy ? 'جارٍ التجهيز…' : label}
             </button>
             {error && <span role="alert" className="text-sm text-red-700">{error}</span>}
         </span>

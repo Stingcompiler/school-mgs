@@ -248,6 +248,19 @@ class ApiService {
         return this.request(`${endpoint}export/${query ? `?${query}` : ''}`, { file: true });
     }
 
+    /** The empty Excel file for adding many students. */
+    studentsTemplate() {
+        return this.request('/students/import_template/', { file: true });
+    }
+
+    /** Check a filled file; with `save`, add its students if every row is right. */
+    importStudents(file, save) {
+        const body = new FormData();
+        body.append('file', file);
+        if (save) body.append('save', 'true');
+        return this.request('/students/import_file/', { method: 'POST', body, headers: { 'Content-Type': undefined } });
+    }
+
     getStudent(id) {
         return this.request(`/students/${id}/`);
     }
