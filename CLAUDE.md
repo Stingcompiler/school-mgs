@@ -11,7 +11,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `models.py`, `views.py` (staff dashboard API), `finance_views.py`,
   `exam_views.py`, `payroll.py`, `transfers.py` (transfers waiting for confirmation),
   `cash.py` (counting the cash box), `portal.py` (parent/student portal),
-  `section_views.py` (classes inside a grade),
+  `joining.py` (students who join late and their fees), `section_views.py` (classes inside a grade),
   `attendance.py` (daily registers and calling absent students' families),
   `certificates.py` (certificate exam candidates), `letters.py` (transfer certificates and enrolment letters), `family_messages.py`, `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and

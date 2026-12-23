@@ -12,6 +12,7 @@ import AttendanceSummary from '../../components/students/AttendanceSummary';
 import PersonalInfoCard from '../../components/students/PersonalInfoCard';
 import FamilyPanel from '../../components/students/FamilyPanel';
 import TuitionDiscount from '../../components/students/TuitionDiscount';
+import JoiningModal from '../../components/students/JoiningModal';
 import {
     AddChargeModal, CloseEnrollmentModal, DiscountModal, NewEnrollmentModal,
 } from '../../components/students/EnrollmentModals';
@@ -293,6 +294,12 @@ function StudentDetail() {
                                             {enrollment.certificate.center && ` · المركز: ${enrollment.certificate.center}`}
                                         </p>
                                     )}
+                                    {enrollment.joined_on && (
+                                        <p className="text-sm text-gray-700 mt-2">
+                                            التحق في <bdi>{formatDate(enrollment.joined_on)}</bdi>
+                                            {canSeeFinance && (enrollment.fee_months ? ` · الرسوم الدراسية عن ${enrollment.fee_months} من ${enrollment.year_months} ${enrollment.year_months > 10 ? 'شهراً' : 'أشهر'}` : ' · الرسوم الدراسية للعام كاملاً')}
+                                        </p>
+                                    )}
                                     {enrollment.attendance && <div className="mt-2"><AttendanceSummary data={enrollment.attendance} /></div>}
                                     {enrollment.notes && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
                                 </div>
@@ -310,6 +317,11 @@ function StudentDetail() {
                                     {isAdmin && canSeeFinance && Number(enrollment.totals.remaining) > 0 && (
                                         <button data-write onClick={() => setModal({ type: 'percent', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
                                             خصم بنسبة
+                                        </button>
+                                    )}
+                                    {isAdmin && enrollment.status === 'active' && (
+                                        <button data-write onClick={() => setModal({ type: 'joining', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">
+                                            تاريخ الالتحاق
                                         </button>
                                     )}
                                     {canEditStudent && enrollment.status === 'active' && (
@@ -361,6 +373,7 @@ function StudentDetail() {
                                                             <tr key={c.id}>
                                                                 <td className="py-2">
                                                                     <p className="font-medium text-gray-800">{c.description}</p>
+                                                                    {c.plan_amount && <p className="text-xs text-gray-600">للعام كاملاً {formatMoney(c.plan_amount)}</p>}
                                                                     {Number(c.discount) > 0 && (
                                                                         <p className="text-xs text-accent-700">خصم {formatMoney(c.discount)} — {c.discount_reason}</p>
                                                                     )}
@@ -460,6 +473,9 @@ function StudentDetail() {
                 message={modal?.charge ? `«${modal.charge.description}» — ${formatMoney(modal.charge.amount)} ج.س. تُحذف من حساب ${student.name} لهذا العام.` : ''}
                 confirmLabel="حذف المطالبة"
             />
+            {modal?.type === 'joining' && (
+                <JoiningModal enrollment={modal.enrollment} onClose={() => setModal(null)} onDone={closeModalAndReload} />
+            )}
             {modal?.type === 'percent' && (
                 <TuitionDiscount enrollment={modal.enrollment} onClose={() => setModal(null)} onDone={closeModalAndReload} />
             )}

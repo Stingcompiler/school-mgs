@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import F, Max, Sum
 from django.utils import timezone
 
+from . import joining
 from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
@@ -41,9 +42,8 @@ def generate_charges(enrollment, user=None):
             kind=item.kind,
             description=item.description,
             installment_number=item.installment_number,
-            amount=item.amount,
-            due_date=item.due_date,
             created_by=user,
+            **joining.terms_of(enrollment, item.kind, item.amount, item.due_date),
         )
         created += 1
     return created
@@ -68,19 +68,25 @@ def validate_section(grade_level, section):
 
 
 @transaction.atomic
-def enroll(student, academic_year, grade_level, specialization='Gen', user=None, section=None):
-    """Register a student for a year and create that year's charges."""
+def enroll(student, academic_year, grade_level, specialization='Gen', user=None, section=None, joined_on=None):
+    """
+    Register a student for a year and create that year's charges. `joined_on`:
+    the student came after the year began.
+    """
     if not grade_level.is_active:
         raise ValidationError({'grade_level': 'هذا الصف غير مفعّل في المدرسة.'})
     if Enrollment.objects.filter(student=student, academic_year=academic_year).exists():
         raise ValidationError({'academic_year': 'الطالب مقيد بالفعل في هذا العام.'})
-    enrollment = Enrollment.objects.create(
+    enrollment = Enrollment(
         student=student,
         academic_year=academic_year,
         grade_level=grade_level,
         specialization=validate_specialization(grade_level, specialization),
         section=validate_section(grade_level, section),
     )
+    if joined_on:
+        joining.set_terms(enrollment, joined_on, joining.AUTO if student.school.late_joiners_by_month else None)
+    enrollment.save()
     generate_charges(enrollment, user)
     return enrollment
 

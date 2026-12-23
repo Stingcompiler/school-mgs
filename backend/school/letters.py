@@ -70,6 +70,7 @@ def _content(kind, enrollment, with_fees):
             'parent_name': student.parent_name, 'previous_school': student.previous_school,
         },
         'year': enrollment.academic_year.name, 'class_name': enrollment.class_name,
+        'joined_on': enrollment.joined_on and enrollment.joined_on.isoformat(),
         'track': enrollment.get_specialization_display() if enrollment.grade_level.has_specialization else '',
     }
     if kind == TRANSFER:

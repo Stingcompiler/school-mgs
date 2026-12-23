@@ -120,7 +120,7 @@ def students(rows, year, user, with_money):
 
     columns = [('كود الطالب', 14), ('اسم الطالب', 32), ('العام الدراسي', 14), ('الصف', 20), ('الفصل', 10),
                ('التخصص', 10),
-               ('حالة القيد', 16), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16), ('هاتف الطالب', 16), ('العنوان', 28),
+               ('حالة القيد', 16), ('تاريخ الالتحاق', 13), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16), ('هاتف الطالب', 16), ('العنوان', 28),
                ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16)]
     columns += [('رقم الوثيقة', 20)] if with_number else []
     columns += [('المدرسة السابقة', 24), ('الزي', 10), ('الكتب', 10)]
@@ -131,7 +131,7 @@ def students(rows, year, user, with_money):
         row = [s.student_code, s.name, e.academic_year.name if e else '', e.grade_level.name if e else 'غير مقيد',
                e.section.name if e and e.section else '',
                tracks[e.specialization] if e and e.grade_level.has_specialization else '',
-               e.get_status_display() if e else '', s.parent_name, s.parent_phone, s.phone, s.address,
+               e.get_status_display() if e else '', e.joined_on if e else None, s.parent_name, s.parent_phone, s.phone, s.address,
                s.get_gender_display(), s.birth_date, s.get_id_document_display() if s.id_number else '']
         row += [s.id_number] if with_number else []
         row += [s.previous_school, 'سُلّم' if e and e.uniform_delivered_at else '',
@@ -224,7 +224,7 @@ def import_template(grades):
         letters[field] = letter = get_column_letter(index)
         column = sheet.column_dimensions[letter]
         column.width = width
-        column.number_format = 'dd/mm/yyyy' if field == 'birth_date' else '@'
+        column.number_format = 'dd/mm/yyyy' if field in ('birth_date', 'joined_on') else '@'
         cell = sheet.cell(1, index, f'{heading} *' if required else heading)
         cell.font, cell.fill = HEADER_FONT, HEADER_FILL
         cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)

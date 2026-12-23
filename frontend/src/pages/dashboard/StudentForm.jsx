@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../api';
 import { ArrowRight, Save, AlertCircle } from 'lucide-react';
 import { errorText, inputClass } from '../../lib/format';
+import JoinedOnField from '../../components/students/JoinedOnField';
 import IdentityFields, { emptyIdentity, identityOf, identityPayload } from '../../components/students/IdentityFields';
 
 function StudentForm() {
@@ -21,6 +22,7 @@ function StudentForm() {
         section: '',
         specialization: 'Gen',
         previous_school: '',
+        joined_on: '',
         ...emptyIdentity,
     });
     const [loading, setLoading] = useState(false);
@@ -108,6 +110,7 @@ function StudentForm() {
         else submitData.section = Number(submitData.section) || null;
         if (!hasCurrentEnrollment) delete submitData.specialization;
         else if (!selectedGrade?.has_specialization) submitData.specialization = 'Gen';
+        if (isEdit || !submitData.joined_on) delete submitData.joined_on;
 
         try {
             if (isEdit) {
@@ -291,6 +294,8 @@ function StudentForm() {
                             <option value="Lit">أدبي</option>
                         </select>
                     </div>
+
+                    {!isEdit && <JoinedOnField year={currentYear} value={formData.joined_on} onChange={(joined_on) => setFormData((prev) => ({ ...prev, joined_on }))} />}
                 </div>
 
                 {/* Exam identity data: optional, so a child without papers can still be enrolled */}

@@ -275,6 +275,19 @@ class ApiService {
         return this.request(`/enrollments/${id}/discount/`, { method: 'POST', body: JSON.stringify(data) });
     }
 
+    /** When a student joined late: {joined_on, months?, preview?}; the reply lists each charge before and after. */
+    setJoining(id, data) {
+        return this.request(`/enrollments/${id}/joining/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getLateJoiners() {
+        return this.request('/late-joiners/');
+    }
+
+    saveLateJoiners(byMonth) {
+        return this.request('/late-joiners/', { method: 'PATCH', body: JSON.stringify({ by_month: byMonth }) });
+    }
+
     createStudent(data) {
         return this.request('/students/', {
             method: 'POST',
