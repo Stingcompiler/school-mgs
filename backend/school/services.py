@@ -123,7 +123,7 @@ def change_enrollment_grade(enrollment, grade_level, specialization, user=None, 
             raise ValidationError({
                 'grade_level': 'سُجّل الطالب لامتحان الشهادة في صفه الحالي. ألغِ تسجيله من «مرشحو الشهادات» أولاً.'
             })
-        enrollment.charges.all().delete()
+        enrollment.charges.filter(transport_month=None).delete()  # a month on the bus is owed in any grade
         enrollment.grade_level = grade_level
         enrollment.specialization = specialization
         enrollment.section = section

@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, ChangeLog, Lesson, LessonCover, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, Lesson, LessonCover, Rider, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -6068,3 +6068,114 @@ class TimetableTests(Fixture):
                     self.cover(absence, 1, self.t3, client=nile), nile.post(f'/api/timetable/absent/{absence["id"]}/remove/')):
             self.assertEqual(res.status_code, 400)
         self.assertEqual(self.platform.get('/api/timetable/').status_code, 403)
+
+
+class TransportTests(Fixture):
+    """Bus routes, who rides them, and the month's charge."""
+
+    def setUp(self):
+        super().setUp()
+        self.finance = self.make_user(StaffProfile.ROLE_FINANCE)[1]
+        self.s1, self.e1 = self.student('B1')
+        self.s2, self.e2 = self.student('B2', self.g7)
+        self.route = self.add_route(name='خط بحري', monthly_fee=50000, seats=1)
+
+    def add_route(self, client=None, **data):
+        res = (client or self.client).post('/api/transport/route/', data, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return next(r['id'] for r in res.data['routes'] if r['name'] == data['name'])
+
+    def ride(self, student, client=None, **data):
+        return (client or self.client).post('/api/transport/rider/', {'student': student.pk, **({'route': self.route} if not data.get('remove') else {}), **data}, format='json')
+
+    def charge(self, month='2025-10', total=None, client=None, **extra):
+        if total is None:
+            total = self.client.get('/api/transport/month/', {'month': month}).data['total']
+        return (client or self.finance).post('/api/transport/charge/', {'month': month, 'total': total, **extra}, format='json')
+
+    def test_riders_and_seats(self):
+        self.ride(self.s1, stop='السوق')
+        data = self.ride(self.s2, monthly_fee=30000).data['routes'][0]
+        self.assertEqual((data['taken'], data['seats']), (2, 1))  # shown, not refused
+        self.assertEqual({(r['code'], r['stop'], r['fee'], r['own_fee']) for r in data['riders']},
+                         {('B1', 'السوق', '50000.00', None), ('B2', '', '30000.00', '30000.00')})
+        other = self.add_route(name='خط أم درمان')
+        self.ride(self.s1, route=other)
+        self.assertEqual(Rider.objects.get(student=self.s1).route_id, other)  # moved, not doubled
+        self.assertEqual(self.client.post('/api/transport/route/', {'name': 'خط بحري'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post('/api/transport/route/', {'id': other, 'remove': True}, format='json').status_code, 400)
+        self.ride(self.s1, remove=True)
+        self.assertEqual(self.client.post('/api/transport/route/', {'id': other, 'remove': True}, format='json').status_code, 200)
+
+    def test_the_month_is_charged_once(self):
+        self.ride(self.s1)
+        self.ride(self.s2, monthly_fee=0)
+        plan = self.client.get('/api/transport/month/', {'month': '2025-10'}).data
+        self.assertEqual((plan['riders'], plan['total'], plan['free'], plan['also']), (1, '50000.00', [self.s2.name], []))
+        self.assertEqual(self.charge(total='1.00').status_code, 400)
+        self.assertEqual(self.charge().status_code, 200)
+        charge = Charge.objects.get(kind='transport')
+        self.assertEqual((charge.enrollment, charge.amount, str(charge.due_date), charge.description),
+                         (self.e1, 50000, '2025-10-31', 'ترحيل أكتوبر 2025، خط بحري'))
+        self.assertEqual(self.charge().status_code, 400)
+        log = ChangeLog.objects.get(action='transport')
+        self.assertEqual((log.student, log.money, log.items[0]['new']), (self.s1, True, '50000.00'))
+        # The next month is its own; a rider added later joins the month that was already charged.
+        self.assertEqual(self.charge('2025-11', due_date='2025-11-05').status_code, 200)
+        self.ride(self.s2, monthly_fee=20000)
+        self.assertEqual(self.charge().status_code, 200)
+        self.assertEqual(Charge.objects.filter(kind='transport').count(), 3)
+        # A charge deleted by the owner can be made again.
+        self.client.delete(f'/api/charges/{charge.pk}/')
+        self.assertEqual(self.client.get('/api/transport/month/', {'month': '2025-10'}).data['riders'], 1)
+        for month in ('2025-13', 'x', '', '2024-01', '2026-08'):
+            self.assertEqual(self.client.get('/api/transport/month/', {'month': month}).status_code, 400, month)
+
+    def test_a_transport_fee_from_elsewhere_is_pointed_out(self):
+        self.ride(self.s1)
+        Charge.objects.create(enrollment=self.e1, kind='transport', description='ترحيل العام', amount=400000)
+        self.assertEqual(self.client.get('/api/transport/month/', {'month': '2025-10'}).data['also'], [self.s1.name])
+
+    def test_correcting_the_grade_keeps_the_months_ridden(self):
+        self.ride(self.s1)
+        self.charge()
+        res = self.client.patch(f'/api/students/{self.s1.pk}/', {'grade_level': self.g7.pk}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(self.e1.charges.filter(kind='transport').count(), 1)
+        self.assertEqual(self.client.get('/api/transport/month/', {'month': '2025-10'}).data['riders'], 0)
+
+    def test_students_who_left_do_not_ride(self):
+        self.ride(self.s1)
+        Enrollment.objects.filter(pk=self.e1.pk).update(status='transferred')
+        self.assertEqual(self.client.get('/api/transport/').data['routes'][0]['riders'], [])
+        self.assertEqual(self.client.get('/api/transport/month/', {'month': '2025-10'}).data['riders'], 0)
+        self.assertEqual(self.ride(self.s1).status_code, 400)
+
+    def test_who_may_and_stages(self):
+        self.ride(self.s1)
+        self.ride(self.s2)
+        registrar = self.make_user(StaffProfile.ROLE_REGISTRAR, 'reg')[1]
+        self.assertEqual(self.ride(self.s1, registrar, stop='x').status_code, 200)
+        self.assertEqual(self.charge(client=registrar).status_code, 403)
+        self.assertEqual(self.make_user(StaffProfile.ROLE_TEACHER, 'tt')[1].get('/api/transport/').status_code, 403)
+        self.assertEqual(self.platform.get('/api/transport/').status_code, 403)
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'mgr')
+        user.staff_profile.stages.set([self.g7.school_stage])
+        route = manager.get('/api/transport/').data['routes'][0]
+        self.assertEqual((route['taken'], [r['code'] for r in route['riders']]), (2, ['B2']))
+        self.assertEqual(manager.post('/api/transport/route/', {'name': 'خط'}, format='json').status_code, 400)
+        self.assertEqual(self.ride(self.s1, manager).status_code, 400)
+        self.assertEqual(self.charge(total='50000.00', client=manager).status_code, 200)
+        self.assertEqual([c.enrollment for c in Charge.objects.filter(kind='transport')], [self.e2])
+
+    def test_another_school_reaches_nothing(self):
+        self.ride(self.s1)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(nile.get('/api/transport/').data['routes'], [])
+        self.assertEqual(self.ride(self.s1, nile).status_code, 400)
+        self.assertEqual(nile.post('/api/transport/route/', {'id': self.route, 'name': 'x'}, format='json').status_code, 400)
+        own = self.add_route(nile, name='خط بحري')  # the same name in another school is fine
+        self.assertEqual(self.ride(self.s2, route=own).status_code, 400)

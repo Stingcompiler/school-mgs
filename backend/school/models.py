@@ -1141,6 +1141,52 @@ class ExamEvent(models.Model):
         ordering = ['-created_at', '-id']
 
 
+# ----------------------------------------------------------------- transport
+
+class TransportRoute(SchoolOwned):
+    """A bus and the way it goes (transport.py)."""
+
+    name = models.CharField(max_length=100)
+    driver_name = models.CharField(max_length=100, blank=True)
+    driver_phone = models.CharField(max_length=20, blank=True)
+    vehicle = models.CharField(max_length=60, blank=True)
+    seats = models.PositiveSmallIntegerField(null=True, blank=True)
+    monthly_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                      validators=[MinValueValidator(Decimal('0'))])
+    notes = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['school', 'name'], name='route_name_unique_per_school')]
+
+
+class Rider(models.Model):
+    """A student's place on a route."""
+
+    SCHOOL_PATH = 'student__school'
+    objects = SchoolScopedManager()
+
+    student = models.OneToOneField(Student, on_delete=models.CASCADE, related_name='rider')
+    route = models.ForeignKey(TransportRoute, on_delete=models.CASCADE, related_name='riders')
+    stop = models.CharField(max_length=100, blank=True)
+    # Empty: the route's fee.
+    monthly_fee = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                      validators=[MinValueValidator(Decimal('0'))])
+
+
+class TransportMonth(models.Model):
+    """The charge made for a rider's month, so it is made once; deleting the charge allows it again."""
+
+    SCHOOL_PATH = 'enrollment__student__school'
+    objects = SchoolScopedManager()
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name='transport_months')
+    month = models.DateField()  # its first day
+    charge = models.OneToOneField(Charge, on_delete=models.CASCADE, related_name='transport_month')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['enrollment', 'month'], name='transport_charged_once_a_month')]
+
+
 # ------------------------------------------------------ expenses & payroll
 
 class ExpenseCategory(SchoolOwned):
@@ -1865,7 +1911,7 @@ class ChangeLog(SchoolOwned):
         ('discount', 'خصم بالنسبة على الأقساط'), ('plan', 'خطة الرسوم'), ('plan_apply', 'إصدار رسوم الخطة'),
         ('exam_issue', 'إصدار رسوم الامتحان'), ('exam_withdraw', 'سحب رسوم الامتحان'),
         ('exam_convert', 'تحويل رسوم إلى رسوم امتحان'), ('letter', 'شهادة نقل'), ('letter_void', 'إلغاء شهادة نقل'),
-        ('slip_drop', 'حذف سند مؤقت لم يُسجَّل'),
+        ('slip_drop', 'حذف سند مؤقت لم يُسجَّل'), ('transport', 'رسوم الترحيل الشهرية'),
     ]
 
     # Empty for a fee plan and for a student who was deleted: `subject` still says who or what it was.
@@ -1969,6 +2015,8 @@ for _model, _scope in {
     ScoreChange: _by_path('score__enrollment__grade_level__school_stage'),
     Student: _by_student('pk'),
     UniformStatus: _by_student('student'),
+    Rider: _by_student('student'),
+    TransportMonth: _by_path('enrollment__grade_level__school_stage'),
     BookStatus: _by_student('student'),
     Result: _by_student('student'),
     SubjectResult: _by_student('result__student'),
