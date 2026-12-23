@@ -27,7 +27,7 @@ from school.models import (
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
-    SchoolPage,
+    SchoolPage, PortalAccount, Conversation,
 )
 
 
@@ -2741,6 +2741,136 @@ class PortalTests(PortalFixture):
         self.assertFalse(APIClient().get(f'/api/portal/schools/{self.school.slug}/').data['enabled'])
 
 
+class SecondGuardianTests(PortalFixture):
+    """A second person to call for a student, who may have a portal account of their own."""
+
+    MOTHER = {'parent2_name': 'فاطمة علي (الأم)', 'parent2_phone': '٠٩٢٣ ٤٥٦ ٧٨٩'}
+    PHONE = '0923456789'
+
+    def edit(self, student, client=None, **data):
+        return (client or self.client).patch(f'/api/students/{student.pk}/', data, format='json')
+
+    def add_mother(self, student=None):
+        res = self.edit(student or self.s1, **self.MOTHER)
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def mother(self, student=None):
+        """The mother signed in to the portal with a code issued from this student's page."""
+        client, res = self.activate_portal(self.issue(student or self.s1, 'second'), identifier=self.PHONE)
+        self.assertEqual(res.status_code, 200, res.data)
+        return client, res.data
+
+    def test_saved_found_by_phone_or_name_and_logged(self):
+        self.add_mother()
+        detail = self.client.get(f'/api/students/{self.s1.pk}/').data
+        self.assertEqual((detail['parent2_name'], detail['parent2_phone']), (self.MOTHER['parent2_name'], '0923 456 789'))
+        for words in (self.PHONE, 'فاطمه'):
+            rows = self.client.get('/api/students/', {'search': words}).data
+            rows = rows['results'] if isinstance(rows, dict) else rows
+            self.assertEqual([r['student_code'] for r in rows], ['P1'], words)
+        fields = {i['field'] for i in ChangeLog.objects.filter(student=self.s1, action='edit').get().items}
+        self.assertEqual(fields, {'parent2_name', 'parent2_phone'})
+        # Taking them off again is one edit.
+        self.assertEqual(self.edit(self.s1, parent2_name='', parent2_phone='').status_code, 200)
+
+    def test_name_and_phone_go_together_and_the_number_is_another_one(self):
+        for data, field in (({'parent2_name': 'فاطمة'}, 'parent2_phone'),
+                            ({'parent2_phone': self.PHONE}, 'parent2_name'),
+                            ({'parent2_name': 'فاطمة', 'parent2_phone': '0923'}, 'parent2_phone'),
+                            ({'parent2_name': 'فاطمة', 'parent2_phone': '+249912345678'}, 'parent2_phone')):
+            res = self.edit(self.s1, **data)
+            self.assertEqual(res.status_code, 400, data)
+            self.assertIn(field, res.data)
+        self.add_mother()
+        # Changing only the first number to the second's is refused too.
+        self.assertEqual(self.edit(self.s1, parent_phone=self.PHONE).status_code, 400)
+
+    def test_own_account_sees_only_the_children_it_is_written_for(self):
+        self.add_mother()
+        father, _ = self.activate_portal(self.issue(self.s1))
+        mother, me = self.mother()
+        self.assertEqual(me['name'], self.MOTHER['parent2_name'])
+        self.assertEqual([s['student_code'] for s in me['students']], ['P1'])  # P2 has the same father, not her number
+        self.assertEqual(mother.get(f'/api/portal/students/{self.s1.pk}/fees/').status_code, 200)
+        self.assertEqual(mother.get(f'/api/portal/students/{self.s2.pk}/fees/').status_code, 400)
+        self.assertEqual([s['student_code'] for s in father.get('/api/portal/me/').data['students']], ['P1', 'P2'])
+        # Stopping hers leaves his alone.
+        res = self.client.post(f'/api/students/{self.s1.pk}/portal/', {'kind': 'second', 'action': 'disable'}, format='json')
+        self.assertEqual((res.data['second']['is_active'], res.data['guardian']['is_active']), (False, True))
+        self.assertEqual(res.data['events'][0]['kind'], 'second')
+        self.assertIn(mother.get('/api/portal/me/').status_code, (401, 403))
+        self.assertEqual(father.get('/api/portal/me/').status_code, 200)
+
+    def test_taking_the_number_off_ends_what_the_account_sees(self):
+        self.add_mother()
+        mother, _ = self.mother()
+        self.edit(self.s1, parent2_name='', parent2_phone='')
+        self.assertEqual(mother.get('/api/portal/me/').data['students'], [])
+        self.assertEqual(mother.get(f'/api/portal/students/{self.s1.pk}/fees/').status_code, 400)
+
+    def test_no_code_without_a_second_number(self):
+        res = self.client.post(f'/api/students/{self.s1.pk}/portal/', {'kind': 'second', 'action': 'code'}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIsNone(self.client.get(f'/api/students/{self.s1.pk}/portal/').data['second'])
+
+    def test_one_account_when_first_for_one_child_and_second_for_another(self):
+        self.add_mother()
+        self.edit(self.s3, parent_name='فاطمة علي', parent_phone=self.PHONE)
+        _, me = self.mother()
+        self.assertEqual([s['student_code'] for s in me['students']], ['P1', 'P3'])
+        status = self.client.get(f'/api/students/{self.s3.pk}/portal/').data
+        self.assertTrue(status['guardian']['activated'])
+
+    def test_stays_within_the_school(self):
+        """The same number in another school opens nothing there, nor here."""
+        self.add_mother()
+        mother, _ = self.mother()
+        other = School.objects.create(name='مدرسة أخرى', slug='other-second')
+        stranger = Student._base_manager.create(
+            school=other, student_code='X1', name='طالب آخر', parent_name='أب', parent_phone='0900000001', **self.MOTHER)
+        self.assertEqual([s['student_code'] for s in mother.get('/api/portal/me/').data['students']], ['P1'])
+        self.assertEqual(mother.get(f'/api/portal/students/{stranger.pk}/fees/').status_code, 400)
+        self.assertEqual(self.client.get(f'/api/students/{stranger.pk}/portal/').status_code, 404)
+
+    def test_staff_of_one_stage_can_issue_a_code(self):
+        """The account is found by her number inside a stage as well, so a second code does not make a second account."""
+        self.add_mother()
+        user, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        user.staff_profile.stages.set([self.g6.school_stage])
+        for _ in range(2):
+            self.issue(self.s1, 'second', client=registrar)
+        self.assertEqual(PortalAccount.objects.filter(kind='guardian').count(), 1)
+
+    def test_staff_see_who_wrote(self):
+        self.add_mother()
+        mother, _ = self.mother()
+        res = mother.post('/api/portal/conversations/', {
+            'student': self.s1.pk, 'topic': 'general', 'subject': 'سؤال', 'body': 'متى الاجتماع؟'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        pk = Conversation.objects.get().pk
+        card = self.client.get(f'/api/family-messages/{pk}/').data['student_card']
+        self.assertEqual((card['parent_name'], card['parent_phone']), (self.MOTHER['parent2_name'], '0923 456 789'))
+        father, _ = self.activate_portal(self.issue(self.s1))
+        self.assertEqual(father.get('/api/portal/conversations/').data['conversations'], [])
+
+    def test_announcement_reaches_a_family_through_either(self):
+        self.add_mother()
+        reach = lambda: self.client.post('/api/announcements/reach/', {'whole_school': True}, format='json').data
+        self.assertEqual((reach()['families'], reach()['with_portal']), (2, 0))
+        self.mother()
+        self.assertEqual((reach()['families'], reach()['with_portal']), (2, 1))
+        self.activate_portal(self.issue(self.s1))
+        self.assertEqual(reach()['with_portal'], 1)  # still one family
+
+    def test_in_the_arrears_once_per_family(self):
+        self.add_mother(self.s2)
+        families = self.client.get('/api/reports/arrears/').data['families']
+        family = next(f for f in families if len(f['students']) == 2)
+        self.assertEqual((family['parent2_name'], family['parent2_phone']), (self.MOTHER['parent2_name'], '0923 456 789'))
+        other = next(f for f in families if len(f['students']) == 1)
+        self.assertEqual(other['parent2_phone'], '')
+
+
 class PortalResultsTests(ExamFixture):
     """Portal phase 2: published results, the rank choice and hiding fees from students."""
 
@@ -3683,7 +3813,7 @@ class ExcelExportTests(Fixture):
     def test_arrears_and_expenses(self):
         book = read_workbook(self.get('/api/reports/arrears/export/'))
         self.assertEqual(sorted(column(book['حسب الطالب'], 'المتبقي')), [400000, 470000])
-        self.assertEqual(book['حسب الأسرة'][1][1:4:2], [2, 870000])  # one phone, two children
+        self.assertEqual(book['حسب الأسرة'][1][3:6:2], [2, 870000])  # one phone, two children
         category = ExpenseCategory.objects.create(name='كهرباء ومياه للاختبار')
         for amount in (500, 700):
             Expense.objects.create(category=category, amount=amount, description='فاتورة', created_by=self.admin)
@@ -3984,6 +4114,20 @@ class StudentImportTests(Fixture):
                          [('أحمد علي', 'import'), ('سارة علي', 'import')])
         res = self.send([[*self.row('منى علي', phone='0912000444')[:-1], '10/11/2020']], save=True, head=head)
         self.assertIn('خارج عام', res.data['errors'][0]['messages'][0])
+
+    def test_a_second_guardian(self):
+        head = [*self.HEAD[:-1], 'ولي الأمر الثاني', 'هاتف ولي الأمر الثاني']
+        row = lambda name, phone, *second: [*self.row(name, phone=phone)[:-1], *second]
+        res = self.send([row('أحمد علي', '0912000111', 'فاطمة (الأم)', 923456789), row('سارة علي', '0912000333', None, None)],
+                        save=True, head=head)
+        self.assertTrue(res.data['saved'], res.data)
+        self.assertEqual({s.name: (s.parent2_name, s.parent2_phone) for s in Student.objects.all()},
+                         {'أحمد علي': ('فاطمة (الأم)', '0923456789'), 'سارة علي': ('', '')})
+        res = self.send([row('منى علي', '0912000444', 'خالها', None), row('هدى علي', '0912000555', 'خالها', '0912000555')],
+                        save=True, head=head)
+        self.assertFalse(res.data['saved'])
+        self.assertIn('اكتب هاتف ولي الأمر الثاني', res.data['errors'][0]['messages'][0])
+        self.assertIn('هاتف ولي الأمر نفسه', res.data['errors'][1]['messages'][0])
 
     def test_check_saves_nothing_then_save_enrolls_everyone(self):
         rows = [

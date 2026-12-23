@@ -6,8 +6,10 @@ import { whatsappLink } from '../../lib/schoolThemes';
 
 const KINDS = [
     { key: 'guardian', label: 'ولي الأمر' },
+    { key: 'second', label: 'ولي الأمر الثاني' },
     { key: 'student', label: 'الطالب' },
 ];
+const LABELS = Object.fromEntries(KINDS.map(({ key, label }) => [key, label]));
 
 function accountState(a) {
     if (!a) return { text: 'لا يوجد حساب', cls: 'text-gray-600' };
@@ -55,11 +57,11 @@ export default function PortalAccessCard({ studentId, studentName }) {
     const message = issued && [
         `مرحباً، هذا رمز دخول بوابة أولياء الأمور الخاص بـ ${studentName}:`,
         `الرمز: ${issued.code}`,
-        issued.kind === 'guardian' ? `رقم الهاتف: ${issued.identifier}` : `كود الطالب: ${issued.identifier}`,
+        issued.kind === 'student' ? `كود الطالب: ${issued.identifier}` : `رقم الهاتف: ${issued.identifier}`,
         `فعّل حسابك من الرابط واختر كلمة مرور: ${portalUrl}`,
         `الرمز صالح ${countOf(issued.valid_days || 7, ['يوماً واحداً', 'يومين', 'أيام', 'يوماً'])} ولمرة واحدة.`,
     ].join('\n');
-    const wa = issued?.kind === 'guardian' && whatsappLink(data.parent_phone);
+    const wa = issued && issued.kind !== 'student' && whatsappLink(issued.identifier);
 
     return (
         <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 print:hidden">
@@ -72,14 +74,14 @@ export default function PortalAccessCard({ studentId, studentName }) {
                 <>
                     <p className="text-xs text-gray-600 mb-4">يرى ولي الأمر رسوم أبنائه وإيصالاتهم بعد تفعيل حسابه برمز منكم.</p>
                     <div className="space-y-3">
-                        {KINDS.map(({ key, label }) => {
+                        {KINDS.filter(({ key }) => key !== 'second' || data.parent2_phone).map(({ key, label }) => {
                             const a = data[key];
                             const st = accountState(a);
                             const noPhone = key === 'guardian' && !data.parent_phone_valid;
                             return (
                                 <div key={key} className="p-3 rounded-xl bg-gray-50 text-sm">
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="font-bold text-gray-700">{label}</span>
+                                        <span className="font-bold text-gray-700">{label}{key === 'second' && <span className="font-normal">: {data.parent2_name}</span>}</span>
                                         <span className={`text-xs ${st.cls}`}>{st.text}</span>
                                     </div>
                                     {noPhone ? (
@@ -110,7 +112,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
 
                     {issued && (
                         <div className="mt-4 p-4 rounded-xl border-2 border-dashed border-primary-200 bg-primary-50/50">
-                            <p className="text-xs text-gray-600">رمز {issued.kind === 'guardian' ? 'ولي الأمر' : 'الطالب'} (يظهر مرة واحدة فقط):</p>
+                            <p className="text-xs text-gray-600">رمز {LABELS[issued.kind]} (يظهر مرة واحدة فقط):</p>
                             <p className="text-3xl font-extrabold tracking-[0.3em] text-center text-gray-900 my-2" dir="ltr">{issued.code}</p>
                             <p className="text-xs text-gray-600 text-center">صالح حتى {formatDate(issued.expires)} · لمرة واحدة</p>
                             <div className="mt-3 flex flex-wrap gap-2 justify-center">
@@ -138,7 +140,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
                             <ul className="mt-2 space-y-1">
                                 {data.events.map((e, i) => (
                                     <li key={i}>
-                                        {formatDate(e.created_at)} · {e.kind === 'guardian' ? 'ولي الأمر' : 'الطالب'}: {e.action_display}
+                                        {formatDate(e.created_at)} · {LABELS[e.kind]}: {e.action_display}
                                         {e.staff && ` (${e.staff})`}
                                     </li>
                                 ))}

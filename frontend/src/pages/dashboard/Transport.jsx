@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Printer } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../../components/common/LoadError';
+import { SecondGuardianLine } from '../../components/students/SecondGuardian';
 import { useAuth } from '../../context/AuthContext';
 import { STUDENTS, countOf, errorText, formatMoney } from '../../lib/format';
 import MonthCharge from './transport/MonthCharge';
@@ -40,6 +41,7 @@ function Route({ route, canEditRoute, onEdit, onRider, onPrint, printing, school
                             <span className="min-w-0 text-gray-600">
                                 <Link to={`/dashboard/students/${r.student}`} className="font-bold text-gray-900 hover:text-primary-700">{r.name}</Link> · {r.class_name}
                                 <span className="block">{r.stop && <b className="text-gray-800">{r.stop} · </b>}{r.parent_name} <a href={`tel:${r.parent_phone}`} className="text-primary-700 underline"><bdi dir="ltr">{r.parent_phone}</bdi></a></span>
+                                <SecondGuardianLine of={r} />
                             </span>
                             <span className="flex items-center gap-3 print:hidden">
                                 {r.own_fee !== null && <span className="text-gray-700">{Number(r.own_fee) ? `رسومه ${formatMoney(r.own_fee)}` : 'بلا رسوم'}</span>}

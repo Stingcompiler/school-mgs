@@ -86,7 +86,8 @@ def overview():
             **RouteSerializer(route).data, 'monthly_fee': money(route.monthly_fee), 'taken': taken[route.pk],
             'riders': [{
                 'id': r.pk, 'student': r.student_id, 'name': r.student.name, 'code': r.student.student_code, 'class_name': e.class_name,
-                'parent_name': r.student.parent_name, 'parent_phone': r.student.parent_phone, 'stop': r.stop,
+                'parent_name': r.student.parent_name, 'parent_phone': r.student.parent_phone,
+                'parent2_name': r.student.parent2_name, 'parent2_phone': r.student.parent2_phone, 'stop': r.stop,
                 'fee': money(fee(r)), 'own_fee': None if r.monthly_fee is None else money(r.monthly_fee),
             } for r, e in rows if r.route_id == route.pk]})
     return {'year': {'name': year.name, 'start': year.start_date, 'end': year.end_date}, 'routes': routes}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Phone } from 'lucide-react';
 import api from '../../../api';
+import { SecondGuardianLine } from '../../../components/students/SecondGuardian';
 import { useAuth } from '../../../context/AuthContext';
 import { CONTACTS, STATUS_LABELS, absenceMessageLink, days } from '../../../lib/attendance';
 import { errorText, smallInputClass } from '../../../lib/format';
@@ -79,6 +80,7 @@ export default function AbsentList({ rows, date, reload }) {
                                                 {r.in_a_row > 1 && `متواصل منذ ${days(r.in_a_row)} · `}غيابه هذا العام: {days(r.total)}
                                             </p>
                                             <p>ولي الأمر: {r.parent_name} <bdi>{r.parent_phone}</bdi></p>
+                                            <SecondGuardianLine of={r} message={absenceMessageLink({ ...r, parent_phone: r.parent2_phone }, date, schoolName)} />
                                             {(r.contact || r.note) && (
                                                 <p className="text-gray-800">{[CONTACTS[r.contact], r.note].filter(Boolean).join(': ')}
                                                     {r.contacted_by && <span className="text-gray-600"> (سجّلها <bdi>{r.contacted_by}</bdi>)</span>}</p>

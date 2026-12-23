@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Phone } from 'lucide-react';
 import FamilyPaymentModal from '../../../components/dashboard/FamilyPaymentModal';
+import { SecondGuardianLine } from '../../../components/students/SecondGuardian';
 import { formatMoney } from '../../../lib/format';
 import { whatsappLink } from '../../../lib/schoolThemes';
 
@@ -46,6 +47,7 @@ export default function ArrearsFamilies({ families, schoolName, year, onHeld }) 
                                 {Number(f.waiting) > 0 && <span className="block text-amber-900">منه بانتظار التأكيد {formatMoney(f.waiting)}</span>}
                             </p>
                         </div>
+                        <SecondGuardianLine of={f} className="mt-1 text-sm text-gray-600" />
                         <ul className="mt-1 text-sm text-gray-700">
                             {f.students.map((s) => (
                                 <li key={s.student_id} className="flex justify-between gap-3">

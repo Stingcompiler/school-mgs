@@ -37,6 +37,8 @@ COLUMNS = [
     ('parent_name', 'ولي الأمر', 28, True, ('اسم ولي الأمر',)),
     ('parent_phone', 'هاتف ولي الأمر', 16, True, (
         'رقم هاتف ولي الأمر', 'تلفون ولي الأمر', 'رقم تلفون ولي الأمر', 'جوال ولي الأمر', 'رقم ولي الأمر')),
+    ('parent2_name', 'ولي الأمر الثاني', 28, False, ('اسم ولي الأمر الثاني',)),
+    ('parent2_phone', 'هاتف ولي الأمر الثاني', 18, False, ('رقم هاتف ولي الأمر الثاني', 'تلفون ولي الأمر الثاني')),
     ('phone', 'هاتف الطالب', 16, False, ('رقم هاتف الطالب', 'تلفون الطالب')),
     ('gender', 'الجنس', 8, False, ('النوع',)),
     ('birth_date', 'تاريخ الميلاد', 14, False, ()),
@@ -220,13 +222,14 @@ class _Import:
                 problems.extend(_messages(error.detail))
                 return default
 
-        data = {f: _text(row.get(f)) for f in ('name', 'parent_name', 'previous_school', 'address', 'id_number')}
+        data = {f: _text(row.get(f)) for f in ('name', 'parent_name', 'parent2_name', 'previous_school', 'address', 'id_number')}
         data['student_code'] = latin_digits(_text(row.get('student_code')))
-        data['parent_phone'], data['phone'] = _phone(row.get('parent_phone')), _phone(row.get('phone'))
+        phones = ('parent_phone', 'parent2_phone', 'phone')
+        data.update({f: _phone(row.get(f)) for f in phones})
         missing = [HEADINGS[f] for f in REQUIRED if not _text(row.get(f))]
         if missing:
             problems.append('ناقص: ' + '، '.join(missing) + '.')
-        for field in ('parent_phone', 'phone'):
+        for field in phones:
             if data[field] and len(digits_only(data[field])) < 9:
                 problems.append(f'{HEADINGS[field]} «{data[field]}» غير مكتمل.')
 
