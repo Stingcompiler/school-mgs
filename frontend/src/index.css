@@ -165,6 +165,13 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
     background: white;
   }
 
+  /* The page frame is as tall as a screen: on paper that left a grey
+     background and an empty second sheet. */
+  .min-h-screen {
+    min-height: 0 !important;
+    background: white !important;
+  }
+
   /* Ensure background colors/images are printed */
   * {
     -webkit-print-color-adjust: exact !important;

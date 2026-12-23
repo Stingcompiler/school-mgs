@@ -152,7 +152,7 @@ def certificate_candidates(rows, grade, year):
                ('رقم الوثيقة', 20)]
     columns += [('التخصص', 10)] if grade.has_specialization else []
     columns += [('الفصل', 10), ('كود الطالب', 14), ('المدرسة السابقة', 24), ('هاتف ولي الأمر', 16),
-                ('تاريخ التسجيل', 13), ('رقم الجلوس', 16), ('مركز الامتحان', 28), ('ينقصه', 36)]
+                ('تاريخ التسجيل', 13), ('رقم الجلوس', 16), ('مركز الامتحان', 28), ('ينقصه', 36), ('حالة القيد', 14)]
 
     def line(n, r):
         row = [n, r['name'], genders.get(r['gender'], ''), r['birth_date'], r['id_document'] if r['id_number'] else '',
@@ -160,11 +160,34 @@ def certificate_candidates(rows, grade, year):
         if grade.has_specialization:
             row.append('' if r['track'] == 'Gen' else tracks[r['track']])
         return row + [r['section'], r['code'], r['previous_school'], r['parent_phone'], r['registered_on'],
-                      r['seat_number'], r['center'], '، '.join(student_identity.LABELS[m] for m in r['missing'])]
+                      r['seat_number'], r['center'], '، '.join(student_identity.LABELS[m] for m in r['missing']),
+                      'محوَّل' if r['transferred'] else 'مقيد']
 
     book = Workbook(write_only=True)
     _sheet(book, 'مرشحو الشهادة', columns, (line(n, r) for n, r in enumerate(rows, start=1)))
     return _response(book, f'مرشحو الشهادة {grade.name} {year.name}')
+
+
+def letters(gone, issued, year):
+    """`gone`: [(enrollment, its transfer certificate or None)]; `issued`: every letter, void ones marked."""
+    genders = dict(Student.GENDERS)
+    book = Workbook(write_only=True)
+    _sheet(book, 'المحوَّلون', [
+        ('م', 6), ('اسم الطالب', 34), ('كود الطالب', 14), ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16),
+        ('رقم الوثيقة', 20), ('الصف', 20), ('الفصل', 10), ('المدرسة المنقول إليها', 30), ('آخر يوم', 13),
+        ('سبب النقل', 30), ('رقم شهادة النقل', 14),
+    ], ([n, e.student.name, e.student.student_code, genders.get(e.student.gender, ''), e.student.birth_date,
+         e.student.get_id_document_display() if e.student.id_number else '', e.student.id_number, e.grade_level.name,
+         e.section.name if e.section else '',
+         *((x.addressed_to, x.left_on, x.note, x.number) if x else ('', None, '', 'لم تصدر'))]
+        for n, (e, x) in enumerate(gone, start=1)))
+    _sheet(book, 'كل ما صدر', [
+        ('الرقم', 10), ('النوع', 14), ('تاريخ الإصدار', 13), ('اسم الطالب', 34), ('الصف', 20), ('موجهة إلى', 30),
+        ('السبب أو الغرض', 30), ('أصدرها', 20), ('الحالة', 10), ('سبب الإلغاء', 28), ('ألغاها', 20),
+    ], ([x.number, x.get_kind_display(), x.issued_at, x.data['student']['name'], x.data['class_name'], x.addressed_to,
+         x.note, _user_name(x.issued_by), 'ملغاة' if x.voided_at else 'سارية', x.void_reason, _user_name(x.voided_by)]
+        for x in issued))
+    return _response(book, f'النقل وخطابات القيد {year.name}')
 
 
 def attendance(students, away, period):

@@ -58,6 +58,7 @@ function Row({ student: s, picked, onPick, seat, onSeat, readOnly, canEdit }) {
                     <p className="text-amber-900">ينقصه: {s.missing.map((k) => LABELS[k]).join('، ')}
                         {canEdit && <>. <Link data-write to={`/dashboard/students/${s.student}/edit`} className="font-bold underline">إكمال</Link></>}</p>
                 )}
+                {s.transferred && <p className="text-gray-700">حُوّل لمدرسة أخرى بعد تسجيله هنا. راجع إدارة الامتحانات: باسم أي مدرسة يجلس؟</p>}
                 {s.short_name && <p className="text-amber-900">الاسم أقل من أربعة أجزاء. طابقه مع الوثيقة.</p>}
                 <p className={isRegistered(s) ? 'text-green-700' : ''}>
                     {s.registered_on ? <>سُجّل في <bdi>{formatDate(s.registered_on)}</bdi></> : s.seat_number ? 'مسجل' : 'لم يُسجّل بعد'}{s.center && ` · المركز: ${s.center}`}

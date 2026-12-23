@@ -391,6 +391,44 @@ class Enrollment(models.Model):
         }
 
 
+class StudentLetter(SchoolOwned):
+    """
+    A paper the school issued for a student, with its own copy of what it
+    says (letters.py). Numbered 1, 2, 3… per school; never edited or
+    deleted, only voided with a reason.
+    """
+
+    TRANSFER, ENROLMENT = 'transfer', 'enrolment'
+    KINDS = [(TRANSFER, 'شهادة نقل'), (ENROLMENT, 'خطاب قيد')]
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name='letters')
+    kind = models.CharField(max_length=10, choices=KINDS)
+    number = models.PositiveIntegerField(editable=False)
+    addressed_to = models.CharField(max_length=200, blank=True)  # the new school, or who asked for the letter
+    note = models.CharField(max_length=300, blank=True)  # why the student leaves, or what the letter is for
+    left_on = models.DateField(null=True, blank=True)
+    # This paper recorded the transfer, so voiding it puts the student back.
+    closed_enrollment = models.BooleanField(default=False)
+    data = models.JSONField()
+    issued_at = models.DateTimeField(auto_now_add=True)
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'number'], name='letter_number_per_school'),
+            models.UniqueConstraint(fields=['enrollment'], condition=models.Q(kind='transfer', voided_at=None),
+                                    name='one_live_transfer_letter'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} {self.number}'
+
+
 class CertificateCandidate(models.Model):
     """
     A student's entry for their grade's certificate exam: the day the school
@@ -1712,6 +1750,7 @@ for _model, _scope in {
     Section: _by_path('grade_level__school_stage'),
     Enrollment: _by_path('grade_level__school_stage'),
     CertificateCandidate: _by_path('enrollment__grade_level__school_stage'),
+    StudentLetter: _by_path('enrollment__grade_level__school_stage'),
     Attendance: _by_path('enrollment__grade_level__school_stage'),
     FeePlan: _by_path('grade_level__school_stage'),
     FeePlanItem: _by_path('plan__grade_level__school_stage'),

@@ -437,6 +437,20 @@ class ReportCardView(views.APIView):
         return Response(report_card(student, year))
 
 
+def own_result(exam, enrollment):
+    """
+    The exam's subjects and this student's row, or None if they did not sit
+    it. A student who left is no longer in the class list, and keeps their
+    marks without a rank.
+    """
+    if enrollment.status not in svc.EXCLUDED_STATUSES:
+        subjects, rows = svc.compute_results(exam)
+        return subjects, next((r for r in rows if r['enrollment'] == enrollment.pk), None)
+    subjects, (row,) = svc.compute_results(exam, [enrollment])
+    row.update(rank=None, rank_of=None, section_rank=None, section_rank_of=None)
+    return subjects, row if any(c.get('status') for c in row['cells']) else None
+
+
 def report_card(student, year):
     """
     A student's published results for a year. Only published exams are
@@ -456,8 +470,7 @@ def report_card(student, year):
     ).order_by('exam_date', 'created_at')
     result = []
     for exam in exam_list:
-        subjects, rows = svc.compute_results(exam)
-        row = next((r for r in rows if r['enrollment'] == enrollment.pk), None)
+        subjects, row = own_result(exam, enrollment)
         if row is None:
             continue
         by_id = {s.pk: s for s in subjects}

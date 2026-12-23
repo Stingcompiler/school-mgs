@@ -30,6 +30,7 @@ from .section_views import SectionViewSet
 
 from .attendance import AttendanceViewSet
 from .cash import CashViewSet
+from .letters import LetterViewSet
 from .certificates import CertificateViewSet
 
 from .transfers import PendingTransferViewSet
@@ -67,6 +68,7 @@ router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
 router.register(r'sections', SectionViewSet, basename='section')
 router.register(r'attendance', AttendanceViewSet, basename='attendance')
 router.register(r'cash', CashViewSet, basename='cash')
+router.register(r'letters', LetterViewSet, basename='letters')
 router.register(r'certificates', CertificateViewSet, basename='certificate')
 router.register(r'stages', StageViewSet, basename='stage')
 router.register(r'fee-plans', FeePlanViewSet, basename='fee-plan')
