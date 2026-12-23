@@ -66,6 +66,11 @@ export function SummaryTab() {
                             </div>
                         ))}
                     </div>
+                    {(Number(data.exam.collected) > 0 || Number(data.exam.remitted) > 0) && (
+                        <p className="text-sm text-gray-600">
+                            خارج هذه الأرقام رسوم امتحان الشهادة: حُصّل {formatMoney(data.exam.collected)} ج.س، ووُرّد {formatMoney(data.exam.remitted)}، {Number(data.exam.held) < 0 ? 'ودفعت المدرسة من مالها' : 'وبقي لدى المدرسة'} {formatMoney(Math.abs(Number(data.exam.held)))}.
+                        </p>
+                    )}
                     <Card title="حسب الشهر">
                         {data.months.length === 0 ? <p className="text-gray-600 text-sm">لا توجد حركة في هذا العام.</p> : (
                             <div className="overflow-x-auto">

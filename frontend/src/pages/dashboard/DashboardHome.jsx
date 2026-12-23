@@ -56,6 +56,11 @@ function DashboardHome() {
             title: 'المحصّل هذا العام',
             value: `${formatMoney(finance.total_collected)} ج.س`,
         },
+        Number(finance?.exam_collected) > 0 && {
+            title: 'رسوم امتحان محصّلة (ليست من الدخل)',
+            value: `${formatMoney(finance.exam_collected)} ج.س`,
+            link: '/dashboard/finance?tab=exam',
+        },
         finance && {
             title: 'الرصيد المتبقي لهذا العام',
             value: `${formatMoney(finance.total_outstanding)} ج.س`,

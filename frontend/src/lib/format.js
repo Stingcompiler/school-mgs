@@ -58,6 +58,7 @@ export const FEE_KINDS = [
     { value: 'books', label: 'كتب' },
     { value: 'uniform', label: 'زي مدرسي' },
     { value: 'transport', label: 'ترحيل' },
+    { value: 'exam', label: 'رسوم امتحان الشهادة' },
     { value: 'other', label: 'أخرى' },
 ];
 

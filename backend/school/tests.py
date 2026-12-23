@@ -1,6 +1,7 @@
 import datetime
 import io
 import tempfile
+import uuid
 from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
@@ -4558,7 +4559,7 @@ class CashCountTests(Fixture):
         state = self.state()
         self.assertEqual(state['moved'], {
             'fees': '130000.00', 'transfers': '40000.00', 'expenses': '15000.00', 'advances': '5000.00',
-            'salaries': '25000.00', 'moved_in': '25000.00', 'moved_out': '60000.00'})
+            'salaries': '25000.00', 'exam_fees': '0.00', 'moved_in': '25000.00', 'moved_out': '60000.00'})
         self.assertEqual(state['expected'], '70000.00')  # 20,000 + 130,000 + 25,000 - 15,000 - 5,000 - 25,000 - 60,000
         self.assertEqual(self.count(70000).data['difference'], '0.00')
         # A receipt from before the count, voided after it: the money went back to the family.
@@ -4948,3 +4949,179 @@ class JoiningDateTests(Fixture):
         self.assertEqual((charge.amount, charge.plan_amount), (60000, None))
         self.client.post(f'/api/enrollments/{e.pk}/close/', {'decision': 'withdrawn'}, format='json')
         self.assertEqual(self.join(e, joined_on=None).status_code, 400)
+
+
+class ExamFeeTests(Fixture):
+    """Exam fees: owed and receipted like any charge, never the school's income, and handed on to the authority."""
+
+    def setUp(self):
+        super().setUp()
+        self.finance_user, self.finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        (_, self.a), (_, self.b) = self.student('E1', self.g6), self.student('E2', self.g6)
+
+    def call(self, name, client=None, **data):
+        return (client or self.client).post(f'/api/exam-fees/{name}/', {'grade': self.g6.pk, **data}, format='json')
+
+    def issue(self, amount=40000, **data):
+        res = self.call('issue', self.finance, amount=amount, due_date='2026-01-15', **data)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['issued']
+
+    def pay_fee(self, enrollment, amount, **extra):
+        res = self.finance.post('/api/payments/', {
+            'enrollment_id': enrollment.pk, 'amount': amount, 'method': 'cash',
+            'charge_id': enrollment.charges.get(kind='exam').pk, **extra}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return Payment.objects.latest('pk')
+
+    def remit(self, client=None, **data):
+        return (client or self.finance).post('/api/exam-fees/remit/', {
+            'grade_level': self.g6.pk, 'amount': 30000, 'paid_to': 'إدارة الامتحانات', 'method': 'cash',
+            'paid_on': timezone.localdate().isoformat(), **data}, format='json')
+
+    def row(self, client=None):
+        return next((r for r in (client or self.client).get('/api/exam-fees/').data['grades'] if r['grade'] == self.g6.pk), None)
+
+    def test_issue_once_to_every_enrolled_student(self):
+        self.assertIsNone(self.row())
+        _, gone = self.student('E3', self.g6)
+        self.client.post(f'/api/enrollments/{gone.pk}/close/', {'decision': 'withdrawn'}, format='json')
+        self.assertEqual((self.issue(), self.issue()), (2, 0))
+        charge = self.a.charges.get(kind='exam')
+        self.assertEqual((charge.amount, str(charge.due_date), gone.charges.filter(kind='exam').count()), (40000, '2026-01-15', 0))
+        _, late = self.student('E4', self.g6)
+        listed = self.finance.get('/api/exam-fees/students/', {'grade': self.g6.pk}).data['students']
+        self.assertEqual([(r['code'], r['fee']) for r in listed], [('E1', '40000.00'), ('E2', '40000.00'), ('E4', None)])
+        self.assertEqual(self.issue(), 1)
+        self.assertEqual(self.call('issue', amount=0).status_code, 400)
+
+    def test_figures_and_what_is_held(self):
+        self.issue()
+        self.pay_fee(self.a, 40000)
+        self.pay_fee(self.b, 10000)
+        self.assertEqual(self.row(), {
+            'grade': self.g6.pk, 'name': self.g6.name, 'students': 2, 'settled': 1, 'billed': '80000.00',
+            'collected': '50000.00', 'remitted': '0.00', 'held': '50000.00'})
+        self.assertEqual(self.remit().status_code, 201)
+        self.assertEqual(self.row()['held'], '20000.00')
+        self.remit(amount=50000)  # the deadline came before the last family paid
+        self.assertEqual(self.row()['held'], '-30000.00')
+
+    def test_never_the_schools_income(self):
+        today = timezone.localdate()
+        AcademicYear.objects.filter(pk=self.y1.pk).update(
+            start_date=today - datetime.timedelta(days=100), end_date=today + datetime.timedelta(days=200))
+        self.issue()
+        self.pay(self.a, 100000, client=self.finance)
+        self.pay_fee(self.a, 40000)
+        self.remit()
+        summary = self.finance.get('/api/reports/cash-summary/').data
+        self.assertEqual((summary['totals']['income'], summary['totals']['expenses'], summary['totals']['net']),
+                         ('100000.00', '0.00', '100000.00'))
+        self.assertEqual(summary['months'][0]['income'], '100000.00')
+        self.assertEqual(summary['exam'], {'collected': '40000.00', 'remitted': '30000.00', 'held': '10000.00'})
+        stages = self.finance.get('/api/reports/stages/').data['totals']
+        self.assertEqual((stages['billed'], stages['collected'], stages['outstanding']),
+                         ('1000000.00', '100000.00', '900000.00'))
+        home = self.finance.get('/api/dashboard/stats/').data['finance']
+        self.assertEqual((home['total_collected'], home['exam_collected']), (100000, 40000))
+        self.assertEqual(home['total_outstanding'], 940000)  # families do owe the rest of it
+        receipts = self.finance.get('/api/receipts/summary/').data
+        self.assertEqual((receipts['total'], receipts['exam']), (140000, 40000))
+        self.assertEqual(self.client.get('/api/my-schools/').data[0]['collected'], 100000)
+
+    def test_a_voided_payment_leaves_the_trust(self):
+        self.issue()
+        payment = self.pay_fee(self.a, 40000)
+        self.client.post(f'/api/payments/{payment.pk}/void/', {'reason': 'خطأ'}, format='json')
+        self.assertEqual((self.row()['collected'], self.finance.get('/api/receipts/summary/').data['exam']), ('0.00', 0))
+
+    def test_handing_over_leaves_the_cash_box(self):
+        self.issue()
+        self.finance.post('/api/cash/count/', {'counted': 0, 'expected': None}, format='json')
+        self.pay_fee(self.a, 40000)
+        record = self.remit().data
+        self.remit(amount=5000, method='bankak', reference='778899')  # not from the box
+        box = self.finance.get('/api/cash/').data
+        self.assertEqual((box['expected'], box['moved']['exam_fees']), ('10000.00', '30000.00'))
+        self.assertEqual(self.finance.post(f"/api/exam-fees/{record['id']}/void/", {'reason': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(f"/api/exam-fees/{record['id']}/void/", {}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f"/api/exam-fees/{record['id']}/void/", {'reason': 'مكرر'}, format='json').status_code, 200)
+        self.assertEqual(self.finance.get('/api/cash/').data['expected'], '40000.00')
+        self.assertEqual(self.row()['remitted'], '5000.00')
+
+    def test_remittance_checks(self):
+        today = timezone.localdate()
+        for bad in ({'amount': 0}, {'paid_to': ''}, {'method': 'bankak'}, {'grade_level': None},
+                    {'paid_on': (today + datetime.timedelta(days=1)).isoformat()},
+                    {'paid_on': (today - datetime.timedelta(days=500)).isoformat()}):
+            self.assertEqual(self.remit(**bad).status_code, 400, bad)
+        key = str(uuid.uuid4())
+        self.assertEqual(self.remit(attempt=key).data['id'], self.remit(attempt=key).data['id'])
+        self.assertEqual(self.row()['remitted'], '30000.00')
+
+    def test_take_back_a_wrong_amount(self):
+        self.issue(4000)
+        self.pay_fee(self.a, 1000)
+        self.assertEqual(self.call('withdraw', self.finance).status_code, 403)
+        self.assertEqual(self.call('withdraw').data, {'withdrawn': 1})
+        self.assertEqual((self.a.charges.filter(kind='exam').count(), self.b.charges.filter(kind='exam').count()), (1, 0))
+        self.assertEqual(self.b.charges.count(), self.a.charges.count() - 1)  # the other fees stay
+
+    def test_fees_entered_before_as_another_kind(self):
+        charge = Charge.objects.create(enrollment=self.a, kind='other', description='رسوم الامتحان', amount=40000)
+        Charge.objects.create(enrollment=self.a, kind='tuition', description='القسط 3 والامتحان', amount=90000)
+        self.pay(self.a, 40000, client=self.finance, charge_id=charge.pk)
+        found = self.finance.get('/api/exam-fees/students/', {'grade': self.g6.pk}).data['lookalikes']
+        self.assertEqual(found, [{'description': 'رسوم الامتحان', 'students': 1}])
+        self.assertEqual(self.call('convert', self.finance, description='رسوم الامتحان').status_code, 403)
+        self.assertEqual(self.call('convert', description='القسط 3 والامتحان').data, {'converted': 0})
+        self.assertEqual(self.call('convert', description='رسوم الامتحان').data, {'converted': 1})
+        self.assertEqual(self.row()['collected'], '40000.00')
+        self.assertEqual(self.issue(), 1)  # only the student who had none
+
+    def test_a_late_joiner_owes_it_whole(self):
+        self.client.patch('/api/late-joiners/', {'by_month': True}, format='json')
+        self.client.post(f'/api/enrollments/{self.a.pk}/joining/', {'joined_on': '2026-02-10'}, format='json')
+        self.issue()
+        charge = self.a.charges.get(kind='exam')
+        self.assertEqual((charge.amount, str(charge.due_date)), (40000, '2026-02-10'))
+
+    def test_who_may_and_other_schools(self):
+        self.issue()
+        self.remit()
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        for client in (registrar, self.platform):
+            self.assertEqual(client.get('/api/exam-fees/').status_code, 403)
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'other-head')
+        manager.staff_profile.stages.set([self.g8.school_stage])
+        self.assertEqual(limited.get('/api/exam-fees/').data, {'grades': [], 'remittances': []})
+        self.assertEqual(self.call('issue', limited, amount=1).status_code, 400)
+        self.assertEqual(self.remit(limited).status_code, 400)
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual(self.row(limited)['remitted'], '30000.00')
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(other.get('/api/exam-fees/', {'year': self.y1.pk}).status_code, 400)
+        for name in ('issue', 'withdraw', 'convert'):
+            self.assertEqual(self.call(name, other, amount=5, year=self.y1.pk).status_code, 400)
+        self.assertEqual(self.remit(other).status_code, 400)
+        record = self.client.get('/api/exam-fees/').data['remittances'][0]['id']
+        self.assertEqual(other.post(f'/api/exam-fees/{record}/void/', {'reason': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.row()['remitted'], '30000.00')
+
+    def test_excel(self):
+        self.issue()
+        self.pay_fee(self.a, 40000)
+        self.remit()
+        res = self.finance.get('/api/exam-fees/export/')
+        self.assertEqual(res.status_code, 200)
+        book = read_workbook(res)
+        self.assertEqual(list(book), ['حسب الصف', 'الطلاب', 'التوريد'])
+        self.assertEqual(column(book['الطلاب'], 'الحالة'), ['مسدد', 'عليه متبقٍ'])
+        self.assertEqual(column(book['حسب الصف'], 'الباقي لدى المدرسة'), [10000])

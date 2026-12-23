@@ -7,6 +7,7 @@ import LoadError from '../../components/common/LoadError';
 import ExportButton from '../../components/common/ExportButton';
 import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
+import ExamFeesTab from './finance/ExamFeesTab';
 import CashTab from './finance/CashTab';
 import TransfersTab from './finance/TransfersTab';
 import { useAuth } from '../../context/AuthContext';
@@ -15,7 +16,7 @@ function Finance() {
     const { schoolName, stageLimited } = useAuth();
     const [byFamily, setByFamily] = useState(false);
     const [query] = useSearchParams();
-    const [tab, setTab] = useState(['transfers', ...(stageLimited ? [] : ['cash'])].find((t) => t === query.get('tab')) || 'receipts');
+    const [tab, setTab] = useState(['transfers', 'exam', ...(stageLimited ? [] : ['cash'])].find((t) => t === query.get('tab')) || 'receipts');
     const [waiting, setWaiting] = useState(0);
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
@@ -82,6 +83,7 @@ function Finance() {
                 <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
                 <button className={tabClass('transfers')} onClick={() => setTab('transfers')}>بانتظار التأكيد{waiting > 0 && ` (${waiting})`}</button>
                 <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
+                <button className={tabClass('exam')} onClick={() => setTab('exam')}>رسوم الامتحان</button>
                 {!stageLimited && <button className={tabClass('cash')} onClick={() => setTab('cash')}>عدّ النقد</button>}
                 {tab === 'arrears' && (
                     <select
@@ -96,7 +98,7 @@ function Finance() {
                 )}
             </div>
 
-            {tab === 'cash' ? <CashTab /> : tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
+            {tab === 'cash' ? <CashTab /> : tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : tab === 'exam' && yearId ? <ExamFeesTab yearId={yearId} grades={grades} /> : error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">
