@@ -46,6 +46,7 @@ import { FamilyConversation, FamilyMessages } from './pages/dashboard/FamilyMess
 import Settings from './pages/dashboard/Settings'
 import Announcements from './pages/dashboard/Announcements'
 import Changes from './pages/dashboard/Changes'
+import VerifyLetter from './site/VerifyLetter'
 import OfflinePayments from './pages/dashboard/OfflinePayments'
 import OfflineSlip from './pages/dashboard/offline/OfflineSlip'
 import FamilyReceipt from './pages/dashboard/FamilyReceipt'
@@ -69,6 +70,7 @@ function App() {
                     <Route path="/trial" element={<TrialRequest />} />
                     <Route path="/contact" element={<ContactPage />} />
                     <Route path="/track" element={<TrackRequest />} />
+                    <Route path="/verify" element={<VerifyLetter />} />
                     <Route path="/schools" element={<SchoolsDirectory />} />
                     <Route path="/s/:slug" element={<SchoolPublicPage />} />
                     <Route path="/portal" element={<PortalSchools />} />

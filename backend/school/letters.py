@@ -31,6 +31,7 @@ from .section_views import _get
 from .serializers import ReceiptSerializer, money
 from .services import close_enrollment
 from .tenancy import current_school, viewing_stages
+from .verify import new_code
 
 TRANSFER, ENROLMENT = StudentLetter.TRANSFER, StudentLetter.ENROLMENT
 
@@ -121,7 +122,7 @@ def issue(user, student, kind, addressed_to='', note='', left_on=None, with_fees
             close_enrollment(enrollment, Enrollment.STATUS_TRANSFERRED, notes=f'شهادة نقل رقم {number}{to}.', user=user)
             enrollment.refresh_from_db()
         return StudentLetter.objects.create(
-            enrollment=enrollment, kind=kind, number=number, addressed_to=addressed_to, note=note,
+            enrollment=enrollment, kind=kind, number=number, code=new_code(), addressed_to=addressed_to, note=note,
             left_on=left_on if kind == TRANSFER else None, closed_enrollment=closes,
             data=_content(kind, enrollment, with_fees), issued_by=user)
 
@@ -176,7 +177,7 @@ class LetterSerializer(serializers.ModelSerializer):
         row = super().to_representation(obj)
         if self.context.get('full'):
             page = getattr(obj.school, 'page', None)
-            row.update(data=obj.data, logo=page.logo.url if page and page.logo else '')
+            row.update(data=obj.data, code=obj.code, logo=page.logo.url if page and page.logo else '')
         return row
 
 
