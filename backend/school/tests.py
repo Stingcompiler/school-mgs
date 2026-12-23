@@ -23,7 +23,7 @@ from school import analytics, subscriptions
 from school.models import (
     Section,
     AcademicYear, Attendance, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
-    PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
+    PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
     SchoolPage,
@@ -4640,3 +4640,161 @@ class CashCountTests(Fixture):
         self.assertEqual(other.post(f'/api/cash/{CashCount.objects.get().pk}/void_count/', {'reason': 'x'}).status_code, 400)
         self.assertEqual(column(read_workbook(other.get('/api/cash/export/'))['حركات الصندوق'], 'إخراج'), [])
         self.assertIsNone(CashMove.objects.get(pk=move).voided_at)
+
+
+class StudentLetterTests(ExamFixture):
+    """Transfer certificates and enrolment letters keep what they said, and a transfer can be taken back."""
+
+    def setUp(self):
+        super().setUp()
+        _, self.registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+
+    def issue(self, kind='transfer', student=None, client=None, **extra):
+        return (client or self.registrar).post(
+            '/api/letters/', {'student': (student or self.sci).pk, 'kind': kind, **extra}, format='json')
+
+    def paper(self, pk, client=None):
+        return (client or self.registrar).get(f'/api/letters/{pk}/')
+
+    def void(self, pk, client=None, reason='خطأ'):
+        return (client or self.client).post(f'/api/letters/{pk}/void/', {'reason': reason}, format='json')
+
+    def publish(self):
+        exam, ar, ma, ph = self.exam()
+        self.fill(exam, ar, ma, ph)
+        for step in ('submit', 'approve', 'publish'):
+            self.client.post(f'/api/exams/{exam.pk}/transition/', {'action': step}, format='json')
+
+    def test_transfer_records_the_move_and_carries_the_results(self):
+        self.publish()
+        res = self.issue(addressed_to='مدرسة النهضة', note='انتقال الأسرة')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.e_sci.refresh_from_db()
+        self.assertEqual(self.e_sci.status, Enrollment.STATUS_TRANSFERRED)
+        self.assertIn('شهادة نقل رقم 1 إلى مدرسة النهضة', self.e_sci.notes)
+        data = self.paper(res.data['id']).data['data']
+        self.assertEqual(data['years'], [{
+            'year': self.y1.name, 'class_name': self.g8.name, 'track': 'علمي', 'status': 'محوَّل لمدرسة أخرى',
+            'result': {'exam': 'نهائي', 'percentage': '80.00', 'outcome': 'passed'}}])
+        self.assertNotIn('remaining', data)  # a debt is written only when asked for
+        # The marks stay readable after the student left, without a rank.
+        card = self.client.get(f'/api/students/{self.sci.pk}/report-card/?year={self.y1.pk}').data
+        self.assertEqual((card['exams'][0]['percentage'], card['exams'][0]['rank']), ('80.00', None))
+        again = self.issue()
+        self.assertEqual(again.status_code, 400)
+        self.assertIn('رقم 1', again.data['error'])
+
+    def test_an_exam_after_the_student_left_is_not_shown(self):
+        self.issue()
+        exam, ar, ma, _ = self.exam()
+        self.save(exam, [(ar, self.e_lit, {'score': 60}), (ma, self.e_lit, {'score': 30})])
+        for step in ('submit', 'approve', 'publish'):
+            self.client.post(f'/api/exams/{exam.pk}/transition/', {'action': step}, format='json')
+        card = self.client.get(f'/api/students/{self.sci.pk}/report-card/?year={self.y1.pk}').data
+        self.assertEqual(card['exams'], [])
+
+    def test_a_paper_keeps_what_it_said(self):
+        pk = self.issue('enrolment', addressed_to='السفارة').data['id']
+        self.sci.name = 'اسم آخر'
+        self.sci.save()
+        self.assertEqual(self.paper(pk).data['data']['student']['name'], self.paper(pk).data['student_name'])
+        self.assertNotEqual(self.paper(pk).data['student_name'], 'اسم آخر')
+
+    def test_enrolment_letter_only_while_enrolled(self):
+        first = self.issue('enrolment')
+        self.assertEqual((first.status_code, first.data['number'], first.data['left_on']), (201, 1, None))
+        self.assertEqual(self.issue('enrolment', addressed_to='البنك').data['number'], 2)
+        self.e_sci.refresh_from_db()
+        self.assertEqual(self.e_sci.status, Enrollment.STATUS_ACTIVE)
+        self.assertEqual(self.issue().data['number'], 3)
+        self.assertEqual(self.issue('enrolment').status_code, 400)
+
+    def test_void_puts_the_student_back(self):
+        pk = self.issue().data['id']
+        self.assertEqual(self.void(pk, self.registrar).status_code, 403)
+        self.assertEqual(self.void(pk, reason=' ').status_code, 400)
+        self.assertEqual(self.void(pk).status_code, 200)
+        self.assertEqual(self.void(pk).status_code, 400)
+        self.e_sci.refresh_from_db()
+        self.assertEqual(self.e_sci.status, Enrollment.STATUS_ACTIVE)
+        self.assertEqual(self.issue().data['number'], 2)  # numbers are never used twice
+
+    def test_a_transfer_recorded_before_the_paper_stays_after_voiding_it(self):
+        self.client.post(f'/api/enrollments/{self.e_sci.pk}/close/', {'decision': 'transferred'}, format='json')
+        res = self.issue()
+        self.assertEqual((res.status_code, res.data['closed_enrollment']), (201, False))
+        self.void(res.data['id'])
+        self.e_sci.refresh_from_db()
+        self.assertEqual(self.e_sci.status, Enrollment.STATUS_TRANSFERRED)
+
+    def test_dates_and_fees(self):
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        for day in (tomorrow, self.y1.start_date - datetime.timedelta(days=1)):
+            res = self.issue(left_on=day.isoformat())
+            self.assertEqual(res.status_code, 400, day)
+            self.assertIn('left_on', res.data)
+        self.e_sci.refresh_from_db()
+        self.assertEqual(self.e_sci.status, Enrollment.STATUS_ACTIVE)  # a refused paper changes nothing
+        owed = self.e_sci.totals()['remaining']
+        self.assertGreater(owed, 0)
+        res = self.issue(with_fees=True)
+        self.assertEqual(Decimal(self.paper(res.data['id']).data['data']['remaining']), owed)
+
+    def test_a_registered_candidate_stays_on_the_certificate_list(self):
+        self.client.post('/api/certificates/save/', {'students': [
+            {'enrollment': self.e_sci.pk, 'registered_on': timezone.localdate().isoformat()}]}, format='json')
+        res = self.issue()
+        self.assertEqual(self.paper(res.data['id']).data['data']['certificate']['registered_on'], timezone.localdate().isoformat())
+        self.issue(student=self.lit)
+        rows = self.client.get('/api/certificates/', {'grade': self.g8.pk}).data['students']
+        self.assertEqual([(r['code'], r['transferred']) for r in rows], [('SCI', True)])
+
+    def test_register_and_excel(self):
+        self.issue(addressed_to='مدرسة النهضة')
+        self.issue('enrolment', self.lit)
+        self.client.post(f'/api/enrollments/{self.e_lit.pk}/close/', {'decision': 'transferred'}, format='json')
+        self.assertEqual([x['number'] for x in self.registrar.get('/api/letters/').data], [2, 1])
+        self.assertEqual(self.registrar.get('/api/letters/', {'year': self.y2.pk}).data, [])
+        self.assertEqual([x['number'] for x in self.registrar.get('/api/letters/', {'student': self.lit.pk}).data], [2])
+        book = read_workbook(self.registrar.get('/api/letters/export/'))
+        gone = book['المحوَّلون']
+        self.assertEqual(dict(zip(column(gone, 'كود الطالب'), column(gone, 'رقم شهادة النقل'))), {'SCI': 1, 'LIT': 'لم تصدر'})
+        self.assertEqual(column(book['كل ما صدر'], 'الرقم'), [2, 1])
+
+    def test_a_student_with_a_letter_is_not_deleted(self):
+        self.issue('enrolment')
+        self.assertEqual(self.client.delete(f'/api/students/{self.sci.pk}/').status_code, 409)
+
+    def test_a_file_that_spans_two_stages(self):
+        child, old = self.student('SPAN', self.g6)
+        old.status = Enrollment.STATUS_GRADUATED
+        old.save()
+        Enrollment.objects.create(student=child, academic_year=self.y2, grade_level=self.g8)
+        primary, primary_client = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        primary.staff_profile.stages.set([self.g6.school_stage])
+        secondary, secondary_client = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'secondary-head')
+        secondary.staff_profile.stages.set([self.g8.school_stage])
+        self.assertEqual(self.issue(student=child, client=primary_client).status_code, 400)
+        self.assertIn('with_fees', self.issue(student=child, client=secondary_client, with_fees=True).data)
+        res = self.issue(student=child, client=secondary_client)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(len(self.paper(res.data['id'], secondary_client).data['data']['years']), 2)
+        self.assertEqual(self.paper(res.data['id'], primary_client).status_code, 400)
+
+    def test_roles_and_schools(self):
+        pk = self.issue().data['id']
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_ACADEMIC, StaffProfile.ROLE_TEACHER):
+            self.assertEqual(self.make_user(role)[1].get('/api/letters/').status_code, 403)
+        self.assertEqual(self.platform.get('/api/letters/').status_code, 403)
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(self.paper(pk, other).status_code, 400)
+        self.assertEqual(self.void(pk, other).status_code, 400)
+        self.assertEqual(self.issue('enrolment', self.lit, other).status_code, 400)
+        self.assertEqual(other.get('/api/letters/', {'student': self.sci.pk}).status_code, 400)
+        self.assertIsNone(StudentLetter.objects.get(pk=pk).voided_at)

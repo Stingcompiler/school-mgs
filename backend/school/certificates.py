@@ -8,6 +8,7 @@ here (we have not seen it), so the list is for checking and copying from.
 from collections import defaultdict
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
@@ -31,8 +32,10 @@ def candidate_of(enrollment):
 
 
 def candidates(grade, year):
-    enrollments = Enrollment.objects.filter(grade_level=grade, academic_year=year).exclude(
-        status__in=EXCLUDED_STATUSES).select_related(
+    # One who transferred after being registered may still sit the exam under this school's name.
+    enrollments = Enrollment.objects.filter(
+        ~Q(status__in=EXCLUDED_STATUSES) | Q(status=Enrollment.STATUS_TRANSFERRED, certificate__isnull=False),
+        grade_level=grade, academic_year=year).select_related(
         'student', 'section', 'grade_level', 'certificate').order_by('student__name', 'pk')
     rows = []
     for e in enrollments:
@@ -44,7 +47,7 @@ def candidates(grade, year):
             'id_number': s.id_number, 'previous_school': s.previous_school, 'parent_phone': s.parent_phone,
             'missing': student_identity.missing_fields(e), 'short_name': len(s.name.split()) < FULL_NAME_PARTS,
             'registered_on': c.registered_on if c else None, 'seat_number': c.seat_number if c else '',
-            'center': c.center if c else '',
+            'center': c.center if c else '', 'transferred': e.status == Enrollment.STATUS_TRANSFERRED,
         })
     return rows
 

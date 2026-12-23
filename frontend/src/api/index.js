@@ -529,6 +529,23 @@ class ApiService {
     }
 
     /** Certificate exam candidates of a grade. */
+    /** Transfer certificates and enrolment letters: {student} or {year}. */
+    getLetters(params = {}) {
+        return this.request(`/letters/?${new URLSearchParams(params)}`);
+    }
+
+    getLetter(id) {
+        return this.request(`/letters/${id}/`);
+    }
+
+    issueLetter(data) {
+        return this.request('/letters/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    voidLetter(id, reason) {
+        return this.request(`/letters/${id}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
     getCertificates(grade, year) {
         return this.request(`/certificates/?${new URLSearchParams({ grade, ...(year && { year }) })}`);
     }

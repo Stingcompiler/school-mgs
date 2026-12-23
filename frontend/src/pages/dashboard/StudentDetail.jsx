@@ -18,7 +18,7 @@ import {
 import { LOCALE, errorText, formatDate, formatMoney, khartoumToday } from '../../lib/format';
 import {
     ArrowRight, Edit, BookOpen,
-    CreditCard, FileText, Plus, CalendarCheck, Percent, Trash2, Printer
+    CreditCard, FileText, Plus, ScrollText, CalendarCheck, Percent, Trash2, Printer
 } from 'lucide-react';
 
 const STATUS_STYLES = {
@@ -208,6 +208,12 @@ function StudentDetail() {
                         >
                             <Edit className="w-4 h-4" />
                             تعديل
+                        </Link>
+                    )}
+                    {canEditStudent && (
+                        <Link to={`/dashboard/students/${id}/letters`} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-gray-700 hover:underline font-medium">
+                            <ScrollText className="w-4 h-4" />
+                            شهادة نقل أو خطاب قيد
                         </Link>
                     )}
                     <button

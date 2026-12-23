@@ -176,6 +176,9 @@ function StudentList() {
                         <Link to="/dashboard/students/missing" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
                             بيانات ناقصة
                         </Link>
+                        <Link to="/dashboard/letters" className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
+                            شهادات النقل والقيد
+                        </Link>
                     </>}
                     {hasRole('admin', 'registrar', 'academic') && [['sections', 'الفصول'], ['certificates', 'مرشحو الشهادات']].map(([page, label]) => (
                         <Link key={page} to={`/dashboard/${page}${levelFilter && `?grade=${levelFilter}`}`} className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium hover:bg-gray-200">
