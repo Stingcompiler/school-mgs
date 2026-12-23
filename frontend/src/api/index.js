@@ -583,6 +583,11 @@ class ApiService {
     }
 
     // Classes (فصول) of a grade, and which students sit in each.
+    /** The year's figures by grade, gender and age. */
+    getStatistics(params = {}) {
+        return this.request(`/statistics/?${new URLSearchParams(params)}`);
+    }
+
     // Transport: every change returns the routes as they are now.
     getTransport() {
         return this.request('/transport/');

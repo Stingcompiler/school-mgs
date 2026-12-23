@@ -30,6 +30,7 @@ from .section_views import SectionViewSet
 
 from .attendance import AttendanceViewSet
 from .cash import CashViewSet
+from .school_statistics import StatisticsViewSet
 from .timetable import TimetableViewSet
 from .transport import TransportViewSet
 from .exam_fees import ExamFeeViewSet
@@ -76,6 +77,7 @@ router.register(r'academic-years', AcademicYearViewSet, basename='academic-year'
 router.register(r'grade-levels', GradeLevelViewSet, basename='grade-level')
 router.register(r'sections', SectionViewSet, basename='section')
 router.register(r'attendance', AttendanceViewSet, basename='attendance')
+router.register(r'statistics', StatisticsViewSet, basename='statistics')
 router.register(r'transport', TransportViewSet, basename='transport')
 router.register(r'timetable', TimetableViewSet, basename='timetable')
 router.register(r'cash', CashViewSet, basename='cash')

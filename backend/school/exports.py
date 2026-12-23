@@ -190,6 +190,40 @@ def letters(gone, issued, year):
     return _response(book, f'النقل وخطابات القيد {year.name}')
 
 
+def school_statistics(data):
+    """What school_statistics.report gives, one sheet for each table; ages are split by gender here."""
+    def line(name, stage, r):
+        return [stage, name, r['classes'], r['boys'], r['girls'], r['unknown'], r['total'],
+                *('غير متاح' if r[c] is None else r[c] for c in ('new', 'repeating')), r['transferred'], r['withdrawn']]
+
+    book = Workbook(write_only=True)
+    grades = [(s, g) for s in data['stages'] for g in s['grades']]
+    rows = []
+    for s in data['stages']:
+        rows += [line(g['name'], s['name'], g) for g in s['grades']]
+        rows.append(line('مجموع المرحلة', s['name'], s['total']))
+    _sheet(book, 'الطلاب حسب الصف', [
+        ('المرحلة', 20), ('الصف', 24), ('الفصول', 9), ('بنون', 9), ('بنات', 9), ('الجنس غير مسجل', 12), ('المجموع', 10),
+        ('جدد على المدرسة', 12), ('معيدون', 10), ('محوَّلون لمدرسة أخرى', 14), ('منسحبون', 10),
+    ], [*rows, line('المجموع', '', data['total'])])
+    _sheet(book, 'الأعمار', [
+        ('المرحلة', 20), ('الصف', 24), ('العمر بالسنوات', 14), ('بنون', 9), ('بنات', 9), ('الجنس غير مسجل', 12), ('المجموع', 10),
+    ], ([s['name'], g['name'], 'غير مسجل' if a['age'] is None else a['age'], a['boys'], a['girls'], a['unknown'], a['total']]
+        for s, g in grades for a in g['ages']))
+    rate = data['attendance']['rate']
+    _sheet(book, 'بيانات أخرى', [('البيان', 44), ('العدد', 14)], [
+        ['العام الدراسي', data['year']['name']], ['تاريخ استخراج الأرقام', data['as_of']],
+        ['العمر محسوب في', data['year']['start']],
+        *([f"وثيقة الطالب: {p['name']}", p['count']] for p in data['papers']),
+        ['بلا رقم وثيقة', data['missing']['id_number']], ['بلا تاريخ ميلاد', data['missing']['birth_date']],
+        ['بلا جنس مسجل', data['missing']['gender']], ['بلا فصل في صف مقسم', data['missing']['class']],
+        ['نسبة الحضور من الأيام المسجلة (%)', 'لم يُسجَّل حضور' if rate is None else rate],
+        *([f"العاملون: {x['title']}", x['count']] for x in data['staff'] or []),
+        ['هذه أرقام المدرسة كما سجلتها، وليست استمارة رسمية من الوزارة.', ''],
+    ])
+    return _response(book, f"إحصاء المدرسة {data['year']['name']}")
+
+
 def attendance(students, away, period):
     """`students` is (enrollment, counts) pairs; `away` the records of anyone not simply present."""
     statuses, contacts = dict(Attendance.STATUSES), dict(Attendance.CONTACTS)
