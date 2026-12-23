@@ -354,6 +354,35 @@ class ApiService {
         return this.request(`/cash/${id}/void_move/`, { method: 'POST', body: JSON.stringify({ reason }) });
     }
 
+    /** Certificate exam fees of a year: each grade's figures and what was handed on. */
+    getExamFees(year) {
+        return this.request(`/exam-fees/?year=${year}`);
+    }
+
+    getExamFeeStudents(grade, year) {
+        return this.request(`/exam-fees/students/?grade=${grade}&year=${year}`);
+    }
+
+    issueExamFees(data) {
+        return this.request('/exam-fees/issue/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    withdrawExamFees(data) {
+        return this.request('/exam-fees/withdraw/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    convertExamFees(data) {
+        return this.request('/exam-fees/convert/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    remitExamFees(data) {
+        return this.request('/exam-fees/remit/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    voidExamRemittance(id, reason) {
+        return this.request(`/exam-fees/${id}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
     getPendingTransfers(status = 'waiting') {
         return this.request(`/pending-transfers/?status=${status}`);
     }

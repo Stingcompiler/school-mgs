@@ -494,12 +494,15 @@ class Attendance(models.Model):
         return f'{self.enrollment} - {self.date} - {self.status}'
 
 
+# Collected for the authority that runs the exam: never the school's income (exam_fees.py).
+EXAM_FEE = 'exam'
 FEE_KINDS = [
     ('tuition', 'رسوم دراسية'),
     ('registration', 'رسوم تسجيل'),
     ('books', 'كتب'),
     ('uniform', 'زي مدرسي'),
     ('transport', 'ترحيل'),
+    (EXAM_FEE, 'رسوم امتحان الشهادة'),
     ('other', 'أخرى'),
 ]
 
@@ -1213,6 +1216,36 @@ class CashMove(SchoolOwned):
         return f'{self.get_kind_display()} - {self.amount}'
 
 
+class ExamRemittance(SchoolOwned):
+    """Exam fees handed on to the authority (exam_fees.py). Never deleted, only voided with a reason."""
+
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name='+')
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.PROTECT, related_name='+')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    paid_to = models.CharField(max_length=150)
+    receipt_number = models.CharField(max_length=60, blank=True)  # on the paper the authority gave
+    method = models.CharField(max_length=20, choices=Payment.METHODS, default='cash')
+    reference = models.CharField(max_length=100, blank=True)
+    paid_on = models.DateField()
+    note = models.CharField(max_length=300, blank=True)
+    attempt = models.UUIDField(null=True, blank=True)  # as Payment.attempt
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'attempt'], name='exam_remittance_once_per_attempt'),
+        ]
+
+    def __str__(self):
+        return f'{self.grade_level} - {self.amount}'
+
+
 class CashCount(SchoolOwned):
     """The cash found in the box at one moment, against what the books say it should hold (cash.py)."""
 
@@ -1769,6 +1802,7 @@ for _model, _scope in {
     PaymentAllocation: _by_path('payment__enrollment__grade_level__school_stage'),
     Receipt: _by_path('payment__enrollment__grade_level__school_stage'),
     PendingTransfer: _by_path('enrollment__grade_level__school_stage'),
+    ExamRemittance: _by_path('grade_level__school_stage'),
     GradeSubject: _by_path('grade_level__school_stage'),
     TeacherAssignment: _by_path('grade_level__school_stage'),
     Exam: _by_path('grade_level__school_stage'),

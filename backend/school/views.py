@@ -872,6 +872,7 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
             'methods': [r for r in rows.values() if r['count']],
             'count': sum(r['count'] for r in rows.values()),
             'total': sum((r['amount'] for r in rows.values()), Decimal('0')),
+            'exam': services.exam_part(Payment.objects.filter(receipt__in=live.order_by())),  # not income
             'voided': qs.filter(payment__voided_at__isnull=False).count(),
         }
 
@@ -1043,8 +1044,10 @@ class DashboardStatsView(views.APIView):
             allocated = PaymentAllocation.objects.filter(
                 charge__enrollment__academic_year=year
             ).aggregate(s=Sum('amount'))['s'] or Decimal('0')
+            exam_part = services.exam_part(payments)
             data['finance'] = {
-                'total_collected': payments.aggregate(s=Sum('amount'))['s'] or Decimal('0'),
+                'total_collected': (payments.aggregate(s=Sum('amount'))['s'] or Decimal('0')) - exam_part,
+                'exam_collected': exam_part,  # for the authority, so not in the line above
                 'total_outstanding': charges_net - allocated,
                 'payments_count': payments.count(),
                 'month_expenses': Expense.objects.filter(  # their stages' when limited
@@ -1144,12 +1147,12 @@ class MySchoolsView(views.APIView):
                             s=Sum(ExpressionWrapper(F('amount') - F('discount'), output_field=MONEY)))['s'] or 0
                         allocated = PaymentAllocation.objects.filter(
                             charge__enrollment__academic_year=year).aggregate(s=Sum('amount'))['s'] or 0
+                        payments = Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True)
                         row.update({
                             'students': enrollments.exclude(status__in=[
                                 Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED]).count(),
-                            'collected': Payment.objects.filter(
-                                enrollment__academic_year=year, voided_at__isnull=True,
-                            ).aggregate(s=Sum('amount'))['s'] or 0,
+                            'collected': (payments.aggregate(s=Sum('amount'))['s'] or 0)
+                            - services.exam_part(payments),
                             'outstanding': charges - allocated,
                             'month_expenses': Expense.objects.filter(
                                 voided_at__isnull=True, spent_on__gte=timezone.localdate().replace(day=1),

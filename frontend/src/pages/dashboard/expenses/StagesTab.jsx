@@ -93,6 +93,7 @@ export function StagesTab() {
                             </tfoot>
                         </table>
                     </div>
+                    <p className="text-xs text-gray-600 mt-3">لا تدخل رسوم امتحان الشهادة في هذه الأرقام؛ تجدها في المالية.</p>
                     {isOwner && !general && (
                         <p className="text-xs text-gray-600 mt-3">هذا تقرير مرحلة واحدة. لإجمالي المدرسة اختر «كل المراحل» أعلى الصفحة.</p>
                     )}

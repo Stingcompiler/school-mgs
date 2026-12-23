@@ -296,6 +296,8 @@ def receipts(rows, summary, period):
     ], (line(r) for r in rows))
     totals = [[m['label'], m['count'], m['amount']] for m in summary['methods']]
     totals.append(['المجموع', summary['count'], summary['total']])
+    if summary['exam']:
+        totals.append(['منه رسوم امتحان الشهادة (ليست من دخل المدرسة)', None, summary['exam']])
     _sheet(book, 'المجاميع', [('طريقة الدفع', 20), ('عدد الإيصالات', 14), ('المبلغ', 16)], totals)
     return _response(book, 'الإيصالات', period)
 
@@ -332,6 +334,29 @@ def expenses(rows, period):
     return _response(book, 'المصروفات', period)
 
 
+def exam_fees(year, grades, lists, remittances):
+    """Exam fees: the figures by grade, every student's fee, and what was handed on to the authority."""
+    book = Workbook(write_only=True)
+    _sheet(book, 'حسب الصف', [
+        ('الصف', 24), ('عدد الطلاب', 12), ('سدّدوا', 12), ('المطلوب', 14), ('المحصّل', 14), ('المورَّد', 14),
+        ('الباقي لدى المدرسة', 18),
+    ], ([g['name'], g['students'], g['settled'], g['billed'], g['collected'], g['remitted'], g['held']]
+        for g in grades))
+    _sheet(book, 'الطلاب', [
+        ('الصف', 24), ('اسم الطالب', 32), ('كود الطالب', 14), ('هاتف ولي الأمر', 16), ('الرسم', 14), ('المدفوع', 14),
+        ('المتبقي', 14), ('الحالة', 16),
+    ], ([s['class_name'], s['name'], s['code'], s['parent_phone'], s['fee'], s['paid'], s['remaining'],
+         'لم يصدر له رسم' if s['fee'] is None else 'مسدد' if s['remaining'] <= 0 else 'عليه متبقٍ']
+        for _, rows in lists for s in rows))
+    _sheet(book, 'التوريد', [
+        ('التاريخ', 13), ('الصف', 24), ('المبلغ', 14), ('الجهة', 28), ('رقم إيصال الجهة', 18), ('طريقة الدفع', 14),
+        ('رقم العملية', 20), ('الملاحظة', 32), ('سجّله', 20), ('الحالة', 10), ('سبب الإلغاء', 28), ('ألغاه', 20),
+    ], ([r.paid_on, r.grade_level.name, r.amount, r.paid_to, r.receipt_number, r.get_method_display(), r.reference,
+         r.note, _user_name(r.created_by), 'ملغى' if r.voided_at else 'سارٍ', r.void_reason, _user_name(r.voided_by)]
+        for r in remittances))
+    return _response(book, f'رسوم الامتحان {year.name}')
+
+
 def cash(counts, moves):
     """Every count of the cash box and what explains it, then the cash moved in and out of it."""
     def state(x):
@@ -339,7 +364,7 @@ def cash(counts, moves):
 
     def line(x):
         moved = [Decimal(x.moved.get(key, '0')) if x.moved else None for key in (
-            'fees', 'moved_in', 'expenses', 'salaries', 'advances', 'moved_out')]
+            'fees', 'moved_in', 'expenses', 'salaries', 'advances', 'exam_fees', 'moved_out')]
         return [f'{timezone.localtime(x.counted_at):%Y-%m-%d %H:%M}', x.opening, *moved, x.expected, x.counted,
                 x.difference, x.note, _user_name(x.counted_by), *state(x)]
 
@@ -347,7 +372,7 @@ def cash(counts, moves):
     book = Workbook(write_only=True)
     _sheet(book, 'عدّ النقد', [
         ('وقت العدّ', 18), ('العدّ السابق', 14), ('رسوم نقدية', 14), ('أُدخل إلى الصندوق', 16), ('مصروفات', 14),
-        ('رواتب', 14), ('سلف', 14), ('أُخرج من الصندوق', 16), ('المتوقع', 14), ('المعدود', 14), ('الفرق', 14),
+        ('رواتب', 14), ('سلف', 14), ('توريد رسوم امتحان', 16), ('أُخرج من الصندوق', 16), ('المتوقع', 14), ('المعدود', 14), ('الفرق', 14),
         ('السبب أو الملاحظة', 36), ('عدّه', 20), *void,
     ], (line(x) for x in counts))
     _sheet(book, 'حركات الصندوق', [

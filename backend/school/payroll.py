@@ -12,9 +12,10 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from . import services
 from .models import (
-    Charge, Employee, Enrollment, Expense, Payment, PaymentAllocation, PayrollLine, PayrollRun, SalaryAdvance,
-    Stage,
+    EXAM_FEE, Charge, Employee, Enrollment, ExamRemittance, Expense, Payment, PaymentAllocation, PayrollLine,
+    PayrollRun, SalaryAdvance, Stage,
 )
 from .tenancy import current_stages, viewing_stages
 
@@ -195,6 +196,7 @@ def cash_summary(start, end):
     Money in and out per month between two dates (inclusive), on a cash
     basis: fee payments in; expenses, advances given and net salaries of
     paid payrolls out. Salaries are counted in the month they were paid.
+    Exam fees collected for the authority and handed on to it are apart.
     """
     months = defaultdict(lambda: {'income': ZERO, 'expenses': ZERO, 'salaries': ZERO, 'advances': ZERO})
 
@@ -206,6 +208,13 @@ def cash_summary(start, end):
     for row in Payment.objects.filter(paid_at__range=(start_dt, end_dt), voided_at__isnull=True).annotate(
             m=TruncMonth('paid_at')).values('m').annotate(s=Sum('amount')):
         months[key(row['m'])]['income'] += row['s']
+    exam_in = ZERO
+    for row in PaymentAllocation.objects.filter(
+            charge__kind=EXAM_FEE, payment__paid_at__range=(start_dt, end_dt), payment__voided_at__isnull=True,
+    ).order_by().annotate(m=TruncMonth('payment__paid_at')).values('m').annotate(s=Sum('amount')):
+        months[key(row['m'])]['income'] -= row['s']
+        exam_in += row['s']
+    exam_out = _sum(ExamRemittance.objects.filter(paid_on__range=(start, end), voided_at__isnull=True))
 
     expenses = Expense.objects.filter(spent_on__range=(start, end), voided_at__isnull=True)
     for row in expenses.annotate(m=TruncMonth('spent_on')).values('m').annotate(s=Sum('amount')):
@@ -231,6 +240,7 @@ def cash_summary(start, end):
               for k in ('income', 'expenses', 'salaries', 'advances', 'total_out', 'net')}
     return {
         'start': start, 'end': end, 'months': rows, 'totals': totals,
+        'exam': {'collected': exam_in, 'remitted': exam_out, 'held': exam_in - exam_out},
         'by_category': [{'name': c['category__name'], 'total': c['total']} for c in by_category],
     }
 
@@ -247,12 +257,14 @@ def _salaries(lines, start, end):
 
 
 def _stage_figures(year, start, end):
-    """The figures of what the current stage scope shows."""
+    """The figures of what the current stage scope shows, without exam fees (not the school's money)."""
     enrollments = Enrollment.objects.filter(academic_year=year)
-    billed = _sum(Charge.objects.filter(enrollment__academic_year=year).annotate(
+    billed = _sum(Charge.objects.filter(enrollment__academic_year=year).exclude(kind=EXAM_FEE).annotate(
         net=ExpressionWrapper(F('amount') - F('discount'), output_field=Charge._meta.get_field('amount'))), 'net')
-    allocated = _sum(PaymentAllocation.objects.filter(charge__enrollment__academic_year=year))
-    collected = _sum(Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True))
+    allocated = _sum(PaymentAllocation.objects.filter(charge__enrollment__academic_year=year)
+                     .exclude(charge__kind=EXAM_FEE))
+    payments = Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True)
+    collected = _sum(payments) - services.exam_part(payments)
     expenses = _sum(Expense.objects.filter(spent_on__range=(start, end), voided_at__isnull=True))
     salaries = _salaries(PayrollLine.objects.all(), start, end)
     advances = _sum(SalaryAdvance.objects.filter(given_on__range=(start, end)))

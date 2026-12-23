@@ -15,7 +15,7 @@ from .arabic import latin_digits
 from rest_framework.exceptions import ValidationError
 
 from .models import (
-    AcademicYear, CertificateCandidate, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
+    EXAM_FEE, AcademicYear, CertificateCandidate, Charge, Enrollment, Exam, FeePlan, GradeLevel, Payment,
     PaymentAllocation, PendingTransfer, Receipt, School, Section,
 )
 
@@ -51,6 +51,12 @@ def generate_charges(enrollment, user=None):
 
 def charge_paid(charge):
     return charge.allocations.aggregate(s=Sum('amount'))['s'] or Decimal('0')
+
+
+def exam_part(payments):
+    """How much of these payments went to exam fees: held for the authority, not the school's income."""
+    return PaymentAllocation.objects.filter(payment__in=payments.order_by(), charge__kind=EXAM_FEE).aggregate(
+        s=Sum('amount'))['s'] or Decimal('0')
 
 
 # ------------------------------------------------------------- enrollment

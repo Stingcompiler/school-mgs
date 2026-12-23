@@ -22,14 +22,14 @@ from rest_framework.response import Response
 
 from . import exports
 from .finance_views import user_name
-from .models import CashCount, CashMove, Expense, Payment, PayrollLine, PayrollRun, SalaryAdvance, School
+from .models import CashCount, CashMove, ExamRemittance, Expense, Payment, PayrollLine, PayrollRun, SalaryAdvance, School
 from .permissions import ADMIN, FINANCE, RolePermission
 from .section_views import _get
 from .serializers import money
 from .tenancy import current_school, viewing_stages
 
 ZERO = Decimal('0')
-SIGNS = {'fees': 1, 'moved_in': 1, 'expenses': -1, 'salaries': -1, 'advances': -1, 'moved_out': -1}
+SIGNS = {'fees': 1, 'moved_in': 1, 'expenses': -1, 'salaries': -1, 'advances': -1, 'exam_fees': -1, 'moved_out': -1}
 MAX_COUNTS = 60
 
 
@@ -50,6 +50,7 @@ def book():
             'salaries': _sum(
                 PayrollLine.objects.filter(run__status=PayrollRun.STATUS_PAID, run__paid_method='cash'),
                 F('base_salary') + F('allowances') - F('deductions') - F('advance_deduction')),
+            'exam_fees': _sum(ExamRemittance.objects.filter(voided_at__isnull=True, method='cash')),
             'moved_in': _sum(moves.filter(kind__in=CashMove.IN)),
             'moved_out': _sum(moves.exclude(kind__in=CashMove.IN)),
         }
@@ -70,14 +71,14 @@ def position():
 
 # ------------------------------------------------------------ operations
 
-def _lock():
+def lock():
     School.objects.select_for_update().get(pk=current_school().pk)
 
 
 @transaction.atomic
 def count(user, counted, expected, note=''):
     """`expected` is what the cashier was shown: if the books moved since, they look again before saving."""
-    _lock()
+    lock()
     last, now, moved, should_be = position()
     if expected != should_be:
         raise ValidationError({
@@ -93,7 +94,7 @@ def count(user, counted, expected, note=''):
 
 @transaction.atomic
 def move(user, attempt=None, **data):
-    _lock()
+    lock()
     earlier = CashMove.objects.filter(attempt=attempt).first() if attempt else None
     return earlier or CashMove.objects.create(created_by=user, attempt=attempt, **data)
 
@@ -104,7 +105,7 @@ def void(record, user, reason):
     reason = str(reason or '').strip()
     if not reason:
         raise ValidationError({'reason': 'اذكر سبب الإلغاء.'})
-    _lock()
+    lock()
     record.refresh_from_db()
     if record.voided_at:
         raise ValidationError({'error': 'أُلغي من قبل. حدّث الصفحة.'})

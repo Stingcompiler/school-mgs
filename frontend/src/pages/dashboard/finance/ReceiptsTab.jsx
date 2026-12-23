@@ -122,6 +122,7 @@ export default function ReceiptsTab({ yearId }) {
                                     <dd className="font-bold text-primary-700">{formatMoney(summary.total)} ج.س</dd>
                                 </div>
                             </dl>
+                            {Number(summary.exam) > 0 && <p className="text-sm text-gray-600">منه {formatMoney(summary.exam)} ج.س رسوم امتحان الشهادة، وليست من دخل المدرسة.</p>}
                             {summary.voided > 0 && <p className="text-sm text-red-700">الملغاة في هذه الفترة: {countOf(summary.voided, RECEIPTS)}، ولا تُحسب في المجموع.</p>}
                         </div>
                 {receipts.length === 0 ? (

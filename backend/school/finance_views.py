@@ -406,5 +406,6 @@ class CashSummaryView(views.APIView):
             return money(v)
         data['months'] = [{k: (m(v) if k != 'month' else v) for k, v in row.items()} for row in data['months']]
         data['totals'] = {k: m(v) for k, v in data['totals'].items()}
+        data['exam'] = {k: m(v) for k, v in data['exam'].items()}
         data['by_category'] = [{'name': c['name'], 'total': m(c['total'])} for c in data['by_category']]
         return Response(data)

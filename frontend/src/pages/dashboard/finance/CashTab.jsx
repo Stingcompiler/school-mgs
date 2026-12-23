@@ -10,7 +10,8 @@ import CashMoves from './CashMoves';
 
 const LINES = [
     ['fees', 'رسوم نقدية', 1], ['moved_in', 'أُدخل إلى الصندوق', 1], ['expenses', 'مصروفات نقدية', -1],
-    ['salaries', 'رواتب نقدية', -1], ['advances', 'سلف نقدية', -1], ['moved_out', 'أُخرج من الصندوق', -1],
+    ['salaries', 'رواتب نقدية', -1], ['advances', 'سلف نقدية', -1], ['exam_fees', 'توريد رسوم الامتحان', -1],
+    ['moved_out', 'أُخرج من الصندوق', -1],
 ];
 // A minus stays beside its number in right-to-left text.
 const Amount = ({ value }) => <bdi dir="ltr">{formatMoney(value)}</bdi>;
