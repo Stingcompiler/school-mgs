@@ -83,7 +83,7 @@ export default function AccountSecurity() {
             {error && <p className="mt-4 p-3 rounded-xl bg-red-50 text-red-700 text-sm">{error}</p>}
             {!setup ? (
                 <button type="button" onClick={start} disabled={busy}
-                    className="mt-5 px-5 py-2.5 rounded-xl bg-primary-600 text-white font-bold disabled:opacity-50">
+                    className="mt-5 px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold disabled:opacity-50">
                     ابدأ الإعداد
                 </button>
             ) : (
@@ -115,7 +115,7 @@ export default function AccountSecurity() {
                         </li>
                     </ol>
                     <button type="submit" disabled={busy || code.length !== 6}
-                        className="px-5 py-2.5 rounded-xl bg-primary-600 text-white font-bold disabled:opacity-50">
+                        className="px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold disabled:opacity-50">
                         تفعيل
                     </button>
                 </form>
@@ -128,7 +128,7 @@ function Panel({ children }) {
     return (
         <div className="max-w-2xl">
             <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-800 mb-2">
-                <ShieldCheck className="w-7 h-7 text-primary-600" /> أمان الحساب
+                <ShieldCheck className="w-7 h-7 text-primary-700" /> أمان الحساب
             </h1>
             <p className="text-gray-600 mb-6">التحقق بخطوتين لحساب مشغّل المنصة.</p>
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">{children}</div>

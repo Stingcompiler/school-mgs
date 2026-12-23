@@ -17,7 +17,7 @@ export default function MyClasses() {
     return (
         <div className="bg-white rounded-2xl p-4 sm:p-6 ring-1 ring-gray-200">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <h2 className="font-bold text-gray-800 flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary-600" /> صفوفي</h2>
+                <h2 className="font-bold text-gray-800 flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary-700" /> صفوفي</h2>
                 {data.classes.length > 0 && <Link to="/dashboard/attendance" className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">تسجيل الحضور</Link>}
             </div>
             {data.classes.length === 0 ? (

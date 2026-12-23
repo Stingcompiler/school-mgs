@@ -153,7 +153,7 @@ function PayrollRun() {
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
                 <div>
-                    <Link to="/dashboard/expenses" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-600 mb-2">
+                    <Link to="/dashboard/expenses" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-700 mb-2">
                         <ArrowRight className="w-4 h-4" /> المصروفات والرواتب
                     </Link>
                     <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
@@ -171,7 +171,7 @@ function PayrollRun() {
                         </button>
                     )}
                     {run.status === 'approved' && (
-                        <button data-write onClick={() => setPaying(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => setPaying(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-700 text-white text-sm font-medium">
                             <Banknote className="w-4 h-4" /> تسجيل الصرف
                         </button>
                     )}

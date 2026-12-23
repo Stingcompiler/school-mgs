@@ -65,7 +65,7 @@ export function SchoolsSection() {
             {failed ? (
                 <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
             ) : !schools ? (
-                <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>
+                <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-700" /></div>
             ) : (
                 <Reveal className="mt-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
                     {schools.slice(0, SHOWN).map((s) => <SchoolCard key={s.slug} school={s} />)}

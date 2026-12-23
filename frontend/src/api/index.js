@@ -336,6 +336,11 @@ class ApiService {
         return this.request('/students/missing_data/');
     }
 
+    /** The next free student code: {code}. */
+    getNextStudentCode() {
+        return this.request('/students/next_code/');
+    }
+
     deleteStudent(id) {
         return this.request(`/students/${id}/`, {
             method: 'DELETE',

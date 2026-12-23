@@ -15,8 +15,10 @@ import { useAuth } from '../../context/AuthContext';
 function Finance() {
     const { schoolName, stageLimited } = useAuth();
     const [byFamily, setByFamily] = useState(false);
-    const [query] = useSearchParams();
-    const [tab, setTab] = useState(['transfers', 'exam', ...(stageLimited ? [] : ['cash'])].find((t) => t === query.get('tab')) || 'receipts');
+    // In the address, so links open a tab and going back keeps it.
+    const [query, setQuery] = useSearchParams();
+    const tab = ['transfers', 'arrears', 'exam', ...(stageLimited ? [] : ['cash'])].find((t) => t === query.get('tab')) || 'receipts';
+    const setTab = (name) => setQuery({ tab: name }, { replace: true });
     const [waiting, setWaiting] = useState(0);
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
@@ -58,7 +60,7 @@ function Finance() {
 
 
     const tabClass = (name) =>
-        `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
+        `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-700 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
 
     return (
         <div className="space-y-6">
@@ -148,7 +150,7 @@ function Finance() {
                                         {arrears.rows.map((row) => (
                                             <tr key={row.enrollment_id} className="hover:bg-gray-50">
                                                 <td className="px-4 py-3">
-                                                    <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-600">{row.student_name}</Link>
+                                                    <Link to={`/dashboard/students/${row.student_id}`} className="font-medium text-gray-800 hover:text-primary-700">{row.student_name}</Link>
                                                     <p className="text-xs text-gray-600">{row.student_code} · {row.status_display}<span className="md:hidden"> · {row.class_name}</span></p>
                                                     {/* On a phone the phone column is hidden: keep the number one tap away. */}
                                                     <a href={`tel:${row.parent_phone}`} className="md:hidden text-xs text-primary-700 underline"><bdi dir="ltr">{row.parent_phone}</bdi></a>

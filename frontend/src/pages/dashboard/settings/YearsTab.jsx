@@ -247,7 +247,7 @@ function StageCard({ stage, grades, allGrades, run }) {
     return (
         <div className="border border-gray-200 rounded-2xl overflow-hidden">
             <div className="p-3 bg-gray-50 flex flex-wrap items-center gap-3">
-                <Layers className="w-5 h-5 text-primary-600" />
+                <Layers className="w-5 h-5 text-primary-700" />
                 <input value={name} readOnly={readOnly} onChange={(e) => setName(e.target.value)} onBlur={saveStage}
                     aria-label="اسم المرحلة" className="flex-1 min-w-40 bg-transparent font-bold text-gray-800 px-2 py-1 rounded-lg border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white outline-none" />
                 <label className="text-xs text-gray-600 flex items-center gap-1">الترتيب

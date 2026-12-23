@@ -205,7 +205,7 @@ function Detail({ lead, statuses, plans, onSaved, notify }) {
                         <Phone className="w-4 h-4" /> اتصال
                     </a>
                     {wa && (
-                        <a href={wa} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-600 text-white text-sm font-bold hover:bg-green-700">
+                        <a href={wa} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-700 text-white text-sm font-bold hover:bg-green-800">
                             <MessageCircle className="w-4 h-4" /> واتساب
                         </a>
                     )}
@@ -323,7 +323,7 @@ export default function PlatformRequests() {
                         </select>
                     </div>
                     {!data ? (
-                        <div className="flex justify-center p-10"><Loader2 className="w-6 h-6 animate-spin text-primary-600" /></div>
+                        <div className="flex justify-center p-10"><Loader2 className="w-6 h-6 animate-spin text-primary-700" /></div>
                     ) : data.results.length === 0 ? (
                         <div className="text-center text-gray-600 p-10">
                             <Inbox className="w-10 h-10 mx-auto mb-2" />

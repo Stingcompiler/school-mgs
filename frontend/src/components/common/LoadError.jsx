@@ -9,7 +9,7 @@ export default function LoadError({ message, onRetry }) {
             <p className="mt-1 text-sm text-gray-600">تحقق من الاتصال ثم أعد المحاولة. إن تكرر الخطأ فتواصل مع الدعم.</p>
             {onRetry && (
                 <button type="button" onClick={onRetry}
-                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-bold hover:bg-primary-700">
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-bold hover:bg-primary-800">
                     <RotateCw className="w-4 h-4" aria-hidden /> إعادة المحاولة
                 </button>
             )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import FeeSummary from '../../components/common/FeeSummary';
@@ -10,6 +10,7 @@ import PaymentModal from '../../components/dashboard/PaymentModal';
 import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import AttendanceSummary from '../../components/students/AttendanceSummary';
 import PersonalInfoCard from '../../components/students/PersonalInfoCard';
+import DeleteStudent from '../../components/students/DeleteStudent';
 import FamilyPanel from '../../components/students/FamilyPanel';
 import RecentChanges from '../../components/students/RecentChanges';
 import WaitingSlips from '../../components/students/WaitingSlips';
@@ -51,6 +52,7 @@ function StudentDetail() {
     const { schoolName } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
+    const { state } = useLocation();
     const { hasRole } = useAuth();
     const canEditStudent = hasRole('admin', 'registrar');
     const canPay = hasRole('admin', 'finance');
@@ -174,7 +176,7 @@ function StudentDetail() {
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:mb-6">
                 <div className="flex items-center gap-4">
-                    <Link to="/dashboard/students" aria-label="العودة إلى قائمة الطلاب" className="p-2 rounded-lg hover:bg-gray-100 transition-colors print:hidden">
+                    <Link to="/dashboard/students" state={state?.list} aria-label="العودة إلى قائمة الطلاب" className="p-2 rounded-lg hover:bg-gray-100 transition-colors print:hidden">
                         <ArrowRight className="w-5 h-5" />
                     </Link>
                     <div>
@@ -254,7 +256,7 @@ function StudentDetail() {
                         )}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print:grid-cols-3">
                             <div className="py-2 print:bg-transparent print:border print:border-gray-200">
-                                <p className="text-sm text-primary-600 print:text-black">الصف</p>
+                                <p className="text-sm text-primary-700 print:text-black">الصف</p>
                                 <p className="font-bold text-primary-700 text-lg print:text-black">{shown?.class_name || '-'}</p>
                             </div>
                             <div className="py-2 print:bg-transparent print:border print:border-gray-200">
@@ -287,7 +289,7 @@ function StudentDetail() {
                             <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                                 <div>
                                     <h2 className="font-bold text-gray-800 flex items-center gap-2 print:text-lg">
-                                        <CalendarCheck className="w-5 h-5 text-primary-600 print:hidden" />
+                                        <CalendarCheck className="w-5 h-5 text-primary-700 print:hidden" />
                                         {enrollment.academic_year_name} — {enrollment.class_name}
                                     </h2>
                                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[enrollment.status] || ''}`}>
@@ -470,6 +472,8 @@ function StudentDetail() {
                     )}
                 </div>
             </div>
+
+            {isAdmin && <DeleteStudent student={student} />}
 
             <ConfirmDialog
                 isOpen={modal?.type === 'deleteCharge'}

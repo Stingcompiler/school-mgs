@@ -38,7 +38,7 @@ function ConfirmDialog({
                 className="bg-white rounded-2xl w-full max-w-md shadow-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain dialog-in">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDestructive ? 'bg-red-100 text-red-600' : 'bg-primary-100 text-primary-600'}`}>
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDestructive ? 'bg-red-100 text-red-600' : 'bg-primary-100 text-primary-700'}`}>
                             <AlertTriangle className="w-5 h-5" aria-hidden />
                         </div>
                         <h2 id={`${id}-title`} className="font-bold text-gray-800 text-lg">{title}</h2>

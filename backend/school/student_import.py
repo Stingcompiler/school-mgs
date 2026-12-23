@@ -167,6 +167,27 @@ def _choice(options, value, label, allowed):
 
 # -------------------------------------------------------------- checking
 
+def _code_number(code):
+    return int(code) if re.fullmatch(r'[0-9]{1,9}', code) else 0
+
+
+def next_code(school):
+    """
+    A free code for a student added by hand: after the highest number in the
+    whole school, as the import numbers them. A school that writes letters
+    before the number (STD045) gets the next one of its latest student's kind.
+    """
+    codes = list(Student._base_manager.filter(school=school).order_by('-pk').values_list('student_code', flat=True))
+    highest = max(map(_code_number, codes), default=0)
+    if not highest:
+        latest = next(filter(None, (re.fullmatch(r'(.*?[^0-9])([0-9]{1,9})', c) for c in codes)), None)
+        if latest:
+            prefix, width = latest[1], len(latest[2])
+            number = max(_code_number(c[len(prefix):]) for c in codes if c.startswith(prefix)) + 1
+            return f'{prefix}{number:0{width}d}'
+    return str(max(highest, 1000) + 1)
+
+
 class _Import:
     """One file checked against the school as it is now."""
 
@@ -209,8 +230,7 @@ class _Import:
         return normalize(name), digits_only(phone)[-9:]
 
     def _count_code(self, code):
-        if re.fullmatch(r'[0-9]{1,9}', code):
-            self.next_code = max(self.next_code, int(code))
+        self.next_code = max(self.next_code, _code_number(code))
 
     def _check(self, number, row):
         problems = []

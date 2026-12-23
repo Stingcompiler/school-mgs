@@ -78,7 +78,7 @@ export function TopArrears({ yearId }) {
                     ))}
                 </div>
             )}
-            <Link to="/dashboard/finance" className="inline-flex pt-3 text-sm font-bold text-primary-700 underline">تقرير المتأخرات كاملاً</Link>
+            <Link to="/dashboard/finance?tab=arrears" className="inline-flex pt-3 text-sm font-bold text-primary-700 underline">تقرير المتأخرات كاملاً</Link>
         </div>
     );
 }

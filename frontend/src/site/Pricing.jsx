@@ -37,7 +37,7 @@ export function usePublicPlans() {
 function PlanComparison() {
     const { plans, loading, error, retry } = usePublicPlans();
 
-    if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>;
+    if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-700" /></div>;
     // A failed load is not "prices on request": say so and offer a retry.
     if (error) return <LoadError message="تعذر تحميل الباقات" onRetry={retry} />;
     if (!plans.length) {
@@ -107,7 +107,7 @@ export default function Pricing() {
                     <h2 className="text-xl font-extrabold text-gray-900">في كل باقة</h2>
                     <ul className="mt-5 grid sm:grid-cols-2 gap-3 text-gray-700">
                         {INCLUDED.map((t) => (
-                            <li key={t} className="flex gap-2"><Check className="w-5 h-5 text-primary-600 shrink-0" /> {t}</li>
+                            <li key={t} className="flex gap-2"><Check className="w-5 h-5 text-primary-700 shrink-0" /> {t}</li>
                         ))}
                     </ul>
                     <p className="mt-6 text-sm text-gray-600 leading-7">

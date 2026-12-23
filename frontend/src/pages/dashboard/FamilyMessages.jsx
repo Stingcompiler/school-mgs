@@ -234,7 +234,7 @@ export function FamilyConversation() {
                     </div>
                     {wa && c.status === 'answered' && (
                         <a href={`${wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer"
-                            className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-green-600 text-white text-sm font-medium">
+                            className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-green-700 text-white text-sm font-medium">
                             <MessageCircle className="w-4 h-4" /> تنبيه ولي الأمر عبر واتساب
                         </a>
                     )}

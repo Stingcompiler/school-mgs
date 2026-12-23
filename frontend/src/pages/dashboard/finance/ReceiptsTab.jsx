@@ -159,11 +159,11 @@ export default function ReceiptsTab({ yearId }) {
                                     <tr key={r.id} className={r.voided_at ? 'bg-red-50/40' : 'hover:bg-gray-50'}>
                                         <td className="px-4 py-3 font-bold text-gray-900"><bdi dir="ltr">{r.number}</bdi></td>
                                         <td className="px-4 py-3">
-                                            <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-600">{r.student_name}</Link>
+                                            <Link to={`/dashboard/students/${r.student}`} className="font-medium text-gray-800 hover:text-primary-700">{r.student_name}</Link>
                                             <p className="text-xs text-gray-600 font-mono">{r.student_code}</p>
                                         </td>
                                         <td className="px-4 py-3">
-                                            <span className={`font-bold ${r.voided_at ? 'text-gray-600 line-through' : 'text-primary-600'}`}>{formatMoney(r.amount)}</span>
+                                            <span className={`font-bold ${r.voided_at ? 'text-gray-600 line-through' : 'text-primary-700'}`}>{formatMoney(r.amount)}</span>
                                             {r.voided_at && <span className="mr-2 text-xs font-bold text-red-600">ملغى</span>}
                                         </td>
                                         <td className="hidden md:table-cell px-4 py-3 text-sm text-gray-600">

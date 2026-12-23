@@ -33,7 +33,7 @@ export default function FamilyPanel({ studentId, onHeld }) {
     return (
         <section className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4">
             <h2 className="font-bold text-gray-900 flex items-center gap-2">
-                <Users className="w-5 h-5 text-primary-600" aria-hidden /> الأسرة
+                <Users className="w-5 h-5 text-primary-700" aria-hidden /> الأسرة
             </h2>
             <p className="mt-1 text-sm text-gray-600">
                 {data.parent_name} · <bdi dir="ltr">{data.parent_phone}</bdi>

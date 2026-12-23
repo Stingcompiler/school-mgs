@@ -136,7 +136,7 @@ function Schools() {
                     {schools.map((s) => (
                         <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.is_active ? 'bg-primary-50 text-primary-600' : 'bg-gray-100 text-gray-600'}`}>
+                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.is_active ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-600'}`}>
                                     <Building2 className="w-5 h-5" />
                                 </div>
                                 <div>
@@ -157,7 +157,7 @@ function Schools() {
                                 </div>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                <Link to={`/dashboard/schools/${s.id}`} className="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm">الاشتراك</Link>
+                                <Link to={`/dashboard/schools/${s.id}`} className="px-3 py-1.5 rounded-lg bg-primary-700 text-white text-sm">الاشتراك</Link>
                                 <button onClick={() => rename(s)} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm">تعديل الاسم</button>
                                 <button onClick={() => toggleActive(s)} className={`px-3 py-1.5 rounded-lg text-sm ${s.is_active ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-700'}`}>
                                     {s.is_active ? 'إيقاف' : 'تفعيل'}

@@ -48,7 +48,7 @@ function ImageSlot({ kind, label, url, wide, onUpload, onRemove, busy }) {
             <div className={`relative rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center ${wide ? 'h-32 w-full' : 'h-32 w-32'}`}>
                 {url ? <img src={url} alt="" className={`w-full h-full ${wide ? 'object-cover' : 'object-contain p-2'}`} />
                     : <ImagePlus className="w-8 h-8 text-gray-300" />}
-                {busy && <div className="absolute inset-0 bg-white/70 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary-600" /></div>}
+                {busy && <div className="absolute inset-0 bg-white/70 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary-700" /></div>}
             </div>
             <div className="flex gap-2 mt-2">
                 <button data-write type="button" onClick={() => input.current?.click()} className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm hover:bg-gray-200">
@@ -102,7 +102,7 @@ export default function SchoolPageEditor() {
 
     if (loadError) return <LoadError message={loadError} onRetry={load} />;
     if (!form) {
-        return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary-600" /></div>;
+        return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary-700" /></div>;
     }
 
     const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -192,7 +192,7 @@ export default function SchoolPageEditor() {
             ) : (
                 <div className={`rounded-2xl p-5 flex flex-col sm:flex-row gap-4 sm:items-center justify-between ${page.live ? 'bg-primary-50 ring-1 ring-primary-200' : 'bg-white border border-gray-200'}`}>
                     <div className="flex gap-3 min-w-0">
-                        <Globe className={`w-6 h-6 shrink-0 ${page.live ? 'text-primary-600' : 'text-gray-600'}`} />
+                        <Globe className={`w-6 h-6 shrink-0 ${page.live ? 'text-primary-700' : 'text-gray-600'}`} />
                         <div className="min-w-0">
                             <p className="font-bold text-gray-800">{page.live ? 'الصفحة منشورة' : 'الصفحة غير منشورة'}</p>
                             <p className="text-sm text-gray-600 mt-1 truncate" dir="ltr">{publicUrl}</p>

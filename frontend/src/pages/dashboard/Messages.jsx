@@ -221,7 +221,7 @@ function Messages() {
                                                 {message.email && (
                                                     <div className="flex items-center gap-2 text-gray-600">
                                                         <Mail className="w-4 h-4 text-gray-600" />
-                                                        <a href={`mailto:${message.email}`} className="text-primary-600 hover:underline">
+                                                        <a href={`mailto:${message.email}`} className="text-primary-700 hover:underline">
                                                             {message.email}
                                                         </a>
                                                     </div>
@@ -229,7 +229,7 @@ function Messages() {
                                                 {message.phone && (
                                                     <div className="flex items-center gap-2 text-gray-600">
                                                         <Phone className="w-4 h-4 text-gray-600" />
-                                                        <a href={`tel:${message.phone}`} className="text-primary-600 hover:underline">
+                                                        <a href={`tel:${message.phone}`} className="text-primary-700 hover:underline">
                                                             {message.phone}
                                                         </a>
                                                     </div>
@@ -272,7 +272,7 @@ function Messages() {
                                                         href={whatsappLink(message.phone) || `tel:${message.phone}`}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
-                                                        className="px-6 py-2.5 rounded-xl bg-green-500 text-white font-medium hover:bg-green-600 transition-colors"
+                                                        className="px-6 py-2.5 rounded-xl bg-green-700 text-white font-medium hover:bg-green-800 transition-colors"
                                                     >
                                                         واتساب
                                                     </a>

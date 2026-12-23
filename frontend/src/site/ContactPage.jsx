@@ -78,7 +78,7 @@ export default function ContactPage() {
                         { to: '/track', icon: Search, title: 'أرسلت طلباً من قبل؟', text: 'تابع حالته برقم الطلب وهاتفك.' },
                     ].map(({ to, icon: Icon, title, text }) => (
                         <Link key={to} to={to} className="flex gap-4 rounded-2xl bg-white ring-1 ring-gray-200 p-5 hover:ring-primary-400 transition-colors">
-                            <Icon className="w-7 h-7 text-primary-600 shrink-0" />
+                            <Icon className="w-7 h-7 text-primary-700 shrink-0" />
                             <div>
                                 <h3 className="font-bold text-gray-900">{title}</h3>
                                 <p className="text-sm text-gray-600 mt-1">{text}</p>

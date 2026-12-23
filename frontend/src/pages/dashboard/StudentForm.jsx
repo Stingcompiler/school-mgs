@@ -32,6 +32,7 @@ function StudentForm() {
     const [error, setError] = useState('');
     const [grades, setGrades] = useState([]);
     const [currentYear, setCurrentYear] = useState(null);
+    const [suggested, setSuggested] = useState('');
     // On edit: whether the student has an enrollment in the current year,
     // and whether payments already fix its grade.
     const [hasCurrentEnrollment, setHasCurrentEnrollment] = useState(!isEdit);
@@ -49,6 +50,12 @@ function StudentForm() {
             .catch(() => setError('تعذر تحميل الصفوف، فلا يمكن حفظ الطالب الآن. أعد تحميل الصفحة.'));
         if (isEdit) {
             loadStudent();
+        } else {
+            // Without a suggestion the field stays empty, to be typed.
+            api.getNextStudentCode().then(({ code }) => {
+                setSuggested(code);
+                setFormData((prev) => ({ ...prev, student_code: prev.student_code || code }));
+            }).catch(() => {});
         }
     }, [id]);
 
@@ -125,7 +132,17 @@ function StudentForm() {
             }
             navigate('/dashboard/students');
         } catch (err) {
-            setError(errorText(err, 'تعذر حفظ بيانات الطالب'));
+            const message = errorText(err, 'تعذر حفظ بيانات الطالب');
+            setError(message);
+            // Someone else may have used the suggested code meanwhile.
+            if (suggested && formData.student_code === suggested) {
+                const next = await api.getNextStudentCode().catch(() => null);
+                if (next && next.code !== suggested) {
+                    setSuggested(next.code);
+                    setFormData((prev) => ({ ...prev, student_code: next.code }));
+                    setError(`أُضيف طالب آخر بالكود ${suggested}، فوضعنا الكود ${next.code}. راجع البيانات واحفظ مرة أخرى.`);
+                }
+            }
         } finally {
             setLoading(false);
         }
@@ -171,9 +188,11 @@ function StudentForm() {
                             value={formData.student_code}
                             onChange={handleChange}
                             required
+                            maxLength={20}
+                            aria-describedby={suggested ? 'student-1-hint' : undefined}
                             className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all"
-                            placeholder="مثال: STD001"
                         />
+                        {suggested && <p id="student-1-hint" className="mt-1 text-sm text-gray-600">الكود التالي في مدرستك، ويمكنك تغييره.</p>}
                     </div>
 
                     {/* Name */}

@@ -15,7 +15,7 @@ function Item({ label, children, className = '' }) {
 
 function PhoneLink({ number }) {
     return (
-        <a href={whatsappLink(number) || `tel:${number}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-primary-600 transition-colors">
+        <a href={whatsappLink(number) || `tel:${number}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-primary-700 transition-colors">
             <Phone className="w-4 h-4 text-gray-600 print:hidden" aria-hidden />
             <bdi dir="ltr">{number}</bdi>
         </a>
@@ -43,7 +43,7 @@ export default function PersonalInfoCard({ student, canEdit }) {
     return (
         <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6 print:shadow-none print:border print:border-gray-300 print:p-4">
             <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 print:text-lg">
-                <User className="w-5 h-5 text-primary-600 print:hidden" aria-hidden />
+                <User className="w-5 h-5 text-primary-700 print:hidden" aria-hidden />
                 البيانات الأساسية
             </h2>
             <div className="hidden print:flex gap-4 mb-4 pb-4 border-b border-gray-200">

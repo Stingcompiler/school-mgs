@@ -52,7 +52,7 @@ function Row({ student: s, picked, onPick, seat, onSeat, readOnly, canEdit }) {
         <li className="py-3 flex flex-wrap items-start gap-3 text-sm">
             {!readOnly && <input type="checkbox" aria-label={`تحديد ${s.name}`} checked={picked} onChange={onPick} className="mt-1 w-4 h-4 shrink-0" />}
             <div className="flex-1 min-w-0 basis-48 text-gray-600">
-                <Link to={`/dashboard/students/${s.student}`} className="font-bold text-gray-800 hover:text-primary-600">{s.name}</Link>
+                <Link to={`/dashboard/students/${s.student}`} className="font-bold text-gray-800 hover:text-primary-700">{s.name}</Link>
                 <p><bdi>{s.code}</bdi>{s.section && ` · فصل ${s.section}`}{s.track && s.track !== 'Gen' && ` · ${SPEC_LABELS[s.track]}`}{s.id_number && <> · {s.id_document} <bdi>{s.id_number}</bdi></>}</p>
                 {s.missing.length > 0 && (
                     <p className="text-amber-900">ينقصه: {s.missing.map((k) => LABELS[k]).join('، ')}

@@ -179,7 +179,7 @@ export default function StudentsMissing() {
                                 <li key={s.id} className="py-3">
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0 text-sm">
-                                            <Link to={`/dashboard/students/${s.id}`} className="font-bold text-gray-800 hover:text-primary-600">{s.name}</Link>
+                                            <Link to={`/dashboard/students/${s.id}`} className="font-bold text-gray-800 hover:text-primary-700">{s.name}</Link>
                                             <p className="text-gray-600"><bdi>{s.student_code}</bdi>{s.section_name && ` · فصل ${s.section_name}`} · هاتف ولي الأمر <bdi dir="ltr">{s.parent_phone}</bdi></p>
                                             <p className="text-amber-900">ينقصه: {s.missing.map((k) => LABELS[k]).join('، ')}</p>
                                         </div>
