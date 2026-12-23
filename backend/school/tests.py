@@ -6179,3 +6179,88 @@ class TransportTests(Fixture):
         self.assertEqual(nile.post('/api/transport/route/', {'id': self.route, 'name': 'x'}, format='json').status_code, 400)
         own = self.add_route(nile, name='خط بحري')  # the same name in another school is fine
         self.assertEqual(self.ride(self.s2, route=own).status_code, 400)
+
+
+class StatisticsTests(Fixture):
+    """The school's figures for a year."""
+
+    def setUp(self):
+        super().setUp()
+        self.s1, self.e1 = self.student('T1')
+        self.s2, self.e2 = self.student('T2')
+        self.s3, self.e3 = self.student('T3', self.g7)
+        self.s4, self.e4 = self.student('T4')
+        # Turned 12 on the first day of the year, and a day short of it.
+        Student.objects.filter(pk=self.s1.pk).update(gender='m', birth_date='2013-07-01', id_number='111')
+        Student.objects.filter(pk=self.s2.pk).update(gender='f', birth_date='2013-07-02', id_document='passport', id_number='P1')
+        Enrollment.objects.filter(pk=self.e4.pk).update(status='transferred')
+
+    def get(self, client=None, **params):
+        res = (client or self.client).get('/api/statistics/', params)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data
+
+    def before(self, student, grade):
+        y0, _ = AcademicYear.objects.get_or_create(school=self.school, name='2024-2025', defaults={
+            'start_date': datetime.date(2024, 7, 1), 'end_date': datetime.date(2025, 6, 30)})
+        Enrollment.objects.create(student=student, academic_year=y0, grade_level=grade, status='promoted')
+        return y0
+
+    def test_counts_by_grade_gender_and_age(self):
+        data = self.get()
+        first = data['stages'][0]['grades'][0]
+        self.assertEqual([first[c] for c in ('classes', 'boys', 'girls', 'unknown', 'total', 'transferred', 'withdrawn')],
+                         [1, 1, 1, 0, 2, 1, 0])
+        self.assertEqual([(a['age'], a['boys'], a['girls']) for a in first['ages']], [(11, 0, 1), (12, 1, 0)])
+        self.assertEqual((data['total']['total'], data['total']['unknown']), (3, 1))
+        self.assertEqual(data['missing'], {'gender': 1, 'birth_date': 1, 'id_number': 1, 'class': 0})
+        self.assertEqual([p['count'] for p in data['papers']], [1, 1])
+        self.assertIsNone(data['attendance']['rate'])
+
+    def test_new_and_repeating_need_an_earlier_year(self):
+        self.assertIsNone(self.get()['total']['new'])
+        y0 = self.before(self.s1, self.g6)  # the same grade again
+        self.before(self.s3, self.g6)       # moved up, into another stage
+        data = self.get()
+        self.assertEqual((data['total']['new'], data['total']['repeating']), (1, 1))
+        self.assertEqual(self.get(year=y0.pk)['total']['total'], 2)
+        self.assertIsNone(self.get(year=y0.pk)['staff'])
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'mgr')
+        user.staff_profile.stages.set([self.g7.school_stage])
+        data = self.get(manager)
+        self.assertEqual((data['total']['total'], data['total']['new'], data['staff']), (1, 0, None))
+
+    def test_classes_attendance_and_staff(self):
+        section = Section.objects.create(grade_level=self.g6, name='أ')
+        Enrollment.objects.filter(pk=self.e1.pk).update(section=section)
+        for e, status in ((self.e1, 'present'), (self.e2, 'late'), (self.e3, 'absent')):
+            Attendance.objects.create(enrollment=e, date='2025-10-01', status=status, recorded_at=timezone.now(),
+                                      recorded_by=User.objects.first())
+        Employee.objects.create(school=self.school, name='أ', job_title='معلم', base_salary=1)
+        Employee.objects.create(school=self.school, name='ب', job_title='معلم', base_salary=1)
+        Employee.objects.create(school=self.school, name='ج', base_salary=1)
+        Employee.objects.create(school=self.school, name='د', job_title='معلم', base_salary=1, is_active=False)
+        data = self.get()
+        self.assertEqual((data['stages'][0]['grades'][0]['classes'], data['missing']['class']), (1, 1))
+        self.assertEqual(data['attendance'], {'recorded': 3, 'rate': 66.7})
+        self.assertEqual([(x['title'], x['count']) for x in data['staff']], [('معلم', 2), ('بلا مسمى وظيفي', 1)])
+
+    def test_the_file(self):
+        res = self.client.get('/api/statistics/export/')
+        self.assertEqual(res.status_code, 200)
+        rows = read_workbook(res)['الطلاب حسب الصف']
+        self.assertEqual(rows[-1][6], 3)
+        self.assertEqual(rows[-1][7], 'غير متاح')
+
+    def test_who_may_and_other_schools(self):
+        self.assertEqual(self.make_user(StaffProfile.ROLE_REGISTRAR, 'reg')[1].get('/api/statistics/').status_code, 200)
+        self.assertIsNone(self.get(self.make_user(StaffProfile.ROLE_REGISTRAR, 'reg2')[1])['staff'])
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER):
+            self.assertEqual(self.make_user(role, role)[1].get('/api/statistics/').status_code, 403)
+        self.assertEqual(self.platform.get('/api/statistics/').status_code, 403)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(nile.get('/api/statistics/', {'year': self.e1.academic_year_id}).status_code, 400)
+        self.assertEqual(self.get(nile)['total']['total'], 0)
