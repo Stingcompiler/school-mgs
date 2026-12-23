@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import BankMatch from './BankMatch';
 import { countOf, errorText, formatDate, formatMoney } from '../../../lib/format';
 
 export const TRANSFERS = ['تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً'];
@@ -75,6 +76,8 @@ export default function TransfersTab({ onCount }) {
                         onClick={() => { setStatus(key); setDone(null); }}>{label}</button>
                 ))}
             </div>
+
+            {status === 'waiting' && <BankMatch onConfirmed={() => setAttempt((n) => n + 1)} />}
 
             {done && (
                 <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">

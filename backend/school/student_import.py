@@ -74,6 +74,15 @@ def _text(value):
     return ' '.join(str(value).split())
 
 
+def open_book(upload):
+    """An Excel file opened for reading. Fails in many ways when it is damaged or is not one."""
+    with zipfile.ZipFile(upload) as archive:
+        if sum(part.file_size for part in archive.infolist()) > MAX_UNPACKED:
+            raise ValueError('unpacks too large')
+    upload.seek(0)
+    return load_workbook(upload, read_only=True, data_only=True)
+
+
 def read(upload):
     """The filled rows of the first sheet that has our headings: ([(row number, {field: value})], unused headings)."""
     if upload is None:
@@ -83,12 +92,7 @@ def read(upload):
     unreadable = ValidationError({
         'error': 'تعذرت قراءة الملف. افتحه في Excel واحفظه بصيغة ‎.xlsx بلا كلمة مرور، ثم أعد رفعه.'})
     try:
-        with zipfile.ZipFile(upload) as archive:
-            if sum(part.file_size for part in archive.infolist()) > MAX_UNPACKED:
-                raise unreadable
-        upload.seek(0)
-        book = load_workbook(upload, read_only=True, data_only=True)
-        for sheet in book.worksheets:
+        for sheet in open_book(upload).worksheets:
             sheet.reset_dimensions()  # some programs write a wrong size, which would cut the list short
             found = _read_sheet(sheet)
             if found:

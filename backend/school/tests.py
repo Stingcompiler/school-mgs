@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, ChangeLog, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, PendingTransfer, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -5704,3 +5704,97 @@ class VerifyLetterTests(Fixture):
         from .verify import VerifyThrottle
         with mock.patch.object(VerifyThrottle, 'rate', '3/hour'):
             self.assertEqual([self.check('AAAAAAAAAA').status_code for _ in range(4)], [404, 404, 404, 429])
+
+
+class BankMatchTests(Fixture):
+    """The bank's statement beside the transfers waiting to be confirmed."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        self.a, self.b = self.student('B1')[1], self.student('B2', self.g7)[1]
+
+    def hold(self, e, amount, reference, **extra):
+        res = self.client.post('/api/pending-transfers/', {
+            'enrollment_id': e.pk, 'amount': amount, 'method': 'bankak', 'reference': reference, **extra}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['transfer']['id']
+
+    def match(self, rows, client=None, raw=None, name='s.xlsx'):
+        if raw is None:
+            book = Workbook()
+            for row in rows:
+                book.active.append(row)
+            out = io.BytesIO()
+            book.save(out)
+            raw = out.getvalue()
+        return (client or self.client).post('/api/pending-transfers/match/', {'file': SimpleUploadedFile(name, raw)}, format='multipart')
+
+    def found(self, *rows, **kw):
+        res = self.match(rows, **kw)
+        self.assertEqual(res.status_code, 200, res.data)
+        return {t['id']: (t['status'], t['line'] and t['line']['number']) for t in res.data['transfers']}
+
+    def test_number_and_amount_wherever_they_stand(self):
+        one, two = self.hold(self.a, 50000, '20260001234'), self.hold(self.b, 7500, 'FT26ABC99')
+        three, four = self.hold(self.a, 1000, '777888'), self.hold(self.a, 900, '555444')
+        short = self.hold(self.a, 800, '12')
+        self.assertEqual(self.found(
+            ['كشف حساب مدرسة'], ['Date', 'Details', 'Credit', 'Balance'],
+            [datetime.datetime(2026, 1, 5), 'BANKAK 20260001234 محمد', 50000, 900000],
+            ['06/01/2026', 'تحويل ft26abc99', '7,500.00 SDG', ''],
+            ['07/01/2026', '777888', 999, 1000000],
+            ['08/01/2026', 'ref 15554449', 900, 12],
+        ), {one: ('match', 3), two: ('match', 4), three: ('differs', 5), four: ('missing', None), short: ('short', None)})
+        self.assertEqual((Payment.objects.count(), PendingTransfer.objects.filter(decided_at=None).count()), (0, 5))
+
+    def test_numbers_written_as_numbers(self):
+        whole, long = self.hold(self.a, 500, '٢٠٢٦٠٠٠١'), self.hold(self.a, 600, '20260105123456789')
+        # Excel keeps 15 digits of a long number.
+        self.assertEqual(self.found([20260001.0, 500], [20260105123456700, 600.0]), {whole: ('match', 1), long: ('match', 2)})
+
+    def test_one_transfer_for_several_students_is_their_sum(self):
+        a = self.hold(self.a, 3000, '909090')
+        b = self.hold(self.b, 2000, '909090', allow_reused_reference=True)
+        self.assertEqual({s for s, _ in self.found(['909090', 5000]).values()}, {'match'})
+        self.assertEqual({s for s, _ in self.found(['909090', 3000]).values()}, {'differs'})  # used twice for one transfer
+        self.client.post(f'/api/pending-transfers/{a}/confirm/')
+        self.assertEqual(self.found(['909090', 5000]), {b: ('match', 1)})
+        # A stage's cashier compares with the whole transfer too.
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER)
+        user.staff_profile.stages.set([self.g7.school_stage])
+        self.assertEqual(self.found(['909090', 5000], client=manager), {b: ('match', 1)})
+
+    def test_csv_from_arabic_windows(self):
+        t = self.hold(self.a, 1500, '445566')
+        text = 'التاريخ;البيان;المبلغ\n05/01/2026;تحويل بنكك 445566;1500.00\n'
+        for encoding in ('cp1256', 'utf-8', 'utf-8-sig'):
+            self.assertEqual(self.found(raw=text.encode(encoding), name='s.csv'), {t: ('match', 2)}, encoding)
+
+    def test_payments_said_to_have_arrived_but_not_in_the_statement(self):
+        day = self.today - datetime.timedelta(days=5)
+        self.pay(self.a, 100, method='bankak', reference='111222', paid_on=str(day))
+        self.pay(self.a, 200, method='bankak', reference='333444', paid_on=str(day))
+        self.pay(self.a, 300, method='bankak', reference='555666', paid_on=str(self.today - datetime.timedelta(days=60)))
+        self.pay(self.a, 400, paid_on=str(day))
+        span = [[self.today - datetime.timedelta(days=9), 'x', 1], [self.today, '111222', 100]]
+        self.assertEqual([p['reference'] for p in self.match(span).data['unseen']], ['333444'])
+        self.assertEqual(self.match([['111222', 100]]).data['unseen'], [])  # no dates: nothing is claimed
+
+    def test_files_that_cannot_be_read(self):
+        for raw in (b'%PDF-1.7', b'\xd0\xcf\x11\xe0 old', b'<html><table>', b'PK broken', b'', b'one word'):
+            res = self.match(None, raw=raw)
+            self.assertEqual(res.status_code, 400, raw)
+            self.assertIn('error', res.data)
+        self.assertEqual(self.client.post('/api/pending-transfers/match/', {}, format='multipart').status_code, 400)
+
+    def test_who_may(self):
+        self.hold(self.a, 1500, '445566')
+        rows = [['445566', 1500]]
+        for client in (self.make_user(StaffProfile.ROLE_REGISTRAR)[1], self.make_user(StaffProfile.ROLE_TEACHER)[1], self.platform):
+            self.assertEqual(self.match(rows, client).status_code, 403)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(self.found(*rows, client=nile), {})

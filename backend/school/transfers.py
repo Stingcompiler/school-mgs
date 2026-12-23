@@ -17,11 +17,11 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import services
+from . import bank_match, services
 from .arabic import latin_digits
 from .models import Enrollment, Payment, PendingTransfer
 from .permissions import ADMIN, FINANCE, RolePermission
-from .serializers import PaymentCreateSerializer, PaymentSerializer, PendingTransferSerializer, ReceiptSerializer
+from .serializers import PaymentCreateSerializer, PaymentSerializer, PendingTransferSerializer, ReceiptSerializer, money
 
 MAX_REJECTED = 200
 
@@ -176,6 +176,21 @@ class PendingTransferViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         )
         return Response({'transfer': PendingTransferSerializer(transfer).data, 'already_recorded': already},
                         status=status.HTTP_200_OK if already else status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'])
+    def match(self, request):
+        """The waiting transfers beside the bank's statement (`file`). Records nothing."""
+        statement = bank_match.Statement(bank_match.read(request.FILES.get('file')))
+        transfers = list(waiting(self.get_queryset()))
+        found = bank_match.compare(statement, transfers)
+        return Response({
+            'lines': len(statement.lines), 'start': statement.start, 'end': statement.end,
+            'transfers': [{**row, **found[row['id']]} for row in self.get_serializer(transfers, many=True).data],
+            'unseen': [{
+                'id': p.pk, 'receipt': p.receipt.pk, 'number': p.receipt.number, 'student_name': p.enrollment.student.name,
+                'amount': money(p.amount), 'reference': p.reference, 'paid_on': timezone.localdate(p.paid_at),
+            } for p in bank_match.unseen(statement)],
+        })
 
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None):
