@@ -75,6 +75,7 @@ export function PortalHome() {
                                     {me.can_see_fees && e?.latest_receipt_id && <Link to={`/portal/${school.slug}/receipts/${e.latest_receipt_id}`} className="rounded-lg bg-primary-700 px-4 py-2.5 font-bold text-white">عرض آخر إيصال</Link>}
                                     {me.can_see_fees && <Link to={base} className="py-2 font-medium text-primary-700 underline">{e?.latest_receipt_id ? 'تفاصيل الرسوم' : 'الرسوم والإيصالات'}</Link>}
                                     {!studentAccount && resultLink}
+                                    {s.timetable && <Link to={`${base}/timetable`} className="py-2 font-medium text-primary-700 underline">جدول الحصص</Link>}
                                 </div>
                             </section>
                         );

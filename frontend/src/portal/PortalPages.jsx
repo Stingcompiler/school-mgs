@@ -2,5 +2,6 @@
 export * from './AccessPages';
 export * from './FeesPages';
 export * from './ResultsPage';
+export * from './TimetablePage';
 export * from './MessagePages';
 export * from './AnnouncementPages';

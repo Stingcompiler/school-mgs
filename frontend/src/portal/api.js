@@ -96,6 +96,7 @@ const portalApi = {
     pushStatus: (endpoint) => request(`/push/${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),
     pushSubscribe: (sub) => request('/push/', { method: 'POST', body: sub }),
     pushUnsubscribe: (endpoint) => request('/push/', { method: 'DELETE', body: { endpoint } }),
+    timetable: (studentId) => request(`/students/${studentId}/timetable/`),
     results: (studentId, yearId) =>
         request(`/students/${studentId}/results/${yearId ? `?year=${yearId}` : ''}`),
 };

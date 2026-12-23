@@ -22,6 +22,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .attendance import _date
+from .exams import EXCLUDED_STATUSES
 from .models import (
     AcademicYear, GradeLevel, GradeSubject, Lesson, LessonCover, School, Section, StaffProfile, Subject,
     TeacherAbsence, TeacherAssignment,
@@ -78,6 +79,15 @@ def _lesson(item):
 
 def lessons_of(year):
     return Lesson.objects.filter(academic_year=year).select_related('grade_level', 'section', 'subject', 'teacher')
+
+
+def lessons_for(enrollment):
+    """The week a student of this year attends: their class's, else the undivided grade's."""
+    lessons = lessons_of(enrollment.academic_year).filter(grade_level=enrollment.grade_level)
+    if not enrollment.academic_year.is_current or enrollment.status in EXCLUDED_STATUSES:
+        return lessons.none()
+    own = lessons.filter(section=enrollment.section_id) if enrollment.section_id else lessons.none()
+    return own if own.exists() else lessons.filter(section=None)
 
 
 def classes(year):

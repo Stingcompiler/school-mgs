@@ -27,6 +27,7 @@ class School(models.Model):
     # Parent portal choices, set by the school's admin.
     portal_student_fees = models.BooleanField(default=True)  # students see fees, not only parents
     portal_show_rank = models.BooleanField(default=False)  # class rank shown with results
+    portal_timetable = models.BooleanField(default=False)  # the class's weekly timetable, once the school has finished it
     portal_messages = models.BooleanField(default=True)  # families may write to the school
     portal_messages_notice = models.CharField(max_length=300, blank=True)  # shown while messages are off
     portal_notify_email = models.BooleanField(default=False)  # email admins on each new conversation
@@ -1246,6 +1247,8 @@ class Employee(SchoolOwned):
     lesson_rate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     # The stage whose report their salary counts in; empty: the whole school.
     stage = models.ForeignKey('Stage', null=True, blank=True, on_delete=models.PROTECT, related_name='employees')
+    # The teacher's own account, whose timetable tells how many lessons they gave (lesson_counts.py).
+    account = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='employee')
     hired_on = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     notes = models.CharField(max_length=300, blank=True)
