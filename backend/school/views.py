@@ -933,6 +933,8 @@ class ArrearsReportView(views.APIView):
                 'student_name': e.student.name,
                 'student_code': e.student.student_code,
                 'parent_phone': e.student.parent_phone,
+                'parent2_name': e.student.parent2_name,
+                'parent2_phone': e.student.parent2_phone,
                 'grade_level_id': e.grade_level_id,
                 'grade_level_name': e.grade_level.name,
                 'class_name': e.class_name,
@@ -975,11 +977,13 @@ def _families(rows):
     for r in rows:
         key = digits_only(r['parent_phone'])[-9:]
         family = groups.setdefault(key if len(key) == 9 else f"student-{r['student_id']}", {
-            'parent_phone': r['parent_phone'], 'students': [],
+            'parent_phone': r['parent_phone'], 'parent2_name': '', 'parent2_phone': '', 'students': [],
             'remaining': Decimal('0'), 'overdue': Decimal('0'), 'waiting': Decimal('0'),
         })
         family['students'].append({k: r[k] for k in ('student_id', 'student_name', 'student_code', 'grade_level_name', 'class_name',
                                                     'remaining', 'overdue')})
+        if not family['parent2_phone']:  # often written in one child's file only
+            family['parent2_name'], family['parent2_phone'] = r['parent2_name'], r['parent2_phone']
         family['remaining'] += r['remaining']
         family['overdue'] += r['overdue']
         family['waiting'] += r['waiting']

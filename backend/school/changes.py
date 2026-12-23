@@ -33,7 +33,8 @@ BATCH_PAGE = 200
 
 PERSON = {
     'name': 'الاسم', 'student_code': 'الكود', 'phone': 'هاتف الطالب', 'address': 'العنوان',
-    'parent_name': 'اسم ولي الأمر', 'parent_phone': 'هاتف ولي الأمر', 'id_document': 'نوع الوثيقة',
+    'parent_name': 'اسم ولي الأمر', 'parent_phone': 'هاتف ولي الأمر',
+    'parent2_name': 'اسم ولي الأمر الثاني', 'parent2_phone': 'هاتف ولي الأمر الثاني', 'id_document': 'نوع الوثيقة',
     'id_number': 'رقم الوثيقة', 'birth_date': 'تاريخ الميلاد', 'gender': 'النوع', 'previous_school': 'المدرسة السابقة',
 }
 ENROLLMENT = {

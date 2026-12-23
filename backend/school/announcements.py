@@ -11,6 +11,7 @@ year's grade does not get this year's news.
 import datetime
 import logging
 import threading
+from collections import defaultdict
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Prefetch, Q
@@ -50,12 +51,19 @@ def _addressed(enrollments, whole_school, grades, sections):
 
 
 def _accounts(school, enrollments):
-    """The portal accounts in use that belong to these students or their guardians."""
-    rows = list(enrollments.values_list('student_id', 'student__parent_phone'))
-    phones = {last9(phone) for _, phone in rows} - {''}
+    """
+    The portal accounts in use that belong to these students or their
+    guardians, how many students, and each family's phones by its first.
+    """
+    rows = list(enrollments.values_list('student_id', 'student__parent_phone', 'student__parent2_phone'))
+    families = defaultdict(set)
+    for _, first, second in rows:
+        families[last9(first) or last9(second)] |= {last9(first), last9(second)} - {''}
+    families.pop('', None)
+    phones = set().union(*families.values())
     return PortalAccount.objects.filter(school=school, is_active=True, activated_at__isnull=False).filter(
         Q(kind=PortalAccount.KIND_GUARDIAN, phone__in=phones)
-        | Q(kind=PortalAccount.KIND_STUDENT, student__in=[pk for pk, _ in rows])), len(rows), phones
+        | Q(kind=PortalAccount.KIND_STUDENT, student__in=[pk for pk, *_ in rows])), len(rows), families
 
 
 def _notify(announcement):
@@ -247,10 +255,12 @@ class AnnouncementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         """Before publishing: how many families it is for, and how many of them have the portal."""
         audience = AudienceInput(data=request.data, context={'request': request})
         audience.is_valid(raise_exception=True)
-        accounts, students, phones = _accounts(
+        accounts, students, families = _accounts(
             request.school, _addressed(_enrolled(request.school), **audience.validated_data))
-        return Response({'students': students, 'families': len(phones),
-                         'with_portal': accounts.filter(kind=PortalAccount.KIND_GUARDIAN).count()})
+        # A family is reached once either of its guardians has an account.
+        active = set(accounts.filter(kind=PortalAccount.KIND_GUARDIAN).values_list('phone', flat=True))
+        return Response({'students': students, 'families': len(families),
+                         'with_portal': sum(1 for phones in families.values() if phones & active)})
 
 
 # ------------------------------------------------------------- the family's side

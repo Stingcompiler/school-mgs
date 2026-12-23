@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../api';
 import { ArrowRight, Save, AlertCircle } from 'lucide-react';
 import { errorText, inputClass } from '../../lib/format';
+import { SecondGuardianFields } from '../../components/students/SecondGuardian';
 import JoinedOnField from '../../components/students/JoinedOnField';
 import IdentityFields, { emptyIdentity, identityOf, identityPayload } from '../../components/students/IdentityFields';
 
@@ -18,6 +19,8 @@ function StudentForm() {
         address: '',
         parent_name: '',
         parent_phone: '',
+        parent2_name: '',
+        parent2_phone: '',
         grade_level: '',
         section: '',
         specialization: 'Gen',
@@ -62,6 +65,8 @@ function StudentForm() {
                 address: data.address || '',
                 parent_name: data.parent_name,
                 parent_phone: data.parent_phone,
+                parent2_name: data.parent2_name || '',
+                parent2_phone: data.parent2_phone || '',
                 grade_level: current?.grade_level || '',
                 section: current?.section || '',
                 specialization: current?.specialization || 'Gen',
@@ -297,6 +302,8 @@ function StudentForm() {
 
                     {!isEdit && <JoinedOnField year={currentYear} value={formData.joined_on} onChange={(joined_on) => setFormData((prev) => ({ ...prev, joined_on }))} />}
                 </div>
+
+                <SecondGuardianFields values={formData} onChange={handleChange} />
 
                 {/* Exam identity data: optional, so a child without papers can still be enrolled */}
                 <fieldset className="border-t border-gray-100 pt-5">

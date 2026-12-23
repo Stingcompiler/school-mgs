@@ -71,6 +71,10 @@ class Student(SchoolOwned):
     address = models.TextField(blank=True)
     parent_name = models.CharField(max_length=200)
     parent_phone = models.CharField(max_length=20)
+    # A second person to call, often the mother or an uncle when the father is
+    # away. Both or neither. What a family owes is still grouped by the first.
+    parent2_name = models.CharField(max_length=200, blank=True)
+    parent2_phone = models.CharField(max_length=20, blank=True)
     # Asked for by the certificate exams (see student_identity.py). Optional:
     # a child whose papers are missing is still enrolled.
     id_document = models.CharField(max_length=20, choices=ID_DOCUMENTS, default=ID_NATIONAL)
@@ -78,9 +82,9 @@ class Student(SchoolOwned):
     birth_date = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=1, choices=GENDERS, blank=True)
     previous_school = models.CharField(max_length=200, blank=True)
-    # Name, parent, code and phones in one normalised string (see arabic.py),
+    # Name, guardians, code and phones in one normalised string (see arabic.py),
     # so a search ignores hamza/ة/ى variants, spaces and Arabic digits.
-    search_key = models.CharField(max_length=600, blank=True, editable=False)
+    search_key = models.CharField(max_length=700, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -98,13 +102,15 @@ class Student(SchoolOwned):
     def build_search_key(self):
         from .arabic import digits_only, normalize
         return '|'.join([normalize(self.name), normalize(self.parent_name), normalize(self.student_code),
-                         digits_only(self.parent_phone), digits_only(self.phone)])[:600]
+                         digits_only(self.parent_phone), digits_only(self.phone),
+                         digits_only(self.parent2_phone), normalize(self.parent2_name)])[:700]
 
     def save(self, *args, **kwargs):
         from .arabic import latin_digits
         # Phones and codes typed on an Arabic keyboard are kept as 0912…, so
         # links, WhatsApp and printouts read the same everywhere.
         self.phone, self.parent_phone = latin_digits(self.phone).strip(), latin_digits(self.parent_phone).strip()
+        self.parent2_phone = latin_digits(self.parent2_phone).strip()
         self.student_code = latin_digits(self.student_code).strip()
         self.search_key = self.build_search_key()
         if kwargs.get('update_fields') is not None:
@@ -1707,7 +1713,8 @@ class PortalAccount(SchoolOwned):
     A parent or a student signing in to the school's portal (portal.py).
     Not a staff account: it has no StaffProfile, so the dashboard and its
     API refuse it. A guardian is identified by phone (last 9 digits) and
-    sees every student of the school whose parent_phone matches; a
+    sees every student of the school whose parent_phone or parent2_phone
+    matches; a
     student account belongs to one student.
 
     The school hands out a one-time activation code; the account holder
@@ -1978,7 +1985,7 @@ def _portal_accounts(queryset, stages):
     # Student accounts follow their student; a guardian's follows any of their children here.
     visible = Student._base_manager.filter(pk__in=students_in_stages(stages))
     from .arabic import digits_only
-    phones = [digits_only(p)[-9:] for p in visible.values_list('parent_phone', flat=True) if p]
+    phones = {digits_only(p)[-9:] for pair in visible.values_list('parent_phone', 'parent2_phone') for p in pair if p}
     return queryset.filter(models.Q(student__in=visible.values('pk'))
                            | models.Q(student__isnull=True, phone__in=phones))
 

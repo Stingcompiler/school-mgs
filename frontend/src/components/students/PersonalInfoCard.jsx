@@ -53,6 +53,8 @@ export default function PersonalInfoCard({ student, canEdit }) {
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Item label="ولي الأمر">{student.parent_name}</Item>
                 <Item label="هاتف ولي الأمر"><PhoneLink number={student.parent_phone} /></Item>
+                {student.parent2_phone && <Item label="ولي الأمر الثاني">{student.parent2_name}</Item>}
+                {student.parent2_phone && <Item label="هاتف ولي الأمر الثاني"><PhoneLink number={student.parent2_phone} /></Item>}
                 <Item label="العنوان">{student.address}</Item>
                 <Item label="هاتف الطالب" className="print:hidden">{student.phone && <PhoneLink number={student.phone} />}</Item>
                 {seesNumber && (

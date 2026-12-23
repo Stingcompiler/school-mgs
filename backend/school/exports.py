@@ -120,7 +120,8 @@ def students(rows, year, user, with_money):
 
     columns = [('كود الطالب', 14), ('اسم الطالب', 32), ('العام الدراسي', 14), ('الصف', 20), ('الفصل', 10),
                ('التخصص', 10),
-               ('حالة القيد', 16), ('تاريخ الالتحاق', 13), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16), ('هاتف الطالب', 16), ('العنوان', 28),
+               ('حالة القيد', 16), ('تاريخ الالتحاق', 13), ('ولي الأمر', 28), ('هاتف ولي الأمر', 16),
+               ('ولي الأمر الثاني', 28), ('هاتف ولي الأمر الثاني', 18), ('هاتف الطالب', 16), ('العنوان', 28),
                ('الجنس', 8), ('تاريخ الميلاد', 13), ('نوع الوثيقة', 16)]
     columns += [('رقم الوثيقة', 20)] if with_number else []
     columns += [('المدرسة السابقة', 24), ('الزي', 10), ('الكتب', 10)]
@@ -131,7 +132,8 @@ def students(rows, year, user, with_money):
         row = [s.student_code, s.name, e.academic_year.name if e else '', e.grade_level.name if e else 'غير مقيد',
                e.section.name if e and e.section else '',
                tracks[e.specialization] if e and e.grade_level.has_specialization else '',
-               e.get_status_display() if e else '', e.joined_on if e else None, s.parent_name, s.parent_phone, s.phone, s.address,
+               e.get_status_display() if e else '', e.joined_on if e else None, s.parent_name, s.parent_phone,
+               s.parent2_name, s.parent2_phone, s.phone, s.address,
                s.get_gender_display(), s.birth_date, s.get_id_document_display() if s.id_number else '']
         row += [s.id_number] if with_number else []
         row += [s.previous_school, 'سُلّم' if e and e.uniform_delivered_at else '',
@@ -235,10 +237,10 @@ def attendance(students, away, period):
          n['excused']] for e, n in students))
     _sheet(book, 'الغياب والتأخر', [
         ('التاريخ', 13), ('كود الطالب', 14), ('اسم الطالب', 34), ('الصف', 26), ('الحالة', 12), ('ولي الأمر', 26),
-        ('هاتف ولي الأمر', 16), ('الاتصال بالأسرة', 16), ('السبب أو الملاحظة', 40),
+        ('هاتف ولي الأمر', 16), ('ولي الأمر الثاني', 26), ('هاتف ولي الأمر الثاني', 18), ('الاتصال بالأسرة', 16), ('السبب أو الملاحظة', 40),
     ], ([r.date, r.enrollment.student.student_code, r.enrollment.student.name, r.enrollment.class_name,
          statuses[r.status], r.enrollment.student.parent_name, r.enrollment.student.parent_phone,
-         contacts.get(r.contact, ''), r.note] for r in away))
+         r.enrollment.student.parent2_name, r.enrollment.student.parent2_phone, contacts.get(r.contact, ''), r.note] for r in away))
     return _response(book, 'الحضور', period)
 
 
@@ -295,6 +297,7 @@ def import_template(grades):
         'الفصل: مثل أ أو ب، للصفوف المقسّمة إلى فصول فقط. الفصل غير الموجود يُضاف إلى الصف عند الحفظ.',
         'التخصص: للصفوف التي فيها علمي وأدبي فقط.',
         'تاريخ الميلاد: اليوم ثم الشهر ثم السنة، مثل 25/03/2015.',
+        'ولي الأمر الثاني: اختياري، مثل الأم أو العم. اكتب اسمه وهاتفه معاً، وصلته بالطالب بين قوسين.',
         'نوع الوثيقة: إن تركته فارغاً فالرقم رقم وطني.',
         f'الحد الأقصى في الملف الواحد {student_import.MAX_STUDENTS} طالب.',
     ):
@@ -345,9 +348,9 @@ def arrears(report):
     ], ([r['student_name'], r['student_code'], r['class_name'], r['status_display'], r['parent_phone'],
          r['remaining'], r['overdue'], r['waiting'] or None] for r in report['rows']))
     _sheet(book, 'حسب الأسرة', [
-        ('هاتف ولي الأمر', 16), ('عدد الطلاب', 12), ('الطلاب', 50), ('المتبقي', 14), ('منه متأخر', 14),
+        ('هاتف ولي الأمر', 16), ('ولي الأمر الثاني', 26), ('هاتف ولي الأمر الثاني', 18), ('عدد الطلاب', 12), ('الطلاب', 50), ('المتبقي', 14), ('منه متأخر', 14),
         ('تحويل بانتظار التأكيد', 20),
-    ], ([f['parent_phone'], len(f['students']), '، '.join(s['student_name'] for s in f['students']),
+    ], ([f['parent_phone'], f['parent2_name'], f['parent2_phone'], len(f['students']), '، '.join(s['student_name'] for s in f['students']),
          f['remaining'], f['overdue'], f['waiting'] or None] for f in report['families']))
     return _response(book, f"المتأخرات {report['year']}")
 

@@ -18,7 +18,7 @@ from .models import (
 )
 from .tenancy import current_school
 from .permissions import effective_role, get_role, is_platform_admin, school_for
-from . import joining, services, student_identity
+from . import guardians, joining, services, student_identity
 
 User = get_user_model()
 
@@ -779,7 +779,7 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'created_at', 'updated_at', 'current_enrollment', 'enrollments', 'receipts',
+            'parent2_name', 'parent2_phone', 'created_at', 'updated_at', 'current_enrollment', 'enrollments', 'receipts',
             'uniform_status', 'book_status', 'result',
             *student_identity.FIELDS, 'id_document_display', 'gender_display',
         ]
@@ -866,7 +866,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'grade_level', 'section', 'specialization', 'academic_year', 'joined_on', *student_identity.FIELDS,
+            'parent2_name', 'parent2_phone', 'grade_level', 'section', 'specialization', 'academic_year', 'joined_on', *student_identity.FIELDS,
         ]
 
     def validate_student_code(self, value):
@@ -877,6 +877,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         student_identity.validate_identity(attrs, self.instance, current_school())
+        guardians.validate_second(attrs, self.instance)
         if self.instance is None:
             year = attrs.get('academic_year') or AcademicYear.get_current()
             if year is None:

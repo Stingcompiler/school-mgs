@@ -33,7 +33,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import attendance, certificates, subscriptions, timetable
+from . import attendance, certificates, guardians, subscriptions, timetable
 from .arabic import as_bool, digits_only
 from .models import (
     AcademicYear, Conversation, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
@@ -158,7 +158,8 @@ def account_students(account):
     students = Student.objects.filter(school=account.school)
     if account.kind == PortalAccount.KIND_STUDENT:
         return students.filter(pk=account.student_id)
-    ids = [pk for pk, phone in students.values_list('pk', 'parent_phone') if last9(phone) == account.phone]
+    ids = [pk for pk, *phones in students.values_list('pk', 'parent_phone', 'parent2_phone')
+           if account.phone in map(last9, phones)]
     return students.filter(pk__in=ids).order_by('id')
 
 
@@ -256,7 +257,7 @@ def me_payload(account):
         name = ''
         first = account_students(account).first()
         if first is not None:
-            name = first.parent_name
+            name = guardians.holder(first, account.phone)[0]
     else:
         name = account.student.name
     return {
@@ -622,7 +623,9 @@ def _new_username(school, kind, key):
 class StudentPortalView(views.APIView):
     """
     The portal accounts that can see a student: its guardian (by parent
-    phone) and the student's own. POST {kind, action}: action "code" issues
+    phone), the second guardian ("second", by parent2_phone) and the
+    student's own. A guardian's account is one per phone, whichever of the
+    two they are for each child. POST {kind, action}: action "code" issues
     a one-time activation code (shown once), "disable"/"enable" stop or
     restore the account.
     """
@@ -630,25 +633,28 @@ class StudentPortalView(views.APIView):
     role_map = {'*': (ADMIN, REGISTRAR)}
 
     def _accounts(self, student):
-        phone = last9(student.parent_phone)
-        guardian = PortalAccount.objects.filter(kind='guardian', phone=phone).first() if phone else None
-        own = PortalAccount.objects.filter(kind='student', student=student).first()
-        return guardian, own
+        def of(number):
+            phone = last9(number)
+            return PortalAccount.objects.filter(kind='guardian', phone=phone).first() if phone else None
+
+        return {'guardian': of(student.parent_phone), 'second': of(student.parent2_phone),
+                'student': PortalAccount.objects.filter(kind='student', student=student).first()}
 
     def _payload(self, request, student):
-        guardian, own = self._accounts(student)
-        accounts = [a for a in (guardian, own) if a]
-        events = PortalEvent.objects.filter(account__in=accounts).select_related('account', 'staff')[:15]
+        accounts = self._accounts(student)
+        slot = {a.pk: name for name, a in accounts.items() if a}
+        events = PortalEvent.objects.filter(account__in=slot).select_related('account', 'staff')[:15]
         return {
             'enabled': subscriptions.portal_enabled(request.school),
             'school_slug': request.school.slug,
             'parent_phone': student.parent_phone,
             'parent_phone_valid': bool(last9(student.parent_phone)),
+            'parent2_name': student.parent2_name,
+            'parent2_phone': student.parent2_phone,
             'student_code': student.student_code,
-            'guardian': _account_summary(guardian),
-            'student': _account_summary(own),
+            **{name: _account_summary(account) for name, account in accounts.items()},
             'events': [{
-                'kind': e.account.kind, 'action': e.action, 'action_display': e.get_action_display(),
+                'kind': slot[e.account_id], 'action': e.action, 'action_display': e.get_action_display(),
                 'staff': (e.staff.get_full_name() or e.staff.username) if e.staff else '',
                 'created_at': e.created_at,
             } for e in events],
@@ -660,12 +666,13 @@ class StudentPortalView(views.APIView):
 
     def post(self, request, student_id):
         student = get_object_or_404(Student, pk=student_id)
-        kind = request.data.get('kind')
+        slot = request.data.get('kind')
         action = request.data.get('action')
-        if kind not in (PortalAccount.KIND_GUARDIAN, PortalAccount.KIND_STUDENT):
+        if slot not in ('guardian', 'second', 'student'):
             raise ValidationError({'kind': 'اختر: ولي أمر أو طالب.'})
-        guardian, own = self._accounts(student)
-        account = guardian if kind == PortalAccount.KIND_GUARDIAN else own
+        account = self._accounts(student)[slot]
+        kind = PortalAccount.KIND_STUDENT if slot == 'student' else PortalAccount.KIND_GUARDIAN
+        number = student.parent2_phone if slot == 'second' else student.parent_phone
 
         if action in ('disable', 'enable'):
             if account is None:
@@ -691,7 +698,7 @@ class StudentPortalView(views.APIView):
         with transaction.atomic():
             if account is None:
                 if kind == PortalAccount.KIND_GUARDIAN:
-                    phone = last9(student.parent_phone)
+                    phone = last9(number)
                     if not phone:
                         raise ValidationError({'error': 'رقم هاتف ولي الأمر في ملف الطالب غير صالح. صحّحه أولاً.'})
                     key = phone
@@ -715,6 +722,6 @@ class StudentPortalView(views.APIView):
             **self._payload(request, student),
             'code': code,  # shown once; only its hash is stored
             'valid_days': CODE_LIFETIME.days,
-            'code_kind': kind,
-            'identifier': student.parent_phone if kind == PortalAccount.KIND_GUARDIAN else student.student_code,
+            'code_kind': slot,
+            'identifier': number if kind == PortalAccount.KIND_GUARDIAN else student.student_code,
         }, status=status.HTTP_201_CREATED)

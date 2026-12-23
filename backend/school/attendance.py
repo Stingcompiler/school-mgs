@@ -91,7 +91,8 @@ def absent(user, year, date):
         rows.append({
             'id': r.pk, 'student': student.pk, 'name': student.name, 'code': student.student_code,
             'class_name': r.enrollment.class_name, 'parent_name': student.parent_name,
-            'parent_phone': student.parent_phone, 'status': r.status,
+            'parent_phone': student.parent_phone, 'parent2_name': student.parent2_name,
+            'parent2_phone': student.parent2_phone, 'status': r.status,
             # Recorded days in a row up to this one, and all absences of the year so far.
             'in_a_row': days.index(False) if False in days else len(days), 'total': sum(days),
             'contact': r.contact, 'note': r.note, 'contacted_at': r.contacted_at,

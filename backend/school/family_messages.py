@@ -22,8 +22,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from .arabic import student_search
-from . import push, subscriptions
-from .models import CannedReply, Conversation, ConversationMessage, StaffProfile
+from . import guardians, push, subscriptions
+from .models import CannedReply, Conversation, ConversationMessage, PortalAccount, StaffProfile
 from .permissions import ACADEMIC, ADMIN, FINANCE, REGISTRAR, STAGE_MANAGER, RolePermission
 from .permissions import effective_role as get_role
 from .portal import PortalView, _current_enrollment, _student_of, account_students
@@ -362,6 +362,9 @@ class FamilyMessageView(StaffMessagesBase):
         card = {'id': student.pk, 'name': student.name, 'code': student.student_code,
                 'grade': e.grade_level.name if e else '', 'year': e.academic_year.name if e else '',
                 'parent_name': student.parent_name, 'parent_phone': student.parent_phone}
+        # Whichever guardian wrote is the one to call or alert, not always the first.
+        if conv.account and conv.account.kind == PortalAccount.KIND_GUARDIAN:
+            card['parent_name'], card['parent_phone'] = guardians.holder(student, conv.account.phone)
         if e is not None and get_role(request.user) in (ADMIN, FINANCE, REGISTRAR):
             card['remaining'] = str(e.totals()['remaining'])
         return Response({
