@@ -1131,6 +1131,67 @@ class SalaryAdvance(models.Model):
         ]
 
 
+class CashMove(SchoolOwned):
+    """
+    Cash put in the box or taken out of it that is neither income nor
+    spending: a bank deposit, money handed to the owner (cash.py). Never
+    deleted, only voided with a reason.
+    """
+
+    IN = ('bank_in', 'owner_in', 'other_in')
+    KINDS = [
+        ('bank_out', 'إيداع في البنك'), ('owner_out', 'تسليم للمالك'), ('other_out', 'إخراج آخر'),
+        ('bank_in', 'سحب من البنك'), ('owner_in', 'استلام من المالك'), ('other_in', 'إدخال آخر'),
+    ]
+
+    kind = models.CharField(max_length=10, choices=KINDS)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    note = models.CharField(max_length=300, blank=True)
+    attempt = models.UUIDField(null=True, blank=True)  # as Payment.attempt
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'attempt'], name='cash_move_once_per_attempt'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} - {self.amount}'
+
+
+class CashCount(SchoolOwned):
+    """The cash found in the box at one moment, against what the books say it should hold (cash.py)."""
+
+    counted_at = models.DateTimeField(auto_now_add=True)
+    counted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    # What the count before it found; empty, with `expected` and `moved`, for the first.
+    opening = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    expected = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    counted = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    note = models.CharField(max_length=300, blank=True)
+    moved = models.JSONField(null=True, blank=True)  # what went in and out since the count before it
+    book = models.JSONField()  # the books' running totals, for the count after it
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
+    )
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    @property
+    def difference(self):
+        """Below zero: money is missing."""
+        return None if self.expected is None else self.counted - self.expected
+
+    def __str__(self):
+        return f'{self.counted_at:%Y-%m-%d} - {self.counted}'
+
+
 class PayrollRun(SchoolOwned):
     """
     Salaries of one month. Draft lines can be edited; an admin approves;

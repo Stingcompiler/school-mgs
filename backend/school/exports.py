@@ -309,6 +309,32 @@ def expenses(rows, period):
     return _response(book, 'المصروفات', period)
 
 
+def cash(counts, moves):
+    """Every count of the cash box and what explains it, then the cash moved in and out of it."""
+    def state(x):
+        return ['ملغى' if x.voided_at else 'سارٍ', x.void_reason, _user_name(x.voided_by)]
+
+    def line(x):
+        moved = [Decimal(x.moved.get(key, '0')) if x.moved else None for key in (
+            'fees', 'moved_in', 'expenses', 'salaries', 'advances', 'moved_out')]
+        return [f'{timezone.localtime(x.counted_at):%Y-%m-%d %H:%M}', x.opening, *moved, x.expected, x.counted,
+                x.difference, x.note, _user_name(x.counted_by), *state(x)]
+
+    void = [('الحالة', 10), ('سبب الإلغاء', 28), ('ألغاه', 20)]
+    book = Workbook(write_only=True)
+    _sheet(book, 'عدّ النقد', [
+        ('وقت العدّ', 18), ('العدّ السابق', 14), ('رسوم نقدية', 14), ('أُدخل إلى الصندوق', 16), ('مصروفات', 14),
+        ('رواتب', 14), ('سلف', 14), ('أُخرج من الصندوق', 16), ('المتوقع', 14), ('المعدود', 14), ('الفرق', 14),
+        ('السبب أو الملاحظة', 36), ('عدّه', 20), *void,
+    ], (line(x) for x in counts))
+    _sheet(book, 'حركات الصندوق', [
+        ('الوقت', 18), ('الحركة', 18), ('إدخال', 14), ('إخراج', 14), ('الملاحظة', 36), ('سجّلها', 20), *void,
+    ], ([f'{timezone.localtime(x.created_at):%Y-%m-%d %H:%M}', x.get_kind_display(),
+         *((x.amount, None) if x.kind in x.IN else (None, x.amount)), x.note, _user_name(x.created_by), *state(x)]
+        for x in moves))
+    return _response(book, 'عدّ النقد')
+
+
 # ----------------------------------------------------------------- exams
 
 def _mark(cell):
