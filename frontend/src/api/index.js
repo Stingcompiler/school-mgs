@@ -961,6 +961,11 @@ class ApiService {
         return this.request('/public/requests/', { method: 'POST', body: JSON.stringify(data) });
     }
 
+    /** What a school recorded for the transfer certificate or letter that carries this code. */
+    verifyLetter(code) {
+        return this.request('/public/verify/', { method: 'POST', body: JSON.stringify({ code }) });
+    }
+
     trackPlatformRequest(code, phone) {
         return this.request('/public/requests/track/', { method: 'POST', body: JSON.stringify({ code, phone }) });
     }

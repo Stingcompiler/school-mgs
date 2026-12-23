@@ -5658,3 +5658,49 @@ class OfflinePaymentTests(Fixture):
         self.assertEqual((row['student'], row['user'], [(i['of'], i['old'], i['new']) for i in row['items']]),
                          (s.pk, 'finance', [(self.SLIP, '5000.00', ''), (self.SLIP, '', 'رُدّ المبلغ')]))
         self.assertEqual(Payment.objects.count(), 0)
+
+
+class VerifyLetterTests(Fixture):
+    """Anyone holding a school's paper can check it by the code printed on it."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()  # the rate limit
+        self.s, self.e = self.student('V1')
+        Student.objects.filter(pk=self.s.pk).update(name='أحمد علي', id_number='99887766', birth_date='2014-05-01')
+        self.s.refresh_from_db()
+        res = self.client.post('/api/letters/', {'student': self.s.pk, 'kind': 'transfer', 'addressed_to': 'مدرسة النور'}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.id = res.data['id']
+        self.code = self.client.get(f'/api/letters/{self.id}/').data['code']
+
+    def check(self, code):
+        return APIClient().post('/api/public/verify/', {'code': code}, format='json')
+
+    def test_the_paper_is_found_however_the_code_is_typed(self):
+        self.assertRegex(self.code, r'^[A-HJ-NP-Z2-9]{10}$')
+        for typed in (self.code, f' {self.code[:5].lower()}-{self.code[5:].lower()} ', f'{self.code[:5]} {self.code[5:]}'):
+            res = self.check(typed)
+            self.assertEqual(res.status_code, 200, typed)
+        self.assertEqual((res.data['student'], res.data['number'], res.data['school'], res.data['addressed_to'], res.data['voided_at']),
+                         (self.s.name, 1, self.school.name, 'مدرسة النور', None))
+
+    def test_nothing_private_is_shown(self):
+        body = str(self.check(self.code).data)
+        for private in ('99887766', '2014-05-01', self.s.parent_phone, self.s.parent_name, self.s.student_code):
+            self.assertNotIn(private, body)
+
+    def test_a_voided_paper_says_so_and_a_wrong_code_finds_nothing(self):
+        self.client.post(f'/api/letters/{self.id}/void/', {'reason': 'خطأ في الاسم'}, format='json')
+        res = self.check(self.code)
+        self.assertTrue(res.data['voided_at'])
+        self.assertNotIn('خطأ في الاسم', str(res.data))
+        for wrong in ('', None, 'AAAAAAAAAA', self.code[:9], ['x'], {'a': 1}, '%'):
+            self.assertEqual(self.check(wrong).status_code, 404, wrong)
+
+    def test_too_many_guesses_are_stopped(self):
+        from unittest import mock
+        from .verify import VerifyThrottle
+        with mock.patch.object(VerifyThrottle, 'rate', '3/hour'):
+            self.assertEqual([self.check('AAAAAAAAAA').status_code for _ in range(4)], [404, 404, 404, 429])

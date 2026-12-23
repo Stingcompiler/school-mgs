@@ -44,6 +44,7 @@ from .request_views import (
 
 from .changes import ChangeLogViewSet
 from .offline import OfflineViewSet
+from .verify import VerifyLetterView
 from .announcements import AnnouncementViewSet, PortalAnnouncementsView
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
@@ -154,6 +155,7 @@ urlpatterns = [
     path('analytics/track/', TrackVisitView.as_view(), name='analytics-track'),
     path('public/plans/', PublicPlansView.as_view(), name='public-plans'),
     path('public/requests/', PlatformRequestCreateView.as_view(), name='public-requests'),
+    path('public/verify/', VerifyLetterView.as_view(), name='public-verify'),
     path('public/requests/track/', PlatformRequestTrackView.as_view(), name='public-requests-track'),
     path('public/schools/', PublicSchoolsView.as_view(), name='public-schools'),
     path('public/schools/<slug:slug>/', PublicSchoolPageView.as_view(), name='public-school-page'),

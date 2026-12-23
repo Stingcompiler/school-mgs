@@ -411,6 +411,7 @@ class StudentLetter(SchoolOwned):
     enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name='letters')
     kind = models.CharField(max_length=10, choices=KINDS)
     number = models.PositiveIntegerField(editable=False)
+    code = models.CharField(max_length=10, unique=True, null=True, editable=False)  # printed on it (verify.py)
     addressed_to = models.CharField(max_length=200, blank=True)  # the new school, or who asked for the letter
     note = models.CharField(max_length=300, blank=True)  # why the student leaves, or what the letter is for
     left_on = models.DateField(null=True, blank=True)

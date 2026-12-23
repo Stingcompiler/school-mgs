@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, Ban, Printer } from 'lucide-react';
+import QRCode from 'qrcode';
 import api from '../../api';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import LoadError from '../../components/common/LoadError';
@@ -91,6 +92,22 @@ function Enrolment({ letter, data }) {
     );
 }
 
+/** Lets whoever receives the paper see what the school recorded (site/VerifyLetter). */
+function CheckCode({ code }) {
+    const [image, setImage] = useState('');
+    const page = `${window.location.host}/verify`;
+    const shown = `${code.slice(0, 5)}-${code.slice(5)}`;
+    useEffect(() => {
+        QRCode.toDataURL(`${window.location.origin}/verify#${shown}`, { margin: 1, width: 192 }).then(setImage).catch(() => {}); // the typed code still works
+    }, [shown]);
+    return (
+        <div className="flex items-center gap-3 border-t border-gray-300 pt-3 text-sm break-inside-avoid">
+            {image && <img src={image} alt="" className="h-20 w-20" />}
+            <p>للتحقق من صدور هذه الورقة امسح المربع، أو افتح <bdi dir="ltr" className="font-bold">{page}</bdi> واكتب الرمز <bdi dir="ltr" className="font-bold tracking-wider">{shown}</bdi></p>
+        </div>
+    );
+}
+
 export default function LetterView() {
     const { hasRole } = useAuth();
     const { id } = useParams();
@@ -168,6 +185,7 @@ export default function LetterView() {
                     <p>ختم المدرسة:</p>
                     {isTransfer && <p className="col-span-2">اعتماد إدارة التعليم (إن طُلب): ..............................</p>}
                 </footer>
+                {letter.code && <CheckCode code={letter.code} />}
             </article>
             <p className="text-sm text-gray-600 print:hidden">الصياغة من المدرسة وليست استمارة رسمية. إن كانت إدارة التعليم تطلب استمارتها، فانقل البيانات من هنا إليها.</p>
         </div>
