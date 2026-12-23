@@ -105,7 +105,7 @@ export function NotifyCard({ theme }) {
     if (state === 'on') {
         return (
             <p className="flex items-center gap-2 text-sm text-gray-600 px-1">
-                <Bell className="w-4 h-4" style={{ color: theme.main }} /> إشعارات ردود المدرسة مفعّلة على هذا الجهاز.
+                <Bell className="w-4 h-4" style={{ color: theme.main }} /> إشعارات المدرسة مفعّلة على هذا الجهاز.
                 <button onClick={turnOff} disabled={busy} className="underline text-gray-600">إيقاف</button>
             </p>
         );
@@ -120,7 +120,7 @@ export function NotifyCard({ theme }) {
     return (
         <div className="flex items-center gap-3 bg-white rounded-3xl shadow-sm p-4">
             <Bell className="w-5 h-5 shrink-0" style={{ color: theme.main }} />
-            <p className="flex-1 text-sm text-gray-700">اعرف فور رد المدرسة على رسائلك.</p>
+            <p className="flex-1 text-sm text-gray-700">يصلك إشعار بإعلانات المدرسة وردودها على رسائلك.</p>
             <button onClick={turnOn} disabled={busy} className="shrink-0 px-4 py-2 rounded-xl text-white text-sm font-bold disabled:opacity-60" style={{ background: theme.main }}>
                 {busy ? '...' : 'تفعيل الإشعارات'}
             </button>

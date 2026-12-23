@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Attendance, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -5265,3 +5265,140 @@ class FamilyPaymentTests(Fixture):
         self.assertEqual(other.get(self.URL, {'student': self.s1.pk}).status_code, 400)
         self.assertEqual(self.send(client=other, reference='N-1').status_code, 400)
         self.assertEqual(other.get(f'{self.URL}{family}/').status_code, 404)
+
+
+class AnnouncementTests(PortalFixture):
+    """News to families: who gets it in the portal, who may publish it, and one notification each."""
+
+    URL = '/api/announcements/'
+    NEWS = '/api/portal/announcements/'
+
+    def setUp(self):
+        super().setUp()
+        self.parent, res = self.activate_portal(self.issue(self.s1))  # P1 (g6) and P2 (g7)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.other, res = self.activate_portal(self.issue(self.s3), identifier='0999999999')  # P3 (g6)
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def publish(self, client=None, **extra):
+        return (client or self.client).post(self.URL, {
+            'title': 'اجتماع أولياء الأمور', 'body': 'الخميس الساعة الرابعة.', 'attempt': str(uuid.uuid4()),
+            'shown_until': str(timezone.localdate() + datetime.timedelta(days=7)), **extra}, format='json')
+
+    def titles(self, client):
+        return [a['title'] for a in client.get(self.NEWS).data]
+
+    def test_whole_school_then_read(self):
+        res = self.publish(whole_school=True)
+        self.assertEqual(res.status_code, 201, res.data)
+        home = self.parent.get('/api/portal/me/').data['announcements']
+        self.assertEqual((home['unread'], home['latest'][0]['new']), (1, True))
+        self.assertEqual([(a['title'], a['new'], a['children']) for a in self.parent.get(self.NEWS).data],
+                         [('اجتماع أولياء الأمور', True, [])])
+        self.assertFalse(self.parent.get(self.NEWS).data[0]['new'])
+        self.assertEqual(self.parent.get('/api/portal/me/').data['announcements']['unread'], 0)
+        self.assertEqual(self.other.get('/api/portal/me/').data['announcements']['unread'], 1)
+        self.assertEqual(self.client.get(self.URL).data['announcements'][0]['seen'], 1)
+
+    def test_only_the_grade_or_class_it_is_for(self):
+        self.publish(title='للسابع', grades=[self.g7.pk])
+        self.assertEqual((self.titles(self.parent), self.titles(self.other)), (['للسابع'], []))
+        self.assertEqual(self.parent.get(self.NEWS).data[0]['children'], [self.s2.name])
+        a = Section.objects.create(grade_level=self.g6, name='أ')
+        Section.objects.create(grade_level=self.g6, name='ب')
+        self.e3.section = a
+        self.e3.save()
+        res = self.publish(title='لفصل أ', sections=[a.pk])
+        self.assertEqual((res.data['groups'], res.data['audience']), ([f'{self.g6.name} (أ)'],) * 2)
+        self.assertEqual((self.titles(self.parent), self.titles(self.other)), (['للسابع'], ['لفصل أ']))
+        res = self.publish(grades=[self.g6.pk], sections=[a.pk])  # the grade already covers its class
+        self.assertEqual(res.data['audience'], [self.g6.name])
+        self.assertEqual(res.data['groups'], [self.g6.name, f'{self.g6.name} (أ)', f'{self.g6.name} (ب)'])
+
+    def test_a_deleted_class_does_not_open_it_to_everyone(self):
+        section = Section.objects.create(grade_level=self.g6, name='ج')
+        self.publish(sections=[section.pk])
+        section.delete()
+        self.assertEqual((self.titles(self.parent), self.titles(self.other)), ([], []))
+
+    def test_students_who_left_or_are_of_another_year(self):
+        self.publish(whole_school=True)
+        self.e3.status = Enrollment.STATUS_WITHDRAWN
+        self.e3.save()
+        self.assertEqual(self.titles(self.other), [])
+        self.y1.is_current = False
+        self.y1.save()
+        self.assertEqual(self.titles(self.parent), [])
+
+    def test_ended_edited_and_withdrawn(self):
+        pk = self.publish(whole_school=True).data['id']
+        res = self.client.patch(f'{self.URL}{pk}/', {'body': 'الخميس الساعة الخامسة.', 'whole_school': False}, format='json')
+        self.assertEqual((res.status_code, res.data['whole_school']), (200, True))
+        self.assertIsNotNone(self.parent.get(self.NEWS).data[0]['edited_at'])
+        Announcement.objects.filter(pk=pk).update(shown_until=timezone.localdate() - datetime.timedelta(days=1))
+        self.assertEqual(self.titles(self.parent), [])
+        self.assertEqual(self.client.get(self.URL).data['announcements'], [])
+        self.assertEqual(self.client.get(self.URL, {'ended': 1}).data['announcements'][0]['state'], 'ended')
+        later = str(timezone.localdate() + datetime.timedelta(days=1))
+        self.client.patch(f'{self.URL}{pk}/', {'shown_until': later}, format='json')
+        self.assertEqual(len(self.titles(self.parent)), 1)
+        self.assertEqual(self.client.post(f'{self.URL}{pk}/withdraw/').data['state'], 'withdrawn')
+        self.assertEqual(self.titles(self.parent), [])
+        self.assertEqual(self.client.patch(f'{self.URL}{pk}/', {'shown_until': later}, format='json').status_code, 400)
+
+    def test_what_is_refused(self):
+        yesterday = str(timezone.localdate() - datetime.timedelta(days=1))
+        for bad in ({}, {'whole_school': True, 'title': ' '}, {'whole_school': True, 'body': ''},
+                    {'whole_school': True, 'shown_until': yesterday}, {'whole_school': True, 'attempt': 'x'},
+                    {'whole_school': True, 'shown_until': '2090-01-01'}, {'grades': [999999]}):
+            self.assertEqual(self.publish(**bad).status_code, 400, bad)
+        self.assertEqual(Announcement.objects.count(), 0)
+
+    def test_a_retry_publishes_and_notifies_once(self):
+        self.parent.post('/api/portal/push/', PortalPushTests.SUB, format='json')
+        key = str(uuid.uuid4())
+        with mock.patch('school.announcements._in_background', lambda work, *args: work(*args)), \
+                mock.patch('pywebpush.webpush') as send, self.captureOnCommitCallbacks(execute=True):
+            first = self.publish(whole_school=True, attempt=key)
+            again = self.publish(whole_school=True, attempt=key)
+            self.publish(title='لصف آخر', grades=[self.g8.pk])
+        self.assertEqual((first.status_code, again.status_code, again.data['id']), (201, 200, first.data['id']))
+        self.assertEqual(send.call_count, 1)
+        self.assertIn('اجتماع أولياء الأمور', send.call_args.args[1])
+
+    def test_reach(self):
+        res = self.client.post(f'{self.URL}reach/', {'whole_school': True}, format='json')
+        self.assertEqual(res.data, {'students': 3, 'families': 2, 'with_portal': 2})
+        res = self.client.post(f'{self.URL}reach/', {'grades': [self.g7.pk]}, format='json')
+        self.assertEqual(res.data, {'students': 1, 'families': 1, 'with_portal': 1})
+
+    def test_stages_roles_and_other_schools(self):
+        whole = self.publish(whole_school=True).data['id']
+        both = self.publish(title='للصفين', grades=[self.g6.pk, self.g7.pk]).data['id']
+        self.publish(title='للسابع', grades=[self.g7.pk])
+        user, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        user.staff_profile.stages.set([self.g6.school_stage])
+        rows = registrar.get(self.URL).data['announcements']
+        self.assertEqual([(a['title'], a['can_change']) for a in rows],
+                         [('للصفين', False), ('اجتماع أولياء الأمور', False)])
+        for pk in (whole, both):
+            self.assertEqual(registrar.post(f'{self.URL}{pk}/withdraw/').status_code, 403)
+        self.assertEqual(self.publish(registrar, whole_school=True).status_code, 400)
+        self.assertEqual(self.publish(registrar, grades=[self.g7.pk]).status_code, 400)
+        self.assertTrue(self.publish(registrar, grades=[self.g6.pk]).data['can_change'])
+        _, cashier = self.make_user(StaffProfile.ROLE_FINANCE)
+        for client in (cashier, self.platform, self.parent):
+            self.assertIn(client.get(self.URL).status_code, (401, 403))
+            self.assertIn(self.publish(client, whole_school=True).status_code, (401, 403))
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(nile.get(self.URL).data['announcements'], [])
+        self.assertEqual(nile.post(f'{self.URL}{whole}/withdraw/').status_code, 404)
+        self.assertEqual(self.publish(nile, grades=[self.g6.pk]).status_code, 400)
+        self.assertEqual(self.publish(nile, title='من النيل', whole_school=True).status_code, 201)
+        self.assertNotIn('من النيل', self.titles(self.parent))

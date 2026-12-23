@@ -86,6 +86,7 @@ const portalApi = {
     fees: (studentId, enrollmentId) =>
         request(`/students/${studentId}/fees/${enrollmentId ? `?enrollment=${enrollmentId}` : ''}`),
     receipt: (id) => request(`/receipts/${id}/`),
+    announcements: () => request('/announcements/'),
     conversations: () => request('/conversations/'),
     conversation: (id) => request(`/conversations/${id}/`),
     startConversation: (form) => request('/conversations/', { method: 'POST', body: form }),

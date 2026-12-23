@@ -249,6 +249,7 @@ def _school_info(school):
 
 
 def me_payload(account):
+    from .announcements import home_summary  # it builds on this module
     today = timezone.localdate()
     if account.kind == PortalAccount.KIND_GUARDIAN:
         name = ''
@@ -264,6 +265,7 @@ def me_payload(account):
         'can_see_fees': _can_see_fees(account),
         'unread_messages': Conversation.objects.filter(school=account.school, account=account,
                                                        unread_by_family=True).count(),
+        'announcements': home_summary(account),
         'students': [_student_summary(s, today, _can_see_fees(account)) for s in account_students(account)],
     }
 

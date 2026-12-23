@@ -42,6 +42,7 @@ from .request_views import (
     PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
 )
 
+from .announcements import AnnouncementViewSet, PortalAnnouncementsView
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
     PortalReceiptView, PortalRefreshView, PortalResultsView, PortalSchoolView, PortalSchoolsView, PortalSettingsView,
@@ -85,6 +86,7 @@ router.register(r'family-payments', FamilyPaymentViewSet, basename='family-payme
 router.register(r'pending-transfers', PendingTransferViewSet, basename='pending-transfer')
 router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
+router.register(r'announcements', AnnouncementViewSet, basename='announcement')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
 
 from . import family_messages as fm
@@ -120,6 +122,7 @@ urlpatterns = [
     path('portal/conversations/<int:pk>/', fm.PortalConversationView.as_view(), name='portal-conversation'),
     path('portal/conversations/<int:pk>/reply/', fm.PortalReplyView.as_view(), name='portal-conversation-reply'),
     path('portal/attachments/<int:pk>/', fm.PortalAttachmentView.as_view(), name='portal-attachment'),
+    path('portal/announcements/', PortalAnnouncementsView.as_view(), name='portal-announcements'),
     path('portal/push/', push.PortalPushView.as_view(), name='portal-push'),
     path('portal/schools/<slug:slug>/manifest.webmanifest', push.manifest, name='portal-manifest'),
     path('family-messages/', fm.FamilyMessagesView.as_view(), name='family-messages'),
