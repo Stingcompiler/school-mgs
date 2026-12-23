@@ -12,6 +12,7 @@ import AttendanceSummary from '../../components/students/AttendanceSummary';
 import PersonalInfoCard from '../../components/students/PersonalInfoCard';
 import FamilyPanel from '../../components/students/FamilyPanel';
 import RecentChanges from '../../components/students/RecentChanges';
+import WaitingSlips from '../../components/students/WaitingSlips';
 import TuitionDiscount from '../../components/students/TuitionDiscount';
 import JoiningModal from '../../components/students/JoiningModal';
 import {
@@ -108,6 +109,7 @@ function StudentDetail() {
 
     const handlePaymentSuccess = (result) => {
         setModal(null);
+        if (result.queued) { navigate(`/dashboard/offline-payments/${result.slip}`); return; }
         // Straight to the receipt so the cashier can print it.
         if (result.receipt?.id) {
             navigate(`/dashboard/receipts/${result.receipt.id}`, {
@@ -227,6 +229,8 @@ function StudentDetail() {
                     </button>
                 </div>
             </div>
+
+            {canSeeFinance && <WaitingSlips studentId={student.id} onSent={loadStudent} />}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
                 <div className="lg:col-span-2 space-y-6 print:w-full">

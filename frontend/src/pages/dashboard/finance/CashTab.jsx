@@ -1,11 +1,14 @@
 /** Counting the cash box: what is in it against what the books say, with every count kept. */
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../../api';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ExportButton from '../../../components/common/ExportButton';
 import LoadError from '../../../components/common/LoadError';
 import { useAuth } from '../../../context/AuthContext';
 import { errorText, formatDateTime, formatMoney, parseNumber, smallInputClass } from '../../../lib/format';
+import useOffline from '../../../components/common/useOffline';
+import { OWNER_SCHOOL_KEY } from '../../../api';
 import CashMoves from './CashMoves';
 
 const LINES = [
@@ -49,6 +52,8 @@ export default function CashTab() {
     const [voiding, setVoiding] = useState(null); // {type: 'count' | 'move', record}
     const [voidError, setVoidError] = useState('');
 
+    const unsent = useOffline().slips.filter((s) => s.method === 'cash' && s.school_id === localStorage.getItem(OWNER_SCHOOL_KEY))
+        .reduce((sum, s) => sum + Number(s.amount), 0);
     const load = async () => setData(await api.getCash());
     const open = () => { setFailed(''); load().catch((err) => setFailed(errorText(err, 'تعذر تحميل عدّ النقد'))); };
     useEffect(open, []);
@@ -114,6 +119,7 @@ export default function CashTab() {
                         {last ? <>آخر عدّ: <Amount value={last.counted} /> ج.س، <bdi>{last.counted_by}</bdi>، <bdi>{formatDateTime(last.counted_at)}</bdi>.</>
                             : 'لم يُعدّ النقد من قبل. اكتب ما في الصندوق الآن ليكون نقطة البداية، ويُحسب الفرق من العدّ التالي.'}
                     </p>
+                    {unsent > 0 && <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">على هذا الجهاز <Amount value={unsent} /> ج.س نقداً بسندات مؤقتة لم تُسجَّل بعد، فلا تدخل في المتوقع. <Link to="/dashboard/offline-payments" className="font-bold underline">أرسلها أولاً</Link></p>}
                     <form data-write onSubmit={submit} className="mt-3 space-y-3">
                         <label className="block text-sm text-gray-600">النقد الموجود في الصندوق الآن (ج.س)
                             <input required inputMode="decimal" dir="ltr" value={counted} onChange={(e) => { setCounted(e.target.value); setCompared(false); }} className={smallInputClass} />

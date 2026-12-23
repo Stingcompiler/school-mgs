@@ -84,7 +84,7 @@ export default function ReceiptsTab({ yearId }) {
                 </select>
                 <form role="search" className="flex min-w-0 flex-1 basis-56 gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}>
                     <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="بحث في الإيصالات"
-                        placeholder="رقم الإيصال أو رقم العملية أو اسم الطالب" className={`${smallInputClass} min-w-0 flex-1`} />
+                        placeholder="رقم الإيصال أو العملية أو السند المؤقت، أو اسم الطالب" className={`${smallInputClass} min-w-0 flex-1`} />
                     <button type="submit" aria-label="بحث" className="rounded-xl bg-white px-3 ring-1 ring-gray-200"><Search className="w-4 h-4" /></button>
                 </form>
             </div>

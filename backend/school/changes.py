@@ -45,8 +45,8 @@ CHARGE = {
     'discount_reason': 'سبب الخصم', 'due_date': 'تاريخ الاستحقاق',
 }
 LABELS = {**PERSON, **ENROLLMENT, **CHARGE, 'charge': 'مطالبة', 'enrollment': 'قيد', 'student': 'ملف الطالب',
-          'plan': 'الصف والعام', 'item': 'بند'}
-MONEY = {'amount', 'discount', 'charge', 'item'}
+          'plan': 'الصف والعام', 'item': 'بند', 'slip': 'سند مؤقت', 'slip_reason': 'سبب الحذف'}
+MONEY = {'amount', 'discount', 'charge', 'item', 'slip'}
 DATES = {'birth_date', 'joined_on', 'due_date'}
 
 
@@ -142,7 +142,7 @@ def _difference(old, new):
     return items, touched[0] if touched else stage
 
 
-def _write(act, user, lines):
+def write(act, user, lines):
     """`lines`: (student id or None, subject, code, items, stage id). One operation shares one batch and one time."""
     batch, now = uuid.uuid4(), timezone.now()
     ChangeLog.objects.bulk_create([
@@ -175,7 +175,7 @@ def recorded(act, user, students=()):
                 person = (new or old)['person']
                 items, stage = _difference(old, new)
                 lines.append((pk if new else None, person['name'], person['student_code'], items, stage))
-        _write(act, user, lines)
+        write(act, user, lines)
 
 
 def _plan(pk):
@@ -198,7 +198,7 @@ def plan_recorded(user, pk=None):
         if before and after:
             items = _fields(before['plan'], after['plan']) + items
         kept = after or before
-        _write('plan', user, [(None, f"خطة رسوم {kept['plan']['plan']}", '', items, kept['stage'])])
+        write('plan', user, [(None, f"خطة رسوم {kept['plan']['plan']}", '', items, kept['stage'])])
 
 
 # ------------------------------------------------------------------- API

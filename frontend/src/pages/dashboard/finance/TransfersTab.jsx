@@ -120,7 +120,7 @@ export default function TransfersTab({ onCount }) {
                                                 ))}
                                                 {r.family_count > r.parts.length && <p className="text-amber-900">يشمل التحويل إخوة في مرحلة أخرى، فيؤكده من يرى المراحل كلها.</p>}
                                                 <p className="text-gray-800">
-                                                    <b>{r.family && 'المجموع '}{formatMoney(r.amount)} ج.س</b> · {r.method_display} · رقم العملية <bdi dir="ltr" className="font-bold break-all">{r.reference}</bdi>
+                                                    <b>{r.family && 'المجموع '}{formatMoney(r.amount)} ج.س</b> · {r.method_display} · رقم العملية <bdi dir="ltr" className="font-bold break-all">{r.reference}</bdi>{r.slip && <> · سند مؤقت <bdi dir="ltr">{r.slip}</bdi></>}
                                                 </p>
                                                 <p>تاريخ التحويل {formatDate(r.sent_on)}{r.created_by && <> · سجّله <bdi>{r.created_by}</bdi></>}</p>
                                                 {r.charge_description && <p>يُسدد عن: {r.charge_description}</p>}

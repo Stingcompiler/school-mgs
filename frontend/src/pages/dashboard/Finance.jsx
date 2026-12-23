@@ -65,6 +65,7 @@ function Finance() {
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
+                    <Link to="/dashboard/offline-payments" className="text-sm text-primary-700 underline">الدفع دون اتصال</Link>
                 </div>
                 {/* Waiting transfers are listed for every year, so none is left behind; the box has no year. */}
                 {tab !== 'transfers' && tab !== 'cash' && <select

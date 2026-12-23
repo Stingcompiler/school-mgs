@@ -5555,3 +5555,106 @@ class ChangeLogTests(Fixture):
         nile = APIClient()
         nile.force_authenticate(User.objects.get(username='nile_admin'))
         self.assertEqual((self.log(nile), self.log(nile, student=self.s.pk), self.log(nile, batch=str(line.batch))), ([], [], []))
+
+
+class OfflinePaymentTests(Fixture):
+    """Fees taken without a connection and sent later under a temporary number."""
+
+    KEY = '7f2b8c1e-5d7a-4e9b-9c3d-1a2b3c4d5e6f'
+    SLIP = 'T-K7Q-12'
+
+    def send(self, e, amount=5000, **extra):
+        return self.pay(e, amount, **{'attempt': self.KEY, 'slip': self.SLIP, **extra})
+
+    def test_the_receipt_names_the_slip_and_is_found_by_it(self):
+        _, e = self.student('F1')
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        first, again = self.send(e, paid_on=str(yesterday)), self.send(e, paid_on=str(yesterday))
+        self.assertEqual((first.status_code, again.status_code), (201, 200), again.data)
+        self.assertEqual((Payment.objects.count(), first.data['receipt']['slip']), (1, self.SLIP))
+        self.assertEqual(timezone.localdate(Payment.objects.get().paid_at), yesterday)
+        for q in (self.SLIP, 't-k7q-١٢'):
+            self.assertEqual([r['number'] for r in self.client.get('/api/receipts/', {'q': q}).data], [1])
+        for bad in ('12', 'T-K7Q-', '<b>', 'T-K7Q-12\n1'):
+            self.assertEqual(self.send(e, slip=bad, attempt=None).status_code, 400, bad)
+
+    def test_a_payment_recorded_before_the_reply_was_lost_takes_the_slip(self):
+        _, e = self.student('F1')
+        self.pay(e, 5000, attempt=self.KEY)
+        res = self.send(e, paid_on=str(timezone.localdate()))
+        self.assertEqual((res.status_code, res.data['receipt']['slip'], Payment.objects.count()), (200, self.SLIP, 1))
+
+    def test_a_settled_charge_does_not_refuse_money_already_taken(self):
+        _, e = self.student('F1')
+        first, second = e.charges.order_by('installment_number')[:2]
+        self.pay(e, 100000, charge_id=first.pk)
+        self.assertEqual(self.pay(e, 5000, charge_id=first.pk).status_code, 400)
+        res = self.send(e, charge_id=first.pk)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(second.allocations.get().amount, 5000)
+        self.assertEqual(self.send(e, 999999, attempt=None).status_code, 400)  # more than is owed: a person decides
+
+    def test_a_transfer_keeps_its_slip_until_confirmed(self):
+        _, e = self.student('F1')
+        data = {'enrollment_id': e.pk, 'amount': 5000, 'method': 'bankak', 'reference': '771', 'attempt': self.KEY}
+        self.client.post('/api/pending-transfers/', data, format='json')
+        held = self.client.post('/api/pending-transfers/', {**data, 'slip': self.SLIP}, format='json')
+        self.assertEqual((held.status_code, held.data['transfer']['slip']), (200, self.SLIP))
+        res = self.client.post(f"/api/pending-transfers/{held.data['transfer']['id']}/confirm/")
+        self.assertEqual(res.data['receipt']['slip'], self.SLIP)
+
+    def test_the_list_a_device_keeps(self):
+        _, a = self.student('F1')
+        _, b = self.student('F2', self.g7)
+        self.pay(a, 130000)
+        self.pay(b, 500000)
+        Charge.objects.filter(enrollment=a, installment_number=5).update(discount=100000)
+        row, = self.client.get('/api/offline/').data['students']  # F2 owes nothing
+        self.assertEqual((row['student_code'], row['enrollments'][0]['remaining']), ('F1', '270000.00'))
+        self.assertEqual([c['remaining'] for c in row['enrollments'][0]['charges']], ['70000.00', '100000.00', '100000.00'])
+        with self.assertNumQueries(self.queries()):
+            self.client.get('/api/offline/')
+
+    def queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as before:
+            self.client.get('/api/offline/')
+        used = len(before)
+        for n in range(3):
+            self.student(f'Q{n}')
+        return used
+
+    def test_who_may_and_what_they_see(self):
+        self.student('F1')
+        _, e7 = self.student('F2', self.g7)
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER)
+        user.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual([s['student_code'] for s in manager.get('/api/offline/').data['students']], ['F1'])
+        self.assertEqual(self.make_user(StaffProfile.ROLE_FINANCE)[1].get('/api/offline/').status_code, 200)
+        for client in (self.make_user(StaffProfile.ROLE_REGISTRAR)[1], self.make_user(StaffProfile.ROLE_TEACHER)[1], self.platform):
+            self.assertEqual(client.get('/api/offline/').status_code, 403)
+            self.assertEqual(client.post('/api/offline/drop/', {}, format='json').status_code, 403)
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(nile.get('/api/offline/').data['students'], [])
+        # Another school's student is not named by a guessed enrollment.
+        nile.post('/api/offline/drop/', {'slip': self.SLIP, 'amount': 1, 'enrollment_id': e7.pk, 'reason': 'س'}, format='json')
+        row, = nile.get('/api/changes/').data['changes']
+        self.assertEqual((row['student'], row['subject']), (None, 'سند مؤقت'))
+
+    def test_a_dropped_slip_is_in_the_log(self):
+        s, e = self.student('F1')
+        _, cashier = self.make_user(StaffProfile.ROLE_FINANCE)
+        data = {'slip': self.SLIP, 'amount': 5000, 'enrollment_id': e.pk, 'reason': 'رُدّ المبلغ'}
+        self.assertEqual(cashier.post('/api/offline/drop/', {**data, 'reason': ''}, format='json').status_code, 400)
+        self.assertEqual(cashier.post('/api/offline/drop/', data, format='json').status_code, 200)
+        row = self.client.get('/api/changes/', {'type': 'money'}).data['changes'][0]
+        self.assertEqual((row['student'], row['user'], [(i['of'], i['old'], i['new']) for i in row['items']]),
+                         (s.pk, 'finance', [(self.SLIP, '5000.00', ''), (self.SLIP, '', 'رُدّ المبلغ')]))
+        self.assertEqual(Payment.objects.count(), 0)

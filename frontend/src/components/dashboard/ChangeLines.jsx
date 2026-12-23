@@ -13,7 +13,7 @@ export default function ChangeLines({ items }) {
             {items.map((i, n) => {
                 const what = <>{i.label}{i.of && <> ({i.of})</>}</>;
                 // Things that appear or go away, not values that change.
-                if (['charge', 'item', 'enrollment', 'student'].includes(i.field)) {
+                if (['charge', 'item', 'enrollment', 'student', 'slip'].includes(i.field)) {
                     return <li key={n} className="break-words">{i.new ? 'أُضيف: ' : 'حُذف: '}{what} <b className="font-bold text-gray-900"><Value item={i} side={i.new ? 'new' : 'old'} /></b></li>;
                 }
                 return (
