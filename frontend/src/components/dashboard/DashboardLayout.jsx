@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, Megaphone, History } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, CalendarDays, Megaphone, History } from 'lucide-react';
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
@@ -107,6 +107,7 @@ function DashboardLayout() {
         { path: '/dashboard', icon: LayoutDashboard, label: 'لوحة التحكم', end: true },
         { path: '/dashboard/students', icon: Users, label: 'الطلاب', roles: ['admin', 'registrar', 'finance', 'academic'] },
         { path: '/dashboard/attendance', icon: CalendarCheck, label: 'الحضور', roles: ['admin', 'registrar', 'academic', 'teacher'] },
+        { path: '/dashboard/timetable', icon: CalendarDays, label: 'جدول الحصص', roles: ['admin', 'registrar', 'academic', 'teacher'] },
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
         { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'] },
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },

@@ -366,8 +366,9 @@ function Curriculum({ notify }) {
 function Exams() {
     const { hasRole } = useAuth();
     const [toast, notify] = useToast();
-    const [tab, setTab] = useState('exams');
     const canManage = hasRole('admin', 'academic');
+    const [query] = useSearchParams();
+    const [tab, setTab] = useState(canManage && query.get('tab') === 'curriculum' ? 'curriculum' : 'exams');
 
     return (
         <div className="space-y-6">
