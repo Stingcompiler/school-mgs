@@ -583,6 +583,51 @@ class ApiService {
     }
 
     // Classes (فصول) of a grade, and which students sit in each.
+    // Timetable: `of` is { grade, section } for one class's week.
+    getTimetable(of = {}) {
+        return this.request(`/timetable/?${new URLSearchParams(of)}`);
+    }
+
+    getMyTimetable() {
+        return this.request('/timetable/mine/');
+    }
+
+    getTeacherWeek(user) {
+        return this.request(`/timetable/teacher/?user=${user}`);
+    }
+
+    getTeacherLoads(from, to) {
+        return this.request(`/timetable/loads/?${new URLSearchParams({ from, to })}`);
+    }
+
+    saveLesson(data) {
+        return this.request('/timetable/lesson/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    saveSchoolWeek(days, periods) {
+        return this.request('/timetable/week/', { method: 'POST', body: JSON.stringify({ days, periods }) });
+    }
+
+    copyTimetable() {
+        return this.request('/timetable/copy/', { method: 'POST' });
+    }
+
+    getTeacherDay(date) {
+        return this.request(`/timetable/day/?${new URLSearchParams({ date })}`);
+    }
+
+    addTeacherAbsence(user, date, reason) {
+        return this.request('/timetable/absent/', { method: 'POST', body: JSON.stringify({ user, date, reason }) });
+    }
+
+    removeTeacherAbsence(id) {
+        return this.request(`/timetable/absent/${id}/remove/`, { method: 'POST' });
+    }
+
+    setLessonCover(absence, data) {
+        return this.request(`/timetable/absent/${absence}/cover/`, { method: 'POST', body: JSON.stringify(data) });
+    }
+
     /** A day's classes and, for the office, its absent students. */
     getAttendance(date) {
         return this.request(`/attendance/?${new URLSearchParams({ date })}`);

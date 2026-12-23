@@ -32,6 +32,7 @@ class School(models.Model):
     portal_notify_email = models.BooleanField(default=False)  # email admins on each new conversation
     # Tuition of a student who joins late covers only the months left (joining.py).
     late_joiners_by_month = models.BooleanField(default=False)
+    school_week = models.JSONField(default=dict, blank=True)  # {days, periods}; empty: timetable.DEFAULT_WEEK
 
     class Meta:
         ordering = ['name']
@@ -936,6 +937,56 @@ class TeacherAssignment(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.grade_level} - {self.subject}"
+
+
+class Lesson(models.Model):
+    """One box of a class's weekly timetable (timetable.py). `day` is numbered as date.weekday()."""
+
+    SCHOOL_PATH = 'grade_level__school'
+    objects = SchoolScopedManager()
+
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.CASCADE, related_name='lessons')
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='lessons')
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, null=True, blank=True, related_name='lessons')
+    day = models.PositiveSmallIntegerField()
+    period = models.PositiveSmallIntegerField()
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='lessons')
+    # Empty: nobody yet for this lesson.
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='lessons')
+
+    class Meta:
+        ordering = ['day', 'period']
+        constraints = [
+            models.UniqueConstraint(fields=['academic_year', 'grade_level', 'day', 'period'],
+                                    condition=models.Q(section__isnull=True), name='lesson_box_unique_per_grade'),
+            models.UniqueConstraint(fields=['academic_year', 'section', 'day', 'period'], name='lesson_box_unique_per_section'),
+        ]
+
+
+class TeacherAbsence(SchoolOwned):
+    """A teacher away on one day."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='absences')
+    date = models.DateField(db_index=True)
+    reason = models.CharField(max_length=200, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'date'], name='teacher_absent_once_per_day')]
+
+
+class LessonCover(models.Model):
+    """An absent teacher's lesson taken by another; a copy, so later timetable changes leave it as it was."""
+
+    SCHOOL_PATH = 'absence__school'
+    objects = SchoolScopedManager()
+
+    absence = models.ForeignKey(TeacherAbsence, on_delete=models.CASCADE, related_name='covers')
+    grade_level = models.ForeignKey(GradeLevel, on_delete=models.CASCADE, related_name='+')
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    period = models.PositiveSmallIntegerField()
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='+')
+    substitute = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='covers')
 
 
 class Exam(models.Model):
@@ -1910,6 +1961,8 @@ for _model, _scope in {
     GradeSubject: _by_path('grade_level__school_stage'),
     TeacherAssignment: _by_path('grade_level__school_stage'),
     Exam: _by_path('grade_level__school_stage'),
+    Lesson: _by_path('grade_level__school_stage'),
+    LessonCover: _by_path('grade_level__school_stage'),
     ExamSubject: _by_path('exam__grade_level__school_stage'),
     ExamEvent: _by_path('exam__grade_level__school_stage'),
     Score: _by_path('enrollment__grade_level__school_stage'),

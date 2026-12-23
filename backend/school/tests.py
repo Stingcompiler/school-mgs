@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, ChangeLog, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, Lesson, LessonCover, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -5922,3 +5922,149 @@ class SalaryPaymentTests(Fixture):
         self.assertEqual([(str(p.amount), str(p.paid_on), p.method) for p in SalaryPayment.objects.all()],
                          [('204000.00', '2025-08-31', 'cash')])
         self.assertEqual(self.sheet(run.pk)[1]['أحمد']['owed'], '0.00')
+
+
+class TimetableTests(Fixture):
+    """The weekly timetable, absent teachers and who takes their lessons."""
+
+    def setUp(self):
+        super().setUp()
+        self.ar, self.ma = Subject.objects.get(name='اللغة العربية'), Subject.objects.get(name='الرياضيات')
+        for g in (self.g6, self.g7):
+            for s in (self.ar, self.ma):
+                GradeSubject.objects.get_or_create(grade_level=g, subject=s, specialization='')
+        self.t1, self.c1 = self.make_user(StaffProfile.ROLE_TEACHER, 't1')
+        self.t2, self.c2 = self.make_user(StaffProfile.ROLE_TEACHER, 't2')
+        self.t3, _ = self.make_user(StaffProfile.ROLE_TEACHER, 't3')
+        AcademicYear.objects.filter(pk=self.y1.pk).update(end_date=timezone.localdate() + datetime.timedelta(days=90))
+        self.date = timezone.localdate()
+        while self.date.weekday() != 0:  # the coming Monday
+            self.date += datetime.timedelta(days=1)
+
+    def put(self, grade, day, period, subject=None, teacher=None, client=None, **extra):
+        return (client or self.client).post('/api/timetable/lesson/', {
+            'grade': grade.pk, 'day': day, 'period': period, 'subject': subject and subject.pk, 'teacher': teacher and teacher.pk, **extra}, format='json')
+
+    def day(self, client=None):
+        return (client or self.client).get('/api/timetable/day/', {'date': self.date}).data
+
+    def absent(self, user, client=None):
+        res = (client or self.client).post('/api/timetable/absent/', {'user': user.pk, 'date': str(self.date), 'reason': 'مرض'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return next(a for a in res.data['absences'] if a['user'] == user.pk)
+
+    def cover(self, absence, period, substitute, grade=None, client=None):
+        return (client or self.client).post(f'/api/timetable/absent/{absence["id"]}/cover/', {
+            'grade': (grade or self.g6).pk, 'period': period, 'substitute': substitute and substitute.pk}, format='json')
+
+    def test_a_class_week(self):
+        self.assertEqual(self.put(self.g6, 0, 1, self.ar, self.t1).status_code, 200)
+        self.assertEqual(self.put(self.g6, 0, 1, self.ma, self.t2).status_code, 200)  # replaced
+        self.put(self.g6, 0, 2, self.ma)
+        data = self.client.get('/api/timetable/', {'grade': self.g6.pk}).data
+        self.assertEqual([(l['period'], l['subject'], l['teacher']) for l in data['lessons']], [(1, self.ma.pk, self.t2.pk), (2, self.ma.pk, None)])
+        row = next(c for c in data['classes'] if c['grade'] == self.g6.pk)
+        self.assertEqual((row['lessons'], row['vacant']), (2, 1))
+        self.put(self.g6, 0, 1)
+        self.assertEqual(Lesson.objects.count(), 1)
+        other = Subject.objects.create(name='مادة أخرى', school=self.school)
+        for bad in (self.put(self.g6, 4, 1, self.ar), self.put(self.g6, 0, 8, self.ar), self.put(self.g6, 'x', 1, self.ar),
+                    self.put(self.g6, 0, 1, other), self.put(self.g6, 0, 1, self.ar, self.admin_user())):
+            self.assertEqual(bad.status_code, 400)
+
+    def admin_user(self):
+        return self.make_user(StaffProfile.ROLE_REGISTRAR, 'not_teacher')[0]
+
+    def test_a_teacher_in_two_places_at_once(self):
+        self.put(self.g6, 0, 1, self.ar, self.t1)
+        res = self.put(self.g7, 0, 1, self.ar, self.t1)
+        self.assertEqual(res.status_code, 400)
+        self.assertTrue(res.data['busy'])
+        self.assertEqual(self.put(self.g7, 0, 1, self.ar, self.t1, joined=True).status_code, 200)  # two classes taught together
+        self.assertEqual(self.put(self.g7, 0, 2, self.ar, self.t1).status_code, 200)
+
+    def test_sections_have_their_own_week(self):
+        a, b = (Section.objects.create(grade_level=self.g6, name=n) for n in 'أب')
+        self.put(self.g6, 0, 1, self.ar, self.t1, section=a.pk)
+        self.assertEqual(self.put(self.g6, 0, 1, self.ar, self.t1, section=b.pk).status_code, 400)
+        self.assertEqual(self.put(self.g6, 0, 1, self.ma, self.t2, section=b.pk).status_code, 200)
+        self.assertEqual(self.put(self.g7, 0, 1, self.ma, section=b.pk).status_code, 400)
+        names = [(c['name'], c['lessons']) for c in self.client.get('/api/timetable/').data['classes'] if c['grade'] == self.g6.pk]
+        self.assertEqual(names, [(f'{self.g6.name} (أ)', 1), (f'{self.g6.name} (ب)', 1)])
+
+    def test_school_days_and_periods(self):
+        self.put(self.g6, 0, 7, self.ar)
+        send = lambda **d: self.client.post('/api/timetable/week/', d, format='json')
+        self.assertEqual(send(days=[0, 1], periods=6).status_code, 400)  # a lesson would vanish
+        self.assertEqual(send(days=[0, 5], periods=8).data, {'days': [5, 0], 'periods': 8})
+        for bad in ({'days': [], 'periods': 5}, {'days': [9], 'periods': 5}, {'days': [0], 'periods': 40}, {'days': 'x', 'periods': 5}):
+            self.assertEqual(send(**bad).status_code, 400)
+
+    def test_covering_an_absent_teacher(self):
+        self.put(self.g6, 0, 1, self.ar, self.t1)
+        self.put(self.g6, 0, 2, self.ar, self.t1)
+        self.put(self.g7, 0, 1, self.ma, self.t2)
+        absence = self.absent(self.t1)
+        self.assertEqual([l['period'] for l in absence['lessons']], [1, 2])
+        free = self.day()['free']
+        self.assertEqual({t['id'] for t in free[1]}, {self.t3.pk})  # t1 away, t2 teaching
+        self.assertEqual({t['id'] for t in free[2]}, {self.t2.pk, self.t3.pk})
+        self.assertEqual(self.cover(absence, 1, self.t2).status_code, 400)
+        self.assertEqual(self.cover(absence, 5, self.t3).status_code, 400)
+        self.assertEqual(self.cover(absence, 1, self.t3).status_code, 200)
+        self.assertEqual(self.cover(absence, 2, self.t2).status_code, 200)
+        self.assertEqual([c['class_name'] for c in self.c2.get('/api/timetable/mine/').data['covers']], [self.g6.name])
+        # The day stays as it was when the timetable changes, and the substitute can be absent too.
+        self.put(self.g6, 0, 2)
+        lessons = self.day()['absences'][0]['lessons']
+        self.assertEqual([(l['period'], l['cover']['id']) for l in lessons], [(1, self.t3.pk), (2, self.t2.pk)])
+        self.absent(self.t3)
+        self.assertIsNone(self.day()['absences'][0]['lessons'][0]['cover'])
+        loads = {t['id']: t for t in self.client.get('/api/timetable/loads/', {'from': self.date, 'to': self.date}).data['teachers']}
+        self.assertEqual((loads[self.t1.pk]['weekly'], loads[self.t1.pk]['away'], loads[self.t1.pk]['given'], loads[self.t2.pk]['taken']), (1, 1, 1, 1))
+        self.assertEqual(self.client.post(f'/api/timetable/absent/{absence["id"]}/remove/').status_code, 200)
+        self.assertEqual(LessonCover.objects.count(), 0)
+
+    def test_last_years_timetable_is_copied_once(self):
+        old = AcademicYear.objects.create(school=self.school, name='2024', start_date='2024-07-01', end_date='2025-06-30')
+        for period, teacher in ((1, self.t1), (2, self.t2)):
+            Lesson.objects.create(academic_year=old, grade_level=self.g6, day=0, period=period, subject=self.ar, teacher=teacher)
+        User.objects.filter(pk=self.t2.pk).update(is_active=False)
+        self.assertTrue(self.client.get('/api/timetable/').data['can_copy'])
+        self.assertEqual(self.client.post('/api/timetable/copy/').data, {'copied': 2})
+        self.assertEqual(list(Lesson.objects.filter(academic_year=self.y1).values_list('teacher', flat=True)), [self.t1.pk, None])
+        self.assertEqual(self.client.post('/api/timetable/copy/').status_code, 400)
+
+    def test_who_sees_and_changes_what(self):
+        self.put(self.g6, 0, 1, self.ar, self.t1)
+        self.put(self.g7, 0, 2, self.ar, self.t2)
+        self.assertEqual([l['class_name'] for l in self.c1.get('/api/timetable/mine/').data['lessons']], [self.g6.name])
+        for url in ('/api/timetable/', '/api/timetable/day/', '/api/timetable/loads/'):
+            self.assertEqual(self.c1.get(url).status_code, 403)
+        registrar = self.make_user(StaffProfile.ROLE_REGISTRAR, 'reg')[1]
+        self.assertEqual(registrar.get('/api/timetable/').status_code, 200)
+        self.assertEqual(self.put(self.g6, 0, 3, self.ar, client=registrar).status_code, 403)
+        user, manager = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'mgr')
+        user.staff_profile.stages.set([self.g7.school_stage])
+        self.assertNotIn(self.g6.pk, {c['grade'] for c in manager.get('/api/timetable/').data['classes']})
+        self.assertEqual(self.put(self.g6, 0, 3, self.ar, client=manager).status_code, 400)
+        self.assertEqual(self.put(self.g7, 0, 1, self.ar, self.t1, client=manager).status_code, 400)  # busy in another stage
+        self.assertEqual(manager.post('/api/timetable/week/', {'days': [0], 'periods': 5}, format='json').status_code, 400)
+        absence = self.absent(self.t1, manager)
+        self.assertEqual(absence['lessons'], [])
+        self.assertEqual(self.cover(absence, 1, self.t3, client=manager).status_code, 400)
+
+    def test_another_school_reaches_nothing(self):
+        self.put(self.g6, 0, 1, self.ar, self.t1)
+        absence = self.absent(self.t1)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(sum(c['lessons'] for c in nile.get('/api/timetable/').data['classes']), 0)
+        self.assertEqual(nile.get('/api/timetable/day/').data['teachers'], [])
+        for res in (nile.get('/api/timetable/', {'grade': self.g6.pk}), nile.get('/api/timetable/teacher/', {'user': self.t1.pk}),
+                    nile.post('/api/timetable/absent/', {'user': self.t1.pk, 'date': str(timezone.localdate())}, format='json'),
+                    self.cover(absence, 1, self.t3, client=nile), nile.post(f'/api/timetable/absent/{absence["id"]}/remove/')):
+            self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.platform.get('/api/timetable/').status_code, 403)
