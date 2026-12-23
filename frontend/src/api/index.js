@@ -417,6 +417,13 @@ class ApiService {
         return this.request('/pending-transfers/', { method: 'POST', body: JSON.stringify(data), queueAbout });
     }
 
+    /** The waiting transfers beside a bank statement file; records nothing. */
+    matchStatement(file) {
+        const body = new FormData();
+        body.append('file', file);
+        return this.request('/pending-transfers/match/', { method: 'POST', body, headers: { 'Content-Type': undefined } });
+    }
+
     confirmTransfer(id) {
         return this.request(`/pending-transfers/${id}/confirm/`, { method: 'POST' });
     }
