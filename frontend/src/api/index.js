@@ -583,6 +583,27 @@ class ApiService {
     }
 
     // Classes (فصول) of a grade, and which students sit in each.
+    // Transport: every change returns the routes as they are now.
+    getTransport() {
+        return this.request('/transport/');
+    }
+
+    saveTransportRoute(data) {
+        return this.request('/transport/route/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    saveRider(data) {
+        return this.request('/transport/rider/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getTransportMonth(month) {
+        return this.request(`/transport/month/?month=${month}`);
+    }
+
+    chargeTransportMonth(month, dueDate, total) {
+        return this.request('/transport/charge/', { method: 'POST', body: JSON.stringify({ month, due_date: dueDate, total }) });
+    }
+
     // Timetable: `of` is { grade, section } for one class's week.
     getTimetable(of = {}) {
         return this.request(`/timetable/?${new URLSearchParams(of)}`);

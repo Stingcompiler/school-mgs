@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, CalendarDays, Megaphone, History } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, CalendarDays, Bus, Megaphone, History } from 'lucide-react';
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
@@ -110,6 +110,7 @@ function DashboardLayout() {
         { path: '/dashboard/timetable', icon: CalendarDays, label: 'جدول الحصص', roles: ['admin', 'registrar', 'academic', 'teacher'] },
         { path: '/dashboard/finance', icon: CreditCard, label: 'المالية', roles: ['admin', 'finance'] },
         { path: '/dashboard/expenses', icon: Wallet, label: 'المصروفات والرواتب', roles: ['admin', 'finance'] },
+        { path: '/dashboard/transport', icon: Bus, label: 'الترحيل', roles: ['admin', 'registrar', 'finance'] },
         { path: '/dashboard/exams', icon: FileText, label: 'الامتحانات والنتائج', roles: ['admin', 'academic', 'teacher'] },
         { path: '/dashboard/announcements', icon: Megaphone, label: 'الإعلانات', roles: ['admin', 'registrar', 'academic'] },
         { path: '/dashboard/family-messages', icon: MessagesSquare, label: 'رسائل أولياء الأمور', roles: familyRoles, badge: familyUnread },

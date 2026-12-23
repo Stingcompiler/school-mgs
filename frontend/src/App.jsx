@@ -12,6 +12,7 @@ import StudentsMissing from './pages/dashboard/StudentsMissing'
 import Attendance from './pages/dashboard/Attendance'
 import AttendanceSheet from './pages/dashboard/AttendanceSheet'
 import Timetable from './pages/dashboard/Timetable'
+import Transport from './pages/dashboard/Transport'
 import Certificates from './pages/dashboard/Certificates'
 import StudentsImport from './pages/dashboard/StudentsImport'
 import Sections from './pages/dashboard/Sections'
@@ -112,6 +113,7 @@ function App() {
                         <Route path="attendance" element={<RequireAuth roles={['admin', 'registrar', 'academic', 'teacher']}><Attendance /></RequireAuth>} />
                         <Route path="attendance/class" element={<RequireAuth roles={['admin', 'registrar', 'academic', 'teacher']}><AttendanceSheet /></RequireAuth>} />
                         <Route path="timetable" element={<RequireAuth roles={['admin', 'registrar', 'academic', 'teacher']}><Timetable /></RequireAuth>} />
+                        <Route path="transport" element={<RequireAuth roles={['admin', 'registrar', 'finance']}><Transport /></RequireAuth>} />
                         <Route path="certificates" element={<RequireAuth roles={['admin', 'registrar', 'academic']}><Certificates /></RequireAuth>} />
                         <Route path="sections" element={<RequireAuth roles={['admin', 'registrar', 'academic']}><Sections /></RequireAuth>} />
                         <Route path="students/new" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
