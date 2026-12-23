@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../common/LoadError';
+import FamilyPaymentModal from '../dashboard/FamilyPaymentModal';
 import { errorText, formatMoney } from '../../lib/format';
 
 /**
@@ -10,7 +11,8 @@ import { errorText, formatMoney } from '../../lib/format';
  * owes this year: one call to the father, one total. Shown only when the
  * student has siblings this account may see.
  */
-export default function FamilyPanel({ studentId }) {
+export default function FamilyPanel({ studentId, onHeld }) {
+    const [paying, setPaying] = useState(false);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const latest = useRef(0);
@@ -52,6 +54,8 @@ export default function FamilyPanel({ studentId }) {
                 <span>المتبقي على الأسرة{data.year ? ` لعام ${data.year}` : ''}</span>
                 <span className="text-red-700">{formatMoney(data.total_remaining)} ج.س</span>
             </p>
+            <button data-write type="button" onClick={() => setPaying(true)} className="mt-3 w-full rounded-xl bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">دفعة واحدة عن عدة أبناء</button>
+            {paying && <FamilyPaymentModal studentId={studentId} onClose={() => setPaying(false)} onHeld={() => { setPaying(false); onHeld(); }} />}
         </section>
     );
 }

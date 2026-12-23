@@ -9,7 +9,7 @@ import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
 import ExamFeesTab from './finance/ExamFeesTab';
 import CashTab from './finance/CashTab';
-import TransfersTab from './finance/TransfersTab';
+import TransfersTab, { asTransfers } from './finance/TransfersTab';
 import { useAuth } from '../../context/AuthContext';
 
 function Finance() {
@@ -30,7 +30,7 @@ function Finance() {
 
     useEffect(() => {
         api.getGradeLevels(true).then(setGrades).catch(() => {});
-        api.getPendingTransfers().then((list) => setWaiting(list.length)).catch(() => {}); // the tab itself reports a failure
+        api.getPendingTransfers().then((list) => setWaiting(asTransfers(list).length)).catch(() => {}); // the tab itself reports a failure
         setError('');
         api.getAcademicYears().then((y) => {
             setYears(y);
@@ -128,7 +128,7 @@ function Finance() {
                             {arrears?.rows.length > 0 && <ExportButton load={() => api.download('/reports/arrears/', arrearsFilters)} />}
                         </div>
                         {arrears?.rows.length > 0 && byFamily ? (
-                            <ArrearsFamilies families={arrears.families} schoolName={schoolName} year={arrears.year} />
+                            <ArrearsFamilies families={arrears.families} schoolName={schoolName} year={arrears.year} onHeld={() => setTab('transfers')} />
                         ) : !arrears?.rows.length ? (
                             <p className="text-center text-gray-600 py-16">{gradeId ? 'لا توجد مبالغ مستحقة على هذا الصف' : 'لا توجد مبالغ مستحقة في هذا العام'}</p>
                         ) : (

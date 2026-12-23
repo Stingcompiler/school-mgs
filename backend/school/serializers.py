@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Count, Sum
 from rest_framework import serializers
 
 from .models import (
@@ -520,6 +521,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
     void_reason = serializers.CharField(source='payment.void_reason', read_only=True)
     voided_by = serializers.SerializerMethodField()
     parent_phone = serializers.CharField(source='student.parent_phone', read_only=True)
+    family = serializers.UUIDField(source='payment.family', read_only=True)
     school_contact = serializers.SerializerMethodField()
 
     class Meta:
@@ -529,7 +531,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
             'academic_year_name', 'grade_level_name', 'amount', 'total_paid',
             'remaining_amount', 'method', 'method_display', 'reference', 'paid_at',
             'received_by', 'allocations', 'created_at', 'voided_at', 'void_reason', 'voided_by',
-            'parent_phone', 'school_contact',
+            'parent_phone', 'school_contact', 'family',
         ]
         read_only_fields = fields
 
@@ -595,6 +597,8 @@ class PendingTransferSerializer(serializers.ModelSerializer):
     academic_year_name = serializers.CharField(source='enrollment.academic_year.name', read_only=True)
     method_display = serializers.CharField(source='get_method_display', read_only=True)
     charge_description = serializers.CharField(source='charge.description', read_only=True, default='')
+    family_total = serializers.CharField(read_only=True)
+    family_count = serializers.IntegerField(read_only=True)
     created_by = serializers.SerializerMethodField()
     decided_by = serializers.SerializerMethodField()
 
@@ -602,8 +606,18 @@ class PendingTransferSerializer(serializers.ModelSerializer):
         model = PendingTransfer
         fields = ['id', 'enrollment', 'student_id', 'student_name', 'student_code', 'parent_phone', 'class_name',
                   'academic_year_name', 'amount', 'method', 'method_display', 'reference', 'notes', 'sent_on',
-                  'charge_description', 'created_by', 'created_at', 'decided_by', 'decided_at', 'reject_reason']
+                  'charge_description', 'created_by', 'created_at', 'decided_by', 'decided_at', 'reject_reason',
+                  'family', 'family_total', 'family_count']
         read_only_fields = fields
+
+    def to_representation(self, obj):
+        # The whole transfer, even the parts of brothers and sisters this account does not see.
+        whole = {'n': None, 's': None}
+        if obj.family:
+            from .transfers import family_parts
+            whole = family_parts(obj).order_by().aggregate(n=Count('id'), s=Sum('amount'))
+        obj.family_count, obj.family_total = whole['n'], whole['s'] and money(whole['s'])
+        return super().to_representation(obj)
 
     @staticmethod
     def _name(user):

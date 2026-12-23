@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Phone } from 'lucide-react';
+import FamilyPaymentModal from '../../../components/dashboard/FamilyPaymentModal';
 import { formatMoney } from '../../../lib/format';
 import { whatsappLink } from '../../../lib/schoolThemes';
 
@@ -15,8 +17,11 @@ function reminder(family, schoolName, year) {
  * Arrears by family (same parent phone): one call or WhatsApp per father,
  * with every child's balance and the family total.
  */
-export default function ArrearsFamilies({ families, schoolName, year }) {
+export default function ArrearsFamilies({ families, schoolName, year, onHeld }) {
+    const [paying, setPaying] = useState(null);
     return (
+        <>
+        {paying && <FamilyPaymentModal studentId={paying} onClose={() => setPaying(null)} onHeld={() => { setPaying(null); onHeld(); }} />}
         <ul className="divide-y divide-gray-200">
             {families.map((f) => {
                 const wa = whatsappLink(f.parent_phone);
@@ -33,6 +38,7 @@ export default function ArrearsFamilies({ families, schoolName, year }) {
                                         <MessageCircle className="w-4 h-4" aria-hidden /> تذكير
                                     </a>
                                 )}
+                                {f.students.length > 1 && <button data-write type="button" onClick={() => setPaying(f.students[0].student_id)} className="rounded-xl bg-gray-100 px-2.5 py-1 text-sm text-gray-700">تسجيل دفعة للإخوة</button>}
                             </div>
                             <p className="text-sm">
                                 <b className="text-red-700">{formatMoney(f.remaining)} ج.س</b>
@@ -52,5 +58,6 @@ export default function ArrearsFamilies({ families, schoolName, year }) {
                 );
             })}
         </ul>
+        </>
     );
 }

@@ -10,7 +10,7 @@ records the payment and issues its receipt (services.record_payment).
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -19,7 +19,7 @@ from rest_framework.response import Response
 
 from . import services
 from .arabic import latin_digits
-from .models import Enrollment, PendingTransfer
+from .models import Enrollment, Payment, PendingTransfer
 from .permissions import ADMIN, FINANCE, RolePermission
 from .serializers import PaymentCreateSerializer, PaymentSerializer, PendingTransferSerializer, ReceiptSerializer
 
@@ -31,8 +31,10 @@ def waiting(queryset=None):
 
 
 def waiting_totals():
-    found = waiting().aggregate(count=Count('id'), amount=Sum('amount'))
-    return {'count': found['count'], 'amount': found['amount'] or Decimal('0')}
+    # One transfer for several brothers and sisters is one line in the bank statement.
+    found = waiting().aggregate(alone=Count('id', filter=Q(family__isnull=True)),
+                                families=Count('family', distinct=True), amount=Sum('amount'))
+    return {'count': found['alone'] + found['families'], 'amount': found['amount'] or Decimal('0')}
 
 
 # ------------------------------------------------------------ operations
@@ -76,19 +78,40 @@ def hold(enrollment, amount, method, reference, notes='', charge=None, user=None
 
 
 def _locked(transfer):
-    # The enrollment first, as every payment does, then the transfer.
-    Enrollment.objects.select_for_update().get(pk=transfer.enrollment_id)
-    return PendingTransfer.objects.select_for_update().get(pk=transfer.pk)
+    """The transfer, or every part of it when it was split between brothers and sisters: decided together."""
+    parts = [transfer]
+    if transfer.family:
+        parts = list(PendingTransfer.objects.filter(family=transfer.family))
+        if len(parts) != len(family_parts(transfer)):
+            raise ValidationError({'error': 'يشمل هذا التحويل إخوة في مرحلة أخرى، فيؤكده أو يرفضه من يرى المراحل كلها.'})
+    # The enrollments first and in one order, as every payment does, then the transfers.
+    list(Enrollment.objects.select_for_update().filter(pk__in=[t.enrollment_id for t in parts]).order_by('pk'))
+    return list(PendingTransfer.objects.select_for_update().filter(pk__in=[t.pk for t in parts]).order_by('pk'))
+
+
+def family_parts(transfer):
+    """All parts of a split transfer, whichever stages the viewer sees: the bank shows their sum."""
+    return PendingTransfer._base_manager.filter(
+        family=transfer.family, enrollment__student__school_id=transfer.enrollment.student.school_id)
 
 
 @transaction.atomic
 def confirm(transfer, user):
-    """The money is in the account: record it as a payment dated the day it was sent. Returns the payment."""
-    transfer = _locked(transfer)
-    if transfer.payment_id:  # a second click, or a retry after a lost reply
-        return transfer.payment
-    if transfer.decided_at:
+    """The money is in the account: record it as payments dated the day it was sent. Returns them."""
+    parts = _locked(transfer)
+    if all(t.payment_id for t in parts):  # a second click, or a retry after a lost reply
+        return [t.payment for t in parts]
+    if any(t.decided_at for t in parts):
         raise ValidationError({'error': 'سُجّل أن هذا التحويل لم يصل. إن وصل بعد ذلك فسجّله دفعة من ملف الطالب.'})
+    payments = [_pay(t, user) for t in parts]
+    if transfer.family:
+        Payment.objects.filter(pk__in=[p.pk for p in payments]).update(family=transfer.family)
+    return payments
+
+
+def _pay(transfer, user):
+    if transfer.family:
+        services.refuse_above_owed(transfer.enrollment, transfer.amount)
     charge = transfer.charge
     if charge is not None and charge.amount - charge.discount <= services.charge_paid(charge):
         charge = None  # settled since by another payment: the oldest due takes this one
@@ -109,13 +132,14 @@ def reject(transfer, user, reason):
     reason = str(reason or '').strip()
     if not reason:
         raise ValidationError({'reason': 'اذكر السبب.'})
-    transfer = _locked(transfer)
-    if transfer.payment_id:
-        raise ValidationError({'error': f'أُكّد هذا التحويل من قبل بالإيصال رقم {transfer.payment.receipt.number}. '
-                                        'لإلغائه افتح الإيصال.'})
-    if not transfer.decided_at:
-        transfer.decided_at, transfer.decided_by, transfer.reject_reason = timezone.now(), user, reason[:300]
-        transfer.save(update_fields=['decided_at', 'decided_by', 'reject_reason'])
+    for part in _locked(transfer):
+        if part.payment_id:
+            raise ValidationError({'error': f'أُكّد هذا التحويل من قبل بالإيصال رقم {part.payment.receipt.number}. '
+                                            'لإلغائه افتح الإيصال.'})
+        if not part.decided_at:
+            part.decided_at, part.decided_by, part.reject_reason = timezone.now(), user, reason[:300]
+            part.save(update_fields=['decided_at', 'decided_by', 'reject_reason'])
+    transfer.refresh_from_db()
     return transfer
 
 
@@ -152,8 +176,10 @@ class PendingTransferViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None):
-        payment = confirm(self.get_object(), request.user)
-        return Response({'payment': PaymentSerializer(payment).data, 'receipt': ReceiptSerializer(payment.receipt).data})
+        transfer = self.get_object()
+        payment = confirm(transfer, request.user)[0]
+        return Response({'payment': PaymentSerializer(payment).data, 'receipt': ReceiptSerializer(payment.receipt).data,
+                         'family': transfer.family})
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):

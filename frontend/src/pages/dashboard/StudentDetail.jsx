@@ -415,7 +415,7 @@ function StudentDetail() {
 
                 {/* Sidebar */}
                 <div className="space-y-6 print:hidden">
-                    {canSeeFinance && <FamilyPanel studentId={student.id} />}
+                    {canSeeFinance && <FamilyPanel studentId={student.id} onHeld={() => handlePaymentSuccess({})} />}
                     {canEditStudent && <PortalAccessCard studentId={student.id} studentName={student.name} />}
 
                     <section className="border-y border-gray-200 py-3">

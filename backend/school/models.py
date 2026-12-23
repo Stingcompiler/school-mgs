@@ -614,6 +614,8 @@ class Payment(models.Model):
     # The cashier's key for one attempt: repeated after a lost reply, it finds
     # this payment instead of recording the money twice.
     attempt = models.UUIDField(null=True, blank=True, editable=False)
+    # Shared by the payments one sum was split into for brothers and sisters (families.py).
+    family = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     # A voided payment stays on record with its numbered receipt; its
     # allocations are released (kept here as they were) so the charges
     # are owed again, and it no longer counts as collected.
@@ -708,6 +710,7 @@ class PendingTransfer(models.Model):
     notes = models.CharField(max_length=300, blank=True)
     sent_on = models.DateField(default=timezone.localdate)
     attempt = models.UUIDField(null=True, blank=True, editable=False)  # as Payment.attempt
+    family = models.UUIDField(null=True, blank=True, editable=False, db_index=True)  # as Payment.family
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
     )

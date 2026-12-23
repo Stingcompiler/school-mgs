@@ -266,6 +266,20 @@ class ApiService {
     }
 
     /** Siblings (same parent phone) with what each owes this year. */
+    /** What a student and their brothers and sisters owe, year by year. */
+    getFamilyOwing(studentId) {
+        return this.request(`/family-payments/?student=${studentId}`);
+    }
+
+    /** One sum for several students: a receipt each, or one waiting transfer (arrived: false). */
+    payForFamily(data) {
+        return this.request('/family-payments/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    getFamilyReceipts(key) {
+        return this.request(`/family-payments/${key}/`);
+    }
+
     getStudentFamily(id) {
         return this.request(`/students/${id}/family/`);
     }
