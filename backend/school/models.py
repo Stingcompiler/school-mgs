@@ -1145,6 +1145,8 @@ class Employee(SchoolOwned):
     job_title = models.CharField(max_length=100, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    # For those paid by the lesson, alone or beside a base salary.
+    lesson_rate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     # The stage whose report their salary counts in; empty: the whole school.
     stage = models.ForeignKey('Stage', null=True, blank=True, on_delete=models.PROTECT, related_name='employees')
     hired_on = models.DateField(null=True, blank=True)
@@ -1283,8 +1285,8 @@ class CashCount(SchoolOwned):
 class PayrollRun(SchoolOwned):
     """
     Salaries of one month. Draft lines can be edited; an admin approves;
-    then it is marked paid. Only approved and paid runs count toward
-    advance repayments and the financial summary.
+    then it is paid, whole or in parts (SalaryPayment), and becomes `paid`
+    once nothing is owed. Approved and paid runs count toward advance repayments.
     """
 
     STATUS_DRAFT = 'draft'
@@ -1326,6 +1328,8 @@ class PayrollLine(models.Model):
     run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name='lines')
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='payroll_lines')
     base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    lessons = models.PositiveSmallIntegerField(default=0)
+    lesson_rate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     allowances = models.DecimalField(max_digits=12, decimal_places=2, default=0,
                                      validators=[MinValueValidator(Decimal('0'))])
     deductions = models.DecimalField(max_digits=12, decimal_places=2, default=0,
@@ -1339,8 +1343,33 @@ class PayrollLine(models.Model):
         unique_together = ['run', 'employee']
 
     @property
+    def lesson_pay(self):
+        return self.lessons * self.lesson_rate
+
+    @property
     def net(self):
-        return self.base_salary + self.allowances - self.deductions - self.advance_deduction
+        return self.base_salary + self.lesson_pay + self.allowances - self.deductions - self.advance_deduction
+
+
+class SalaryPayment(models.Model):
+    """An amount handed to an employee of one month's salary (salary_payments.py)."""
+
+    SCHOOL_PATH = 'line__run__school'
+    objects = SchoolScopedManager()
+
+    line = models.ForeignKey(PayrollLine, on_delete=models.PROTECT, related_name='payments')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    paid_on = models.DateField()
+    method = models.CharField(max_length=20, choices=Payment.METHODS, default='cash')
+    attempt = models.UUIDField(null=True, blank=True, db_index=True)  # shared by the amounts of one press
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ['-paid_on', '-id']
 
 
 # ------------------------------------------------------------ platform / SaaS
@@ -1899,5 +1928,6 @@ for _model, _scope in {
     Employee: _by_path('stage'),
     SalaryAdvance: _by_path('employee__stage'),
     PayrollLine: _by_path('employee__stage'),
+    SalaryPayment: _by_path('line__employee__stage'),
 }.items():
     _model.scope_to_stages = _scope

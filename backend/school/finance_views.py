@@ -12,9 +12,9 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import exports, payroll as svc
+from . import exports, payroll as svc, salary_payments
 from .models import (
-    AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance, Stage,
+    AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance, SalaryPayment, Stage,
 )
 from .permissions import ADMIN, FINANCE, RolePermission
 from .serializers import money, unique_in_school
@@ -100,7 +100,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'stage', 'stage_name', 'hired_on', 'is_active',
+        fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'lesson_rate', 'stage', 'stage_name', 'hired_on', 'is_active',
                   'notes', 'advance_balance']
 
     def get_advance_balance(self, obj):
@@ -109,6 +109,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data['base_salary'] = money(obj.base_salary)
+        data['lesson_rate'] = money(obj.lesson_rate)
         return data
 
 
@@ -146,21 +147,23 @@ class PayrollLineSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PayrollLine
-        fields = ['id', 'employee', 'employee_name', 'job_title', 'base_salary', 'allowances', 'deductions',
+        fields = ['id', 'employee', 'employee_name', 'job_title', 'base_salary', 'lessons', 'lesson_rate', 'allowances', 'deductions',
                   'advance_deduction', 'notes']
         read_only_fields = ['id', 'employee']
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
-        for f in ('base_salary', 'allowances', 'deductions', 'advance_deduction'):
+        for f in ('base_salary', 'lesson_rate', 'lesson_pay', 'allowances', 'deductions', 'advance_deduction'):
             data[f] = money(getattr(obj, f))
         data['net'] = money(obj.net)
+        data['paid'] = money(salary_payments.paid(obj))
+        data['owed'] = money(salary_payments.owed(obj))
         data['advance_balance'] = money(svc.advance_balance(obj.employee, exclude_run=obj.run))
         return data
 
 
 class PayrollRunSerializer(serializers.ModelSerializer):
-    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    status_display = serializers.SerializerMethodField()
     paid_method_display = serializers.CharField(source='get_paid_method_display', read_only=True)
     totals = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
@@ -172,6 +175,10 @@ class PayrollRunSerializer(serializers.ModelSerializer):
                   'approved_by_name', 'approved_at', 'paid_by_name', 'paid_on', 'paid_method',
                   'paid_method_display']
         read_only_fields = fields
+
+    def get_status_display(self, obj):
+        part = obj.status == PayrollRun.STATUS_APPROVED and any(salary_payments.paid(l) for l in obj.lines.all())
+        return 'مصروف جزئياً' if part else obj.get_status_display()
 
     def get_totals(self, obj):
         return {k: money(v) if k != 'employees' else v for k, v in svc.run_totals(obj).items()}
@@ -280,12 +287,12 @@ class SalaryAdvanceViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixin
 class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                         mixins.DestroyModelMixin, viewsets.GenericViewSet):
     permission_classes = [RolePermission]
-    role_map = {'approve': (ADMIN,), 'reopen': (ADMIN,), 'destroy': (ADMIN,), '*': MONEY_ROLES}
+    role_map = {'approve': (ADMIN,), 'reopen': (ADMIN,), 'destroy': (ADMIN,), 'void_payment': (ADMIN,), '*': MONEY_ROLES}
     school_wide = True
     serializer_class = PayrollRunSerializer
 
     def get_queryset(self):
-        return PayrollRun.objects.select_related('approved_by', 'paid_by').prefetch_related('lines')
+        return PayrollRun.objects.select_related('approved_by', 'paid_by').prefetch_related('lines__payments')
 
     def create(self, request, *args, **kwargs):
         try:
@@ -297,15 +304,22 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
     def retrieve(self, request, *args, **kwargs):
         run = self.get_object()
-        lines = run.lines.select_related('employee').prefetch_related('employee__advances')
+        lines = run.lines.select_related('employee').prefetch_related('employee__advances', 'payments')
+        earlier = salary_payments.arrears(before=run)
         data = PayrollRunSerializer(run).data
-        data['lines'] = PayrollLineSerializer(lines, many=True).data
+        data['lines'] = [
+            {**row, 'arrears': money(earlier[row['employee']]['total']) if row['employee'] in earlier else None}
+            for row in PayrollLineSerializer(lines, many=True).data]
+        payments = SalaryPayment.objects.filter(line__run=run).select_related('line__employee', 'created_by')
+        data['payments'] = salary_payments.SalaryPaymentSerializer(payments, many=True).data
         return Response(data)
 
     def destroy(self, request, *args, **kwargs):
         run = self.get_object()
         if run.status != PayrollRun.STATUS_DRAFT:
             raise ValidationError('لا يُحذف إلا كشف في حالة مسودة.')
+        if SalaryPayment.objects.filter(line__run=run).exists():
+            raise ValidationError('في هذا الكشف صرف مسجّل ثم أُلغي، فيبقى محفوظاً. عدّل مبالغه بدل حذفه.')
         run.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -347,16 +361,22 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
     @action(detail=True, methods=['post'])
     def pay(self, request, pk=None):
-        paid_on = request.data.get('paid_on')
-        if paid_on:
-            try:
-                paid_on = datetime.date.fromisoformat(paid_on)
-            except ValueError:
-                raise ValidationError({'paid_on': 'تاريخ غير صالح.'})
-            if paid_on > timezone.localdate():
-                raise ValidationError({'paid_on': 'تاريخ الصرف لا يكون بعد اليوم.'})
-        run = svc.mark_paid(self.get_object(), request.user, paid_on, request.data.get('method') or 'cash')
-        return Response(PayrollRunSerializer(run).data)
+        """`amounts` ([{line, amount}]) for part of the salaries; without it everyone gets what is left."""
+        data = salary_payments.PayInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return self._state(salary_payments.pay(self.get_object(), request.user, **data.validated_data))
+
+    @action(detail=True, methods=['post'], url_path=r'payments/(?P<payment_id>\d+)/void')
+    def void_payment(self, request, pk=None, payment_id=None):
+        return self._state(salary_payments.void(self.get_object(), payment_id, request.user, request.data.get('reason')))
+
+    @action(detail=False)
+    def arrears(self, request):
+        people = sorted(salary_payments.arrears().values(), key=lambda p: -p['total'])
+        return Response([{**p, 'total': money(p['total'])} for p in people])
+
+    def _state(self, run):
+        return Response(PayrollRunSerializer(self.get_queryset().get(pk=run.pk)).data)
 
 
 class StageReportView(views.APIView):

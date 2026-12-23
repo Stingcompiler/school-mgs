@@ -9,7 +9,7 @@ import { today, btn, Card, useStageOptions, StageSelect } from './ui';
 
 // -------------------------------------------------------------- employees
 
-const emptyEmployee = () => ({ name: '', job_title: '', phone: '', base_salary: '', hired_on: '', stage: '' });
+const emptyEmployee = () => ({ name: '', job_title: '', phone: '', base_salary: '', lesson_rate: '', hired_on: '', stage: '' });
 
 export function EmployeesTab({ notify }) {
     const { hasRole } = useAuth();
@@ -66,24 +66,26 @@ export function EmployeesTab({ notify }) {
 
     const addEmployee = async (e) => {
         e.preventDefault();
-        const salary = amountOrWarn(form.base_salary, 'الراتب');
-        if (salary === null) return;
+        const salary = amountOrWarn(form.base_salary || '0', 'الراتب');
+        const rate = salary === null ? null : amountOrWarn(form.lesson_rate || '0', 'أجر الحصة');
+        if (rate === null) return;
+        if (!salary && !rate) { notify('error', 'اكتب الراتب الأساسي أو أجر الحصة.'); return; }
         const ok = await run(() => api.saveEmployee({
-            ...form, base_salary: salary, hired_on: form.hired_on || null,
+            ...form, base_salary: salary, lesson_rate: rate, hired_on: form.hired_on || null,
             stage: form.stage ? Number(form.stage) : null,
         }), 'تمت إضافة الموظف');
         if (ok) setForm(emptyEmployee());
     };
 
-    const editSalary = (emp) => {
-        const value = window.prompt(`الراتب الأساسي الجديد لـ ${emp.name} (يُطبّق على الكشوف القادمة):`, Number(emp.base_salary));
+    const editSalary = (emp, field = 'base_salary', label = 'الراتب الأساسي الجديد') => {
+        const value = window.prompt(`${label} لـ ${emp.name} (يُطبّق على الكشوف القادمة):`, Number(emp[field]));
         if (value === null || value === '') return;
         const salary = parseNumber(value);
         if (Number.isNaN(salary) || salary < 0) {
-            notify('error', 'اكتب الراتب بالأرقام.');
+            notify('error', 'اكتب المبلغ بالأرقام.');
             return;
         }
-        run(() => api.saveEmployee({ id: emp.id, base_salary: salary }), 'تم تعديل الراتب');
+        run(() => api.saveEmployee({ id: emp.id, [field]: salary }), 'حُفظ المبلغ');
     };
 
     const addAdvance = async (e) => {
@@ -128,6 +130,7 @@ export function EmployeesTab({ notify }) {
                                     </td>
                                     <td className="py-2">
                                         <button data-write onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
+                                        <button data-write onClick={() => editSalary(emp, 'lesson_rate', 'أجر الحصة الجديد')} className="block text-xs text-gray-600 hover:underline">{Number(emp.lesson_rate) > 0 ? `+ ${formatMoney(emp.lesson_rate)} للحصة` : 'أجر بالحصة'}</button>
                                     </td>
                                     <td className={`py-2 ${Number(emp.advance_balance) > 0 ? 'text-amber-700 font-medium' : ''}`}>{formatMoney(emp.advance_balance)}</td>
                                     <td className="py-2 text-left">
@@ -152,13 +155,16 @@ export function EmployeesTab({ notify }) {
                         <input value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} placeholder="معلم رياضيات" className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">الهاتف
-                        <input value={form.phone} inputMode="tel" dir="ltr" onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} dir="ltr" />
+                        <input value={form.phone} inputMode="tel" dir="ltr" onChange={(e) => setForm({ ...form, phone: e.target.value })} className={smallInputClass} />
                     </label>
                     <label className="text-sm text-gray-600">المرحلة
                         <StageSelect value={form.stage} stages={stages} onChange={(v) => setForm({ ...form, stage: v })} />
                     </label>
                     <label className="text-sm text-gray-600">الراتب الأساسي
-                        <input type="text" inputMode="decimal" min="0" required value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
+                        <input type="text" inputMode="decimal" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className={smallInputClass} />
+                    </label>
+                    <label className="text-sm text-gray-600">أجر الحصة
+                        <input type="text" inputMode="decimal" value={form.lesson_rate} onChange={(e) => setForm({ ...form, lesson_rate: e.target.value })} placeholder="لمن يُحسب بالحصة" className={smallInputClass} />
                     </label>
                     <button type="submit" disabled={saving} className={`${btn} bg-primary-700 text-white disabled:opacity-50`}><Plus className="w-4 h-4" /> موظف</button>
                 </form>
