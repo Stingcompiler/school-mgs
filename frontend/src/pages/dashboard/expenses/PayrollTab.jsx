@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import { MONTHS, PAYROLL_STATUS_STYLES, errorText, formatMoney, monthLabel, smallInputClass } from '../../../lib/format';
+import Arrears from '../payroll/Arrears';
 import { btn, Card } from './ui';
 
 // ---------------------------------------------------------------- payroll
@@ -33,6 +34,8 @@ export function PayrollTab({ notify }) {
     };
 
     return (
+        <div className="space-y-6">
+        <Arrears />
         <Card title="كشوف الرواتب">
             <form onSubmit={create} className="flex flex-wrap gap-3 items-end mb-4">
                 <label className="text-sm text-gray-600">الشهر
@@ -74,5 +77,6 @@ export function PayrollTab({ notify }) {
                 </div>
             )}
         </Card>
+        </div>
     );
 }

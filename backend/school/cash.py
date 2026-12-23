@@ -13,7 +13,7 @@ and a pound in the box are not worth the same.
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
@@ -22,7 +22,7 @@ from rest_framework.response import Response
 
 from . import exports
 from .finance_views import user_name
-from .models import CashCount, CashMove, ExamRemittance, Expense, Payment, PayrollLine, PayrollRun, SalaryAdvance, School
+from .models import CashCount, CashMove, ExamRemittance, Expense, Payment, SalaryAdvance, SalaryPayment, School
 from .permissions import ADMIN, FINANCE, RolePermission
 from .section_views import _get
 from .serializers import money
@@ -47,9 +47,7 @@ def book():
             'transfers': _sum(payments.exclude(method='cash')),
             'expenses': _sum(Expense.objects.filter(voided_at__isnull=True, method='cash')),
             'advances': _sum(SalaryAdvance.objects.filter(method='cash')),
-            'salaries': _sum(
-                PayrollLine.objects.filter(run__status=PayrollRun.STATUS_PAID, run__paid_method='cash'),
-                F('base_salary') + F('allowances') - F('deductions') - F('advance_deduction')),
+            'salaries': _sum(SalaryPayment.objects.filter(voided_at__isnull=True, method='cash')),
             'exam_fees': _sum(ExamRemittance.objects.filter(voided_at__isnull=True, method='cash')),
             'moved_in': _sum(moves.filter(kind__in=CashMove.IN)),
             'moved_out': _sum(moves.exclude(kind__in=CashMove.IN)),

@@ -4,13 +4,17 @@ import { ArrowRight, CheckCircle2, Banknote, Printer, Undo2, Trash2, Plus } from
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import LoadError from '../../components/common/LoadError';
-import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PaySalaries from './payroll/PaySalaries';
+import PaymentsList from './payroll/PaymentsList';
 import {
-    PAYMENT_METHODS, PAYROLL_STATUS_STYLES, countOf, errorText, formatDate, formatMoney, khartoumToday, monthLabel, parseNumber, smallInputClass,
+    PAYROLL_STATUS_STYLES, errorText, formatDate, formatMoney, monthLabel, parseNumber,
 } from '../../lib/format';
 
-const FIELDS = [
+// The lesson columns show only when someone in the sheet is paid by the lesson.
+const ALL_FIELDS = [
     { key: 'base_salary', label: 'الأساسي' },
+    { key: 'lessons', label: 'الحصص', lesson: true, plain: true },
+    { key: 'lesson_rate', label: 'أجر الحصة', lesson: true },
     { key: 'allowances', label: 'بدلات وحوافز' },
     { key: 'deductions', label: 'خصومات' },
     { key: 'advance_deduction', label: 'خصم سلفة' },
@@ -27,7 +31,7 @@ function PayrollRun() {
     const [addId, setAddId] = useState('');
     const [toast, setToast] = useState(null);
     const [loadError, setLoadError] = useState('');
-    const [paying, setPaying] = useState(null);  // { method, paid_on } while the pay dialog is open
+    const [paying, setPaying] = useState(false);
 
     const notify = (type, message) => {
         setToast({ type, message });
@@ -57,6 +61,11 @@ function PayrollRun() {
     }
 
     const draft = run.status === 'draft';
+    const byLesson = run.lines.some((l) => Number(l.lesson_rate) > 0);
+    const FIELDS = ALL_FIELDS.filter((f) => byLesson || !f.lesson);
+    const gross = (l) => Number(l.base_salary) + Number(l.lesson_pay) + Number(l.allowances);
+    const owed = Number(run.totals.net) - Number(run.totals.paid);
+    const inParts = run.status === 'approved' && Number(run.totals.paid) > 0;
     const title = `كشف رواتب ${monthLabel(run.year, run.month)}`;
 
     const saveField = async (line, key, value) => {
@@ -84,12 +93,15 @@ function PayrollRun() {
         }
     };
 
-    // The whole month's net is recorded at once: method and date are chosen,
-    // not typed, so a slip cannot record the wrong one.
-    const pay = () => setPaying({ method: 'cash', paid_on: khartoumToday() });
-    const confirmPay = async () => {
-        await act('pay', paying, 'سُجّل صرف الرواتب');
-        setPaying(null);
+    const recordPay = async (data) => {
+        const now = await api.payrollAction(id, 'pay', data);
+        notify('success', now.status === 'paid' ? 'سُجّل الصرف، واكتمل كشف الشهر' : 'سُجّل الصرف، والباقي متأخرات');
+        load();
+    };
+    const voidPayment = async (payment, reason) => {
+        await api.payrollAction(id, `payments/${payment}/void`, { reason });
+        notify('success', 'أُلغي الصرف');
+        load();
     };
 
     const removeLine = async (line) => {
@@ -127,35 +139,7 @@ function PayrollRun() {
 
     return (
         <div className="space-y-6">
-            <ConfirmDialog
-                isOpen={!!paying}
-                onClose={() => setPaying(null)}
-                onConfirm={confirmPay}
-                title="تسجيل صرف الرواتب"
-                message={`صافي ${title}: ${formatMoney(run.totals.net)} ج.س لـ ${countOf(run.lines.length, ['موظف واحد', 'موظفَين', 'موظفين', 'موظفاً'])}. بعد التسجيل يُقفل الكشف.`}
-                confirmLabel={`تسجيل صرف ${formatMoney(run.totals.net)} ج.س`}
-            >
-                {paying && (
-                    <div className="space-y-3">
-                        <fieldset>
-                            <legend className="block text-gray-700 font-medium mb-2">طريقة الصرف</legend>
-                            <div className="flex flex-wrap gap-2">
-                                {PAYMENT_METHODS.map((m) => (
-                                    <label key={m.value} className={`cursor-pointer rounded-xl px-3 py-2 text-sm ring-1 ${paying.method === m.value ? 'bg-primary-50 ring-primary-600 font-bold text-primary-800' : 'ring-gray-300 text-gray-700'}`}>
-                                        <input type="radio" name="pay-method" value={m.value} checked={paying.method === m.value}
-                                            onChange={() => setPaying({ ...paying, method: m.value })} className="sr-only" />
-                                        {m.label}
-                                    </label>
-                                ))}
-                            </div>
-                        </fieldset>
-                        <label className="block text-gray-700 font-medium">تاريخ الصرف
-                            <input type="date" value={paying.paid_on} onChange={(e) => setPaying({ ...paying, paid_on: e.target.value })}
-                                className={`${smallInputClass} mt-1`} />
-                        </label>
-                    </div>
-                )}
-            </ConfirmDialog>
+            <PaySalaries isOpen={paying} onClose={() => setPaying(false)} onPay={recordPay} title={title} lines={run.lines} />
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
 
             <div className="hidden print:block text-center">
@@ -175,7 +159,8 @@ function PayrollRun() {
                     <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${PAYROLL_STATUS_STYLES[run.status]}`}>{run.status_display}</span>
                     <p className="text-sm text-gray-600 mt-2">
                         {run.approved_by_name && `اعتمده ${run.approved_by_name} · `}
-                        {run.paid_on && `صُرف ${formatDate(run.paid_on)} (${run.paid_method_display}) بواسطة ${run.paid_by_name}`}
+                        {run.paid_on && `اكتمل صرفه ${formatDate(run.paid_on)}${run.paid_method_display && ` (${run.paid_method_display})`} بواسطة ${run.paid_by_name}`}
+                        {inParts && <b className="text-gray-800">صُرف {formatMoney(run.totals.paid)} وبقي {formatMoney(owed)} ج.س</b>}
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -185,11 +170,11 @@ function PayrollRun() {
                         </button>
                     )}
                     {run.status === 'approved' && (
-                        <button data-write onClick={pay} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => setPaying(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
                             <Banknote className="w-4 h-4" /> تسجيل الصرف
                         </button>
                     )}
-                    {isAdmin && run.status === 'approved' && (
+                    {isAdmin && run.status === 'approved' && !inParts && (
                         <button data-write onClick={() => act('reopen', {}, 'أُعيد الكشف لمسودة')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
                             <Undo2 className="w-4 h-4" /> إعادة لمسودة
                         </button>
@@ -207,7 +192,7 @@ function PayrollRun() {
 
             {draft && (
                 <div className="p-4 rounded-xl bg-blue-50 text-blue-800 text-sm print:hidden">
-                    عدّل المبالغ في الخانات ثم انتقل منها للحفظ. خصم السلفة مقترح من القسط الشهري ولا يتجاوز رصيد السلفة.
+                    عدّل المبالغ في الخانات ثم انتقل منها للحفظ. {byLesson && 'اكتب عدد حصص الشهر لمن يُحسب أجره بالحصة. '}خصم السلفة مقترح من القسط الشهري ولا يتجاوز رصيد السلفة.
                     {!isAdmin && ' يعتمد الكشفَ مديرُ النظام.'}
                 </div>
             )}
@@ -221,6 +206,8 @@ function PayrollRun() {
                             {FIELDS.map((f) => <th key={f.key} className="text-center font-medium p-3">{f.label}</th>)}
                             <th className="text-center font-medium p-3">الإجمالي</th>
                             <th className="text-center font-medium p-3">الصافي</th>
+                            {inParts && <th className="text-center font-medium p-3">المصروف</th>}
+                            {inParts && <th className="text-center font-medium p-3">المتبقي</th>}
                             <th className="text-center font-medium p-3 hidden print:table-cell">التوقيع</th>
                             {draft && <th className="w-10 print:hidden" />}
                         </tr>
@@ -233,6 +220,7 @@ function PayrollRun() {
                                     <div className="text-xs text-gray-600">
                                         {line.job_title}
                                         {Number(line.advance_balance) > 0 && <span className="text-amber-700"> · رصيد سلفة {formatMoney(line.advance_balance)}</span>}
+                                        {line.arrears && <span className="block text-red-700">متأخرات من أشهر سابقة {formatMoney(line.arrears)}</span>}
                                     </div>
                                 </td>
                                 {FIELDS.map((f) => (
@@ -249,11 +237,13 @@ function PayrollRun() {
                                                 aria-label={`${line.employee_name} — ${f.label}`}
                                                 className="w-28 px-2 py-1.5 text-center rounded-lg border border-gray-200 outline-none focus:ring-2 focus:ring-primary-500/30 print:border-0"
                                             />
-                                        ) : formatMoney(line[f.key])}
+                                        ) : f.plain ? line[f.key] : formatMoney(line[f.key])}
                                     </td>
                                 ))}
-                                <td className="p-3 text-center text-gray-800">{formatMoney(Number(line.base_salary) + Number(line.allowances))}</td>
+                                <td className="p-3 text-center text-gray-800">{formatMoney(gross(line))}</td>
                                 <td className="p-3 text-center font-bold text-gray-800">{formatMoney(line.net)}</td>
+                                {inParts && <td className="p-3 text-center text-gray-800">{formatMoney(line.paid)}</td>}
+                                {inParts && <td className={`p-3 text-center ${Number(line.owed) > 0 ? 'font-bold text-red-700' : 'text-gray-600'}`}>{formatMoney(line.owed)}</td>}
                                 <td className="p-3 hidden print:table-cell w-32" />
                                 {draft && (
                                     <td className="p-1 print:hidden">
@@ -268,15 +258,19 @@ function PayrollRun() {
                     <tfoot className="bg-gray-50 font-bold text-gray-800">
                         <tr>
                             <td className="sticky right-0 z-10 bg-gray-50 p-3 print:static">الإجمالي ({run.totals.employees})</td>
-                            {FIELDS.map((f) => <td key={f.key} className="p-3 text-center">{formatMoney(run.totals[f.key])}</td>)}
-                            <td className="p-3 text-center">{formatMoney(Number(run.totals.base_salary) + Number(run.totals.allowances))}</td>
+                            {FIELDS.map((f) => <td key={f.key} className="p-3 text-center">{f.lesson ? '' : formatMoney(run.totals[f.key])}</td>)}
+                            <td className="p-3 text-center">{formatMoney(gross(run.totals))}</td>
                             <td className="p-3 text-center">{formatMoney(run.totals.net)}</td>
+                            {inParts && <td className="p-3 text-center">{formatMoney(run.totals.paid)}</td>}
+                            {inParts && <td className="p-3 text-center">{formatMoney(owed)}</td>}
                             <td className="hidden print:table-cell" />
                             {draft && <td className="print:hidden" />}
                         </tr>
                     </tfoot>
                 </table>
             </div>
+
+            {run.payments.length > 0 && <PaymentsList payments={run.payments} canVoid={isAdmin} onVoid={voidPayment} />}
 
             {draft && missing.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3 print:hidden">

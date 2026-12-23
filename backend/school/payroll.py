@@ -12,10 +12,10 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from . import services
+from . import salary_payments, services
 from .models import (
     EXAM_FEE, Charge, Employee, Enrollment, ExamRemittance, Expense, Payment, PaymentAllocation, PayrollLine,
-    PayrollRun, SalaryAdvance, Stage,
+    PayrollRun, SalaryAdvance, SalaryPayment, Stage,
 )
 from .tenancy import current_stages, viewing_stages
 
@@ -67,7 +67,7 @@ def delete_advance(advance):
 
 def _line_for(run, employee):
     return PayrollLine(
-        run=run, employee=employee, base_salary=employee.base_salary,
+        run=run, employee=employee, base_salary=employee.base_salary, lesson_rate=employee.lesson_rate,
         advance_deduction=suggested_deduction(employee),
     )
 
@@ -107,7 +107,7 @@ def validate_line(line):
 def update_line(line, data):
     run = PayrollRun.objects.select_for_update().get(pk=line.run_id)
     _require_draft(run)
-    for field in ('base_salary', 'allowances', 'deductions', 'advance_deduction', 'notes'):
+    for field in ('base_salary', 'lessons', 'lesson_rate', 'allowances', 'deductions', 'advance_deduction', 'notes'):
         if field in data:
             setattr(line, field, data[field])
     validate_line(line)
@@ -130,6 +130,8 @@ def add_employee(run, employee):
 def remove_line(line):
     run = PayrollRun.objects.select_for_update().get(pk=line.run_id)
     _require_draft(run)
+    if line.payments.exists():  # voided ones: kept on record
+        raise ValidationError('سُجّل لهذا الموظف صرف ثم أُلغي، فلا يُزال من الكشف. اجعل راتبه صفراً إن لم يستحق شيئاً.')
     line.delete()
 
 
@@ -155,24 +157,11 @@ def reopen(run):
     run = PayrollRun.objects.select_for_update().get(pk=run.pk)
     if run.status != PayrollRun.STATUS_APPROVED:
         raise ValidationError('يُعاد للمسودة الكشف المعتمد غير المصروف فقط.')
+    if SalaryPayment.objects.filter(line__run=run, voided_at=None).exists():
+        raise ValidationError('صُرف جزء من هذا الكشف. ألغِ ما صُرف أولاً ثم أعده لمسودة.')
     run.status = PayrollRun.STATUS_DRAFT
     run.approved_by = None
     run.approved_at = None
-    run.save()
-    return run
-
-
-@transaction.atomic
-def mark_paid(run, user, paid_on=None, method='cash'):
-    run = PayrollRun.objects.select_for_update().get(pk=run.pk)
-    if run.status != PayrollRun.STATUS_APPROVED:
-        raise ValidationError('يُصرف الكشف بعد اعتماده.')
-    if method not in dict(Payment.METHODS):
-        raise ValidationError({'method': 'طريقة غير معروفة.'})
-    run.status = PayrollRun.STATUS_PAID
-    run.paid_by = user
-    run.paid_on = paid_on or timezone.localdate()
-    run.paid_method = method
     run.save()
     return run
 
@@ -182,10 +171,12 @@ def run_totals(run):
     return {
         'employees': len(lines),
         'base_salary': sum((l.base_salary for l in lines), ZERO),
+        'lesson_pay': sum((l.lesson_pay for l in lines), ZERO),
         'allowances': sum((l.allowances for l in lines), ZERO),
         'deductions': sum((l.deductions for l in lines), ZERO),
         'advance_deduction': sum((l.advance_deduction for l in lines), ZERO),
         'net': sum((l.net for l in lines), ZERO),
+        'paid': sum((salary_payments.paid(l) for l in lines), ZERO),
     }
 
 
@@ -194,8 +185,8 @@ def run_totals(run):
 def cash_summary(start, end):
     """
     Money in and out per month between two dates (inclusive), on a cash
-    basis: fee payments in; expenses, advances given and net salaries of
-    paid payrolls out. Salaries are counted in the month they were paid.
+    basis: fee payments in; expenses, advances given and salaries handed
+    over out. Salaries are counted in the month they were paid.
     Exam fees collected for the authority and handed on to it are apart.
     """
     months = defaultdict(lambda: {'income': ZERO, 'expenses': ZERO, 'salaries': ZERO, 'advances': ZERO})
@@ -224,8 +215,9 @@ def cash_summary(start, end):
             m=TruncMonth('given_on')).values('m').annotate(s=Sum('amount')):
         months[key(row['m'])]['advances'] += row['s']
 
-    for run in PayrollRun.objects.filter(status=PayrollRun.STATUS_PAID, paid_on__range=(start, end)):
-        months[key(run.paid_on)]['salaries'] += run_totals(run)['net']
+    for row in SalaryPayment.objects.filter(voided_at__isnull=True, paid_on__range=(start, end)).order_by().annotate(
+            m=TruncMonth('paid_on')).values('m').annotate(s=Sum('amount')):
+        months[key(row['m'])]['salaries'] += row['s']
 
     rows = []
     for month in sorted(months):
@@ -251,9 +243,8 @@ def _sum(qs, field='amount'):
     return qs.aggregate(s=Sum(field))['s'] or ZERO
 
 
-def _salaries(lines, start, end):
-    return sum((l.net for l in lines.filter(run__status=PayrollRun.STATUS_PAID, run__paid_on__range=(start, end))),
-               ZERO)
+def _salaries(start, end, **of):
+    return _sum(SalaryPayment.objects.filter(voided_at__isnull=True, paid_on__range=(start, end), **of))
 
 
 def _stage_figures(year, start, end):
@@ -266,7 +257,7 @@ def _stage_figures(year, start, end):
     payments = Payment.objects.filter(enrollment__academic_year=year, voided_at__isnull=True)
     collected = _sum(payments) - services.exam_part(payments)
     expenses = _sum(Expense.objects.filter(spent_on__range=(start, end), voided_at__isnull=True))
-    salaries = _salaries(PayrollLine.objects.all(), start, end)
+    salaries = _salaries(start, end)
     advances = _sum(SalaryAdvance.objects.filter(given_on__range=(start, end)))
     return {
         'students': enrollments.exclude(
@@ -295,7 +286,7 @@ def stage_report(year):
     if whole_school:
         expenses = _sum(Expense.objects.filter(stage__isnull=True, spent_on__range=(start, end),
                                                voided_at__isnull=True))
-        salaries = _salaries(PayrollLine.objects.filter(employee__stage__isnull=True), start, end)
+        salaries = _salaries(start, end, line__employee__stage__isnull=True)
         advances = _sum(SalaryAdvance.objects.filter(employee__stage__isnull=True, given_on__range=(start, end)))
         general = {'expenses': expenses, 'salaries': salaries, 'advances': advances,
                    'net': -(expenses + salaries + advances)}

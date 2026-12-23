@@ -879,6 +879,10 @@ class ApiService {
         return this.request('/payroll-runs/');
     }
 
+    getSalaryArrears() {
+        return this.request('/payroll-runs/arrears/');
+    }
+
     getPayrollRun(id) {
         return this.request(`/payroll-runs/${id}/`);
     }

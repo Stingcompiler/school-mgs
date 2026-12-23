@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, ChangeLog, PendingTransfer, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -5798,3 +5798,127 @@ class BankMatchTests(Fixture):
         nile = APIClient()
         nile.force_authenticate(User.objects.get(username='nile_admin'))
         self.assertEqual(self.found(*rows, client=nile), {})
+
+
+class SalaryPaymentTests(Fixture):
+    """Salaries paid in parts, what is still owed, and pay by the lesson."""
+
+    def setUp(self):
+        super().setUp()
+        self.ahmed = Employee.objects.create(name='أحمد', base_salary=200000)
+        self.huda = Employee.objects.create(name='هدى', base_salary=100000)
+        self.finance = self.make_user(StaffProfile.ROLE_FINANCE)[1]
+
+    def approved(self, month):
+        run = self.finance.post('/api/payroll-runs/', {'year': 2025, 'month': month}, format='json').data['id']
+        self.assertEqual(self.client.post(f'/api/payroll-runs/{run}/approve/').status_code, 200)
+        return run
+
+    def sheet(self, run):
+        data = self.finance.get(f'/api/payroll-runs/{run}/').data
+        return data, {l['employee_name']: l for l in data['lines']}
+
+    def pay(self, run, amounts=None, client=None, **extra):
+        if amounts is not None:
+            lines = self.sheet(run)[1]
+            extra['amounts'] = [{'line': lines[name]['id'], 'amount': amount} for name, amount in amounts.items()]
+        return (client or self.finance).post(f'/api/payroll-runs/{run}/pay/', extra, format='json')
+
+    def test_paid_in_parts_until_nothing_is_owed(self):
+        run = self.approved(9)
+        res = self.pay(run, {'أحمد': 120000}, paid_on='2025-09-30')
+        self.assertEqual((res.status_code, res.data['status'], res.data['status_display'], res.data['totals']['paid']),
+                         (200, 'approved', 'مصروف جزئياً', '120000.00'))
+        self.assertEqual(self.pay(run, {'أحمد': 80001}).status_code, 400)
+        self.assertEqual(self.pay(run, {'أحمد': 0}).status_code, 400)
+        self.assertEqual(self.pay(run, {}).status_code, 400)
+        res = self.pay(run, paid_on='2025-10-12', method='bankak')  # everyone's rest
+        self.assertEqual((res.data['status'], res.data['paid_on'], res.data['paid_method']), ('paid', '2025-10-12', ''))
+        data, lines = self.sheet(run)
+        self.assertEqual({(p['employee_name'], p['amount']) for p in data['payments']},
+                         {('أحمد', '120000.00'), ('أحمد', '80000.00'), ('هدى', '100000.00')})
+        self.assertEqual(lines['أحمد']['owed'], '0.00')
+        self.assertEqual(self.pay(run).status_code, 400)
+        # The reports count each part in its own month.
+        months = {m['month']: m['salaries'] for m in self.finance.get(f'/api/reports/cash-summary/?year={self.y1.pk}').data['months']}
+        self.assertEqual(months, {'2025-09': '120000.00', '2025-10': '180000.00'})
+
+    def test_the_same_press_twice_pays_once(self):
+        run, key = self.approved(9), str(uuid.uuid4())
+        for _ in range(2):
+            self.assertEqual(self.pay(run, {'هدى': 40000}, attempt=key).status_code, 200)
+        self.assertEqual(self.sheet(run)[1]['هدى']['owed'], '60000.00')
+
+    def test_arrears_carry_to_the_next_months(self):
+        first, second = self.approved(9), self.approved(10)
+        self.pay(first, {'أحمد': 150000, 'هدى': 100000})
+        self.pay(second, {'هدى': 30000})
+        self.assertEqual([(p['name'], p['total'], [m['month'] for m in p['months']])
+                          for p in self.finance.get('/api/payroll-runs/arrears/').data],
+                         [('أحمد', '250000.00', [9, 10]), ('هدى', '70000.00', [10])])
+        self.assertEqual({n: l['arrears'] for n, l in self.sheet(second)[1].items()}, {'أحمد': '50000.00', 'هدى': None})
+        self.assertIsNone(self.sheet(first)[1]['أحمد']['arrears'])
+
+    def test_voiding_opens_the_month_again(self):
+        run = self.approved(9)
+        self.pay(run)
+        payment = next(p for p in self.sheet(run)[0]['payments'] if p['employee_name'] == 'هدى')
+        url = f'/api/payroll-runs/{run}/payments/{payment["id"]}/void/'
+        self.assertEqual(self.finance.post(url, {'reason': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 400)
+        res = self.client.post(url, {'reason': 'لم تستلم'}, format='json')
+        self.assertEqual((res.status_code, res.data['status'], res.data['paid_on']), (200, 'approved', None))
+        self.assertEqual(self.client.post(url, {'reason': 'مرة أخرى'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f'/api/payroll-runs/{run}/reopen/').status_code, 400)  # Ahmed was paid
+        other = next(p for p in self.sheet(run)[0]['payments'] if not p['voided_at'])
+        self.client.post(f'/api/payroll-runs/{run}/payments/{other["id"]}/void/', {'reason': 'خطأ'}, format='json')
+        self.assertEqual(self.client.post(f'/api/payroll-runs/{run}/reopen/').status_code, 200)
+        # What was recorded and taken back stays on record.
+        line = self.sheet(run)[1]['هدى']['id']
+        self.assertEqual(self.client.delete(f'/api/payroll-runs/{run}/lines/{line}/').status_code, 400)
+        self.assertEqual(self.client.delete(f'/api/payroll-runs/{run}/').status_code, 400)
+
+    def test_cash_box_counts_cash_parts_only(self):
+        self.finance.post('/api/cash/count/', {'counted': 500000, 'expected': None}, format='json')
+        run = self.approved(9)
+        self.pay(run, {'أحمد': 50000})
+        self.pay(run, {'هدى': 60000}, method='bankak')
+        self.assertEqual(self.finance.get('/api/cash/').data['expected'], '450000.00')
+
+    def test_pay_by_the_lesson(self):
+        res = self.finance.post('/api/employees/', {'name': 'منى', 'base_salary': 0, 'lesson_rate': 2500}, format='json')
+        self.assertEqual((res.status_code, res.data['lesson_rate']), (201, '2500.00'))
+        run = self.finance.post('/api/payroll-runs/', {'year': 2025, 'month': 9}, format='json').data['id']
+        mona = self.sheet(run)[1]['منى']
+        self.assertEqual((mona['lessons'], mona['lesson_rate'], mona['net']), (0, '2500.00', '0.00'))
+        url = f'/api/payroll-runs/{run}/lines/{mona["id"]}/'
+        self.assertEqual(self.finance.patch(url, {'lessons': -1}, format='json').status_code, 400)
+        res = self.finance.patch(url, {'lessons': 42, 'deductions': 5000}, format='json')
+        self.assertEqual((res.data['lesson_pay'], res.data['net']), ('105000.00', '100000.00'))
+        self.assertEqual(self.sheet(run)[0]['totals']['lesson_pay'], '105000.00')
+        Employee.objects.filter(name='منى').update(lesson_rate=9000)  # a new rate leaves this month as it was
+        self.assertEqual(self.sheet(run)[1]['منى']['net'], '100000.00')
+
+    def test_a_line_of_another_run_or_school_is_refused(self):
+        first, second = self.approved(9), self.approved(10)
+        line = self.sheet(second)[1]['أحمد']['id']
+        self.assertEqual(self.finance.post(f'/api/payroll-runs/{first}/pay/', {'amounts': [{'line': line, 'amount': 5}]}, format='json').status_code, 400)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(self.pay(first, client=nile).status_code, 404)
+        self.assertEqual(nile.get('/api/payroll-runs/arrears/').data, [])
+
+    def test_months_paid_before_this_keep_their_figures(self):
+        from importlib import import_module
+        from django.apps import apps
+        run = PayrollRun.objects.create(year=2025, month=8, status='paid', paid_on='2025-08-31', paid_method='cash')
+        run.lines.create(employee=self.ahmed, base_salary=200000, allowances=5000, deductions=1000)
+        run.lines.create(employee=self.huda, base_salary=0)
+        fill = import_module('school.migrations.0062_past_salary_payments').fill
+        fill(apps, None)
+        fill(apps, None)
+        self.assertEqual([(str(p.amount), str(p.paid_on), p.method) for p in SalaryPayment.objects.all()],
+                         [('204000.00', '2025-08-31', 'cash')])
+        self.assertEqual(self.sheet(run.pk)[1]['أحمد']['owed'], '0.00')
