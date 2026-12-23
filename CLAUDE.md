@@ -16,7 +16,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `timetable.py` (weekly timetable, absent teachers and who covers their lessons), `transport.py` (bus routes, riders and the month's charge), `certificates.py` (certificate exam candidates), `school_statistics.py` (the year's figures by grade, gender and age), `letters.py` (transfer certificates and enrolment letters), `verify.py` (the public check of a letter by its code), `family_messages.py`, `announcements.py` (the school's news to families), `changes.py` (the log of who changed fees, discounts and student details), `offline.py` (fees taken without a connection: the list a device keeps), `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and
   `operator_auth.py` (the platform operator), `exports.py` (Excel files of the
-  lists), `student_import.py` (adding students from an Excel file), `tenancy.py`, `permissions.py`.
+  lists), `school_setup.py` (the new owner's guide), `student_import.py` (adding students from an Excel file), `tenancy.py`, `permissions.py`.
 - `frontend/` — React + Vite + Tailwind 3.
   - `src/site/` public website (a school's own page: one file per layout in
     `site/schoolPage/`, listed in `lib/schoolLayouts.js`), `src/pages/dashboard/` school dashboard,

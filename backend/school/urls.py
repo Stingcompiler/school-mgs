@@ -48,6 +48,7 @@ from .request_views import (
 from .changes import ChangeLogViewSet
 from .offline import OfflineViewSet
 from .verify import VerifyLetterView
+from .school_setup import SchoolSetupView
 from .announcements import AnnouncementViewSet, PortalAnnouncementsView
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
@@ -128,6 +129,7 @@ urlpatterns = [
     path('portal/receipts/<int:receipt_id>/', PortalReceiptView.as_view(), name='portal-receipt'),
     path('portal/students/<int:student_id>/results/', PortalResultsView.as_view(), name='portal-results'),
     path('portal/students/<int:student_id>/timetable/', PortalTimetableView.as_view(), name='portal-timetable'),
+    path('setup/', SchoolSetupView.as_view(), name='school-setup'),
     path('late-joiners/', LateJoinersView.as_view(), name='late-joiners'),
     path('portal-settings/', PortalSettingsView.as_view(), name='portal-settings'),
     path('portal/conversations/', fm.PortalConversationsView.as_view(), name='portal-conversations'),

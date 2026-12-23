@@ -526,6 +526,15 @@ class ApiService {
     }
 
     // Settings: academic years, grades, fee plans, staff users
+    getSetup() {
+        return this.request('/setup/');
+    }
+
+    /** {step, done} or {hidden}: the owner's marks on the start guide. */
+    updateSetup(data) {
+        return this.request('/setup/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
     getAcademicYears() {
         return this.request('/academic-years/');
     }

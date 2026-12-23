@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { errorText, formatMoney, formatDateTime } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
 import MyClasses from './home/MyClasses';
+import SetupGuide from './home/SetupGuide';
 import MySchools from './home/MySchools';
 import { RecentPayments, TopArrears } from './home/Payments';
 
@@ -116,11 +117,12 @@ function DashboardHome() {
                 </p>
                 {stats && !stats.academic_year && (
                     <p className="mt-2 p-3 rounded-xl bg-amber-50 text-amber-800 text-sm">
-                        لم يُحدّد العام الدراسي الحالي.{isOwner && <Link className="ms-2 underline" to="/dashboard/settings">إعدادات الأعوام</Link>}
+                        لم يُحدّد العام الدراسي الحالي.{isOwner && <Link className="ms-2 underline" to="/dashboard/settings?tab=years">إعدادات الأعوام</Link>}
                     </p>
                 )}
             </div>
 
+            {isOwner && <SetupGuide />}
             {isTeacher && <MyClasses />}
             {(isAcademic || (isOwner && stats?.exams?.submitted > 0)) && (
                 <section>
