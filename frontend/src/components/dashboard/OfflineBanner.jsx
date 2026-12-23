@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CloudOff, RefreshCw } from 'lucide-react';
 import api from '../../api';
-import { OFFLINE_EVENT, discard, flush, offlineState, retry } from '../../lib/offline';
+import { useAuth } from '../../context/AuthContext';
+import useOffline from '../common/useOffline';
+import { discard, flush, retry } from '../../lib/offline';
+import { isMoney } from '../../lib/slips';
 import { LOCALE } from '../../lib/format';
 
 const timeOf = (at) => new Date(at).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
@@ -13,21 +16,20 @@ function Where({ item }) {
     return item.link ? <Link to={item.link} className="font-bold underline">{item.label}</Link> : <b>{item.label}</b>;
 }
 
-const nounOf = (item) => (item.endpoint.startsWith('/attendance/') ? 'حضور' : 'درجات');
+const nounOf = (item) => (isMoney(item) ? 'دفعة' : item.endpoint.startsWith('/attendance/') ? 'حضور' : 'درجات');
 
 /** Says when the screen shows a saved copy, and what is waiting to be sent. */
 export default function OfflineBanner() {
-    const [state, setState] = useState(offlineState);
+    const { hasRole, isPlatformAdmin } = useAuth();
+    const takesFees = !isPlatformAdmin && hasRole('admin', 'finance');
+    const state = useOffline();
     const [sending, setSending] = useState(false);
-    useEffect(() => {
-        const update = () => setState(offlineState());
-        window.addEventListener(OFFLINE_EVENT, update);
-        return () => window.removeEventListener(OFFLINE_EVENT, update);
-    }, []);
 
     const waiting = state.pending.filter((i) => !i.error);
     const faulted = waiting.find((i) => i.failed);
-    const refused = state.pending.filter((i) => i.error);
+    // Money is not dropped from a banner: it has its own page.
+    const refused = state.pending.filter((i) => i.error && !isMoney(i));
+    const refusedMoney = state.slips.filter((s) => s.error).length;
     if (state.online && state.savedAt === null && !state.pending.length) return null;
 
     const sendNow = async () => {
@@ -44,7 +46,7 @@ export default function OfflineBanner() {
                     <span>
                         {state.online ? 'تعذّر الوصول إلى الخادم.' : 'لا يوجد اتصال بالإنترنت.'}
                         {state.savedAt !== null && ` تُعرض آخر بيانات حُفظت على هذا الجهاز (${timeOf(state.savedAt)}).`}
-                        {' '}يمكنك التصفّح ورصد الدرجات والحضور؛ الدفعات والقيد وبقية الإجراءات تحتاج اتصالاً.
+                        {' '}يمكنك التصفّح ورصد الدرجات والحضور{takesFees && <> و<Link to="/dashboard/offline-payments" className="font-bold underline">تسجيل الدفعات بسند مؤقت</Link></>}. القيد وبقية الإجراءات تحتاج اتصالاً.
                     </span>
                 </p>
             )}
@@ -61,6 +63,11 @@ export default function OfflineBanner() {
                         </button>
                     )}
                 </div>
+            )}
+            {refusedMoney > 0 && (
+                <p className="rounded-xl bg-white p-3 ring-1 ring-red-200 text-red-800">
+                    استُلمت دفعات بسند مؤقت ولم يقبلها الخادم ({refusedMoney}). <Link to="/dashboard/offline-payments" className="font-bold underline">راجعها وسجّلها</Link>
+                </p>
             )}
             {refused.map((item) => (
                 <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 ring-1 ring-red-200 text-red-800">

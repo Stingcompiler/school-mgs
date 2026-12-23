@@ -522,6 +522,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
     voided_by = serializers.SerializerMethodField()
     parent_phone = serializers.CharField(source='student.parent_phone', read_only=True)
     family = serializers.UUIDField(source='payment.family', read_only=True)
+    slip = serializers.CharField(source='payment.slip', read_only=True)
     school_contact = serializers.SerializerMethodField()
 
     class Meta:
@@ -531,7 +532,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
             'academic_year_name', 'grade_level_name', 'amount', 'total_paid',
             'remaining_amount', 'method', 'method_display', 'reference', 'paid_at',
             'received_by', 'allocations', 'created_at', 'voided_at', 'void_reason', 'voided_by',
-            'parent_phone', 'school_contact', 'family',
+            'parent_phone', 'school_contact', 'family', 'slip',
         ]
         read_only_fields = fields
 
@@ -607,7 +608,7 @@ class PendingTransferSerializer(serializers.ModelSerializer):
         fields = ['id', 'enrollment', 'student_id', 'student_name', 'student_code', 'parent_phone', 'class_name',
                   'academic_year_name', 'amount', 'method', 'method_display', 'reference', 'notes', 'sent_on',
                   'charge_description', 'created_by', 'created_at', 'decided_by', 'decided_at', 'reject_reason',
-                  'family', 'family_total', 'family_count']
+                  'family', 'family_total', 'family_count', 'slip']
         read_only_fields = fields
 
     def to_representation(self, obj):
@@ -630,6 +631,9 @@ class PendingTransferSerializer(serializers.ModelSerializer):
         return self._name(obj.decided_by)
 
 
+SLIP = r'^T-[A-Z0-9]{3}-[0-9]{1,6}\Z'
+
+
 class PaymentCreateSerializer(serializers.Serializer):
     enrollment_id = serializers.PrimaryKeyRelatedField(queryset=Enrollment.objects, source='enrollment')
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
@@ -645,6 +649,8 @@ class PaymentCreateSerializer(serializers.Serializer):
     paid_on = serializers.DateField(required=False, allow_null=True)
     # One key per payment attempt, so a retry never records it twice.
     attempt = serializers.UUIDField(required=False, allow_null=True)
+    # The temporary slip's number, when the money was taken without a connection.
+    slip = serializers.RegexField(SLIP, required=False, allow_blank=True, default='')
 
 
 # ---------------------------------------------------------------- results

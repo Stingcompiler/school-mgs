@@ -9,18 +9,20 @@
  * Writing: only entries that are safe to send later are kept and sent when
  * the connection returns. A score is "set this student's mark to X" (and
  * attendance "set this student's day to X"), so sending it twice gives the
- * same result. Payments, receipts, enrolment and
- * the rest are numbered or checked by the server at the moment they happen,
- * so they need a connection and say so.
+ * same result. A payment carries its attempt key, so the server records it
+ * once however often it is sent; until then the family holds a temporary slip
+ * (lib/slips.js) and the server alone numbers the receipt. Enrolment and the
+ * rest need a connection and say so.
  */
+import { isMoney, keepSent, sentSlips, slipOf, withSlip } from './slips';
 
 const DATA = 'school-data-v1';
 const QUEUE_KEY = 'offlineQueue';
 export const OFFLINE_EVENT = 'offlinestatechange';
 
-// Endpoints whose POST can wait: an exam's grade sheet and a class's daily register.
+// Endpoints whose POST can wait: an exam's grade sheet, a class's daily register, and one student's payment.
 const QUEUEABLE = [/^\/exams\/\d+\/scores\/$/, /^\/attendance\/save\/$/];
-export const canQueue = (endpoint) => QUEUEABLE.some((re) => re.test(endpoint));
+export const canQueue = (endpoint) => isMoney({ endpoint }) || QUEUEABLE.some((re) => re.test(endpoint));
 
 const hasCaches = () => typeof caches !== 'undefined';
 // The saved copies on screen, by request (key -> when saved). One request
@@ -55,6 +57,17 @@ export function newScreen() {
     if (shown.size) { shown.clear(); announce(); }
 }
 
+/** When this device last saved a copy, without showing it. */
+export async function savedWhen(key) {
+    if (!hasCaches()) return null;
+    try {
+        const hit = await (await caches.open(DATA)).match(key);
+        return hit ? (await hit.json()).at : null;
+    } catch {
+        return null;
+    }
+}
+
 export async function recall(key) {
     if (!hasCaches()) return null;
     try {
@@ -87,20 +100,40 @@ const readQueue = () => {
 };
 const writeQueue = (items) => { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); announce(); };
 
-/** `about` names what the entry is for and where to fix it: {label, link}. */
-export function enqueue(endpoint, method, body, headers, about = {}) {
+/**
+ * `about` names what the entry is for and where to fix it: {label, link}, and
+ * for a payment what its slip prints ({paper}). Throws when the device cannot
+ * keep it, so the person is not told it was saved.
+ */
+export function enqueue(endpoint, method, plainBody, headers, about = {}) {
+    const money = isMoney({ endpoint });
+    const body = money ? withSlip(plainBody) : plainBody;
+    // A refused slip that was corrected while offline takes its own place back.
+    const { slip } = money ? JSON.parse(body) : {};
+    const earlier = money && readQueue().find((i) => i.user === userId && isMoney(i) && slipOf(i).slip === slip);
+    if (money) navigator.storage?.persist?.().catch(() => null);  // ask the browser not to clear it
     const item = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         user: userId, endpoint, method, body, label: about.label, link: about.link,
         headers: { 'X-School': headers['X-School'], 'X-Stage': headers['X-Stage'] },
-        at: Date.now(),
+        at: earlier?.at || Date.now(), paper: about.paper,
     };
-    writeQueue([...readQueue(), item]);
+    writeQueue([...readQueue().filter((i) => i.id !== earlier?.id), item]);
     return item;
 }
 
 /** This account's entries waiting to be sent (with `error` once the server refused one). */
 export const pending = () => readQueue().filter((i) => i.user === userId);
+
+/** This account's money waiting on this device. */
+export const waitingSlips = () => pending().filter(isMoney).map(slipOf);
+export const takenSlips = () => sentSlips(userId);
+
+/** A refused slip recorded after someone corrected it: it leaves the queue with its receipt. */
+export function settle(slip, result) {
+    keepSent(userId, slip, result);
+    discard(slip.id);
+}
 
 /** Scores waiting for one exam, so its sheet shows them. */
 export const pendingScores = (examId) => pending()
@@ -154,28 +187,32 @@ export function writeDraft(examId, values) {
 
 let flushing = null;
 
-/** Send waiting entries in order; stop at the first network failure. */
+/** Send waiting entries in order; stop when the network fails. */
 export function flush(api) {
     if (flushing || !userId || !navigator.onLine) return flushing;
     flushing = (async () => {
+        const stuck = new Set();  // where the server faulted: later entries there keep their order
         for (const item of pending().filter((i) => !i.error)) {
+            if (stuck.has(item.endpoint)) continue;
             try {
                 const result = await api.request(item.endpoint, {
                     method: item.method, body: item.body, headers: item.headers, fromQueue: true,
                 });
                 const error = notTaken(result);
+                if (isMoney(item)) keepSent(userId, slipOf(item), result);
                 writeQueue(error ? readQueue().map((i) => (i.id === item.id ? { ...i, error, partly: true } : i))
                     : readQueue().filter((i) => i.id !== item.id));
             } catch (err) {
                 if (err.offline || err.message === 'Session expired') break;
-                const refused = err.status >= 400 && err.status < 500;
+                const refused = err.status >= 400 && err.status < 500 && err.status !== 429;
                 // Refused (e.g. the exam was approved meanwhile): keep it to show and
                 // let the user retry or discard it. A server fault is temporary: keep
-                // it waiting, note why, and stop so later entries keep their order.
+                // it waiting and note why. Payments do not depend on each other, so one
+                // the server cannot take does not hold the rest.
                 writeQueue(readQueue().map((i) => (i.id === item.id
                     ? (refused ? { ...i, error: err.message, failed: undefined } : { ...i, failed: Date.now() })
                     : i)));
-                if (!refused) break;
+                if (!refused && !isMoney(item)) stuck.add(item.endpoint);
             }
         }
     })().finally(() => { flushing = null; });
@@ -194,6 +231,7 @@ export function watchConnection(api) {
     listening = true;
     window.addEventListener('online', () => { announce(); flush(api); });
     window.addEventListener('offline', announce);
+    window.addEventListener('storage', (e) => e.key === QUEUE_KEY && announce());  // another tab sent or saved something
     setInterval(() => flush(api), 60_000);
     if ('serviceWorker' in navigator && !window.location.pathname.startsWith('/portal')) {
         window.addEventListener('load', () => navigator.serviceWorker.register('/app-sw.js', { scope: '/' }).catch(() => null));
@@ -204,4 +242,6 @@ export const offlineState = () => ({
     online: navigator.onLine,
     savedAt: oldestShown(),
     pending: pending(),
+    slips: waitingSlips(),
+    taken: takenSlips(),
 });

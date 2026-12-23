@@ -43,6 +43,7 @@ from .request_views import (
 )
 
 from .changes import ChangeLogViewSet
+from .offline import OfflineViewSet
 from .announcements import AnnouncementViewSet, PortalAnnouncementsView
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
@@ -89,6 +90,7 @@ router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
 router.register(r'announcements', AnnouncementViewSet, basename='announcement')
 router.register(r'changes', ChangeLogViewSet, basename='change')
+router.register(r'offline', OfflineViewSet, basename='offline')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
 
 from . import family_messages as fm

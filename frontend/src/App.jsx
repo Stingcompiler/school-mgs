@@ -46,6 +46,8 @@ import { FamilyConversation, FamilyMessages } from './pages/dashboard/FamilyMess
 import Settings from './pages/dashboard/Settings'
 import Announcements from './pages/dashboard/Announcements'
 import Changes from './pages/dashboard/Changes'
+import OfflinePayments from './pages/dashboard/OfflinePayments'
+import OfflineSlip from './pages/dashboard/offline/OfflineSlip'
 import FamilyReceipt from './pages/dashboard/FamilyReceipt'
 import ReceiptView from './pages/dashboard/ReceiptView'
 import RequireAuth from './components/RequireAuth'
@@ -119,6 +121,8 @@ function App() {
                         <Route path="exams/:id" element={<RequireAuth roles={EXAMS}><ExamSheet /></RequireAuth>} />
                         <Route path="results" element={<Navigate to="/dashboard/exams" replace />} />
                         <Route path="messages" element={<RequireAuth roles={['admin', 'registrar']} schoolWide><Messages /></RequireAuth>} />
+                        <Route path="offline-payments" element={<RequireAuth roles={['admin', 'finance']}><OfflinePayments /></RequireAuth>} />
+                        <Route path="offline-payments/:slip" element={<RequireAuth roles={['admin', 'finance']}><OfflineSlip /></RequireAuth>} />
                         <Route path="changes" element={<RequireAuth roles={['admin']}><Changes /></RequireAuth>} />
                         <Route path="announcements" element={<RequireAuth roles={['admin', 'registrar', 'academic']}><Announcements /></RequireAuth>} />
                         <Route path="family-messages" element={<RequireAuth roles={['admin', 'finance', 'academic', 'registrar']}><FamilyMessages /></RequireAuth>} />

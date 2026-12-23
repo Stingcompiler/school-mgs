@@ -12,7 +12,9 @@ import OfflineBanner from './OfflineBanner';
 import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { countOf, formatDate } from '../../lib/format';
-import { newScreen } from '../../lib/offline';
+import { newScreen, waitingSlips } from '../../lib/offline';
+import ConfirmDialog from '../common/ConfirmDialog';
+import useKeepOwing from './useKeepOwing';
 
 function DashboardLayout() {
     const { user, logout, hasRole, isPlatformAdmin, schoolName, isOwner, stageLimited, readOnly } = useAuth();
@@ -30,6 +32,8 @@ function DashboardLayout() {
     // comes first.
     const needsTwoStep = isPlatformAdmin && !user?.security?.mfa;
     // An expired subscription is read-only for school staff (the server refuses writes).
+    useKeepOwing(!isPlatformAdmin && hasRole('admin', 'finance'));
+    const [leaving, setLeaving] = useState(false);
     const familyRoles = ['admin', 'finance', 'academic', 'registrar'];
     const seesFamily = !isPlatformAdmin && !!user?.role && hasRole(...familyRoles);
     const [familyUnread, setFamilyUnread] = useState(0);
@@ -129,6 +133,9 @@ function DashboardLayout() {
 
     return (
         <div className="min-h-screen bg-gray-50 flex" dir="rtl">
+            <ConfirmDialog isOpen={leaving} onClose={() => setLeaving(false)} onConfirm={handleLogout} title="دفعات لم تُسجَّل بعد"
+                message="على هذا الجهاز دفعات بسند مؤقت لم تصل إلى الخادم. تبقى محفوظة إن خرجت، لكنها لا تُرسل حتى تدخل بحسابك من هذا الجهاز نفسه، والدخول يحتاج اتصالاً."
+                confirmLabel="تسجيل الخروج" />
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
                 <div
@@ -229,7 +236,7 @@ function DashboardLayout() {
                             </div>
                         </div>
                         <button
-                            onClick={handleLogout}
+                            onClick={() => (waitingSlips().length ? setLeaving(true) : handleLogout())}
                             className="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 transition-all font-medium"
                         >
                             <LogOut className="w-5 h-5" />

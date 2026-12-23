@@ -5,6 +5,10 @@ import { PAYMENT_METHODS, errorText, formatMoney, khartoumToday, inputClass, par
 import useDialog from '../common/useDialog';
 import ArrivedChoice from './ArrivedChoice';
 import { newKey } from '../../lib/attempt';
+import { waitingSlips } from '../../lib/offline';
+import { lessWaiting } from '../../lib/slips';
+import { useAuth } from '../../context/AuthContext';
+import useOffline from '../common/useOffline';
 
 // One key per payment attempt and enrollment. It is kept until the server
 // answers, even if the window is closed: a retry after a lost reply then
@@ -18,28 +22,37 @@ const attemptKey = (enrollmentId) => {
 /**
  * Records a payment against one enrollment (one academic year). The amount
  * may cover part of an installment or several; the server allocates it to
- * the chosen charge first, then to the oldest due.
+ * the chosen charge first, then to the oldest due. Without a connection it
+ * is kept on this device under a temporary number (result.queued).
+ * `fix`: a slip the server refused, to correct and record under its number.
  */
-function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSuccess }) {
+function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSuccess, fix = null }) {
+    const { user, schoolName } = useAuth();
+    const { online } = useOffline();
     const payable = useMemo(
-        () => enrollments.filter((e) => Number(e.totals.remaining) > 0),
+        () => enrollments.map((e) => lessWaiting(e, waitingSlips())).filter((e) => Number(e.totals.remaining) > 0),
         [enrollments]
     );
     const [enrollmentId, setEnrollmentId] = useState(
-        payable.find((e) => e.id === initialEnrollmentId)?.id ?? payable[0]?.id ?? null
+        payable.find((e) => e.id === (fix?.enrollment_id ?? initialEnrollmentId))?.id ?? payable[0]?.id ?? null
     );
     const enrollment = payable.find((e) => e.id === Number(enrollmentId));
     const openCharges = (enrollment?.charges || []).filter((c) => Number(c.remaining) > 0);
 
     const [chargeId, setChargeId] = useState('');
-    const [amount, setAmount] = useState(openCharges[0]?.remaining ? Number(openCharges[0].remaining) : '');
-    const [method, setMethod] = useState('cash');
-    const [reference, setReference] = useState('');
+    const [amount, setAmount] = useState(fix?.amount ?? (openCharges[0]?.remaining ? Number(openCharges[0].remaining) : ''));
+    const [method, setMethod] = useState(fix?.method || 'cash');
+    const [reference, setReference] = useState(fix?.reference || '');
     // Whether the transfer was seen in the school's account; asked every time, never assumed.
     const [arrived, setArrived] = useState(null);
-    const [notes, setNotes] = useState('');
+    const [notes, setNotes] = useState(fix?.notes || '');
     const [today] = useState(khartoumToday);
-    const [paidOn, setPaidOn] = useState(today);
+    const [paidOn, setPaidOn] = useState(fix?.paid_on || today);
+    // A slip keeps the key it was first sent with, whichever year it ends up on.
+    const [keyName] = useState(() => {
+        if (fix && !attempts.has(fix.id)) attempts.set(fix.id, fix.attempt);
+        return fix?.id;
+    });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     // The server's note that this Bankak/bank number was used before; the
@@ -118,17 +131,23 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                 charge_id: chargeId ? Number(chargeId) : null,
                 allow_reused_reference: Boolean(override),
                 paid_on: paidOn && paidOn !== today ? paidOn : null,
-                attempt: attemptKey(enrollment.id),
+                attempt: attemptKey(keyName || enrollment.id),
+                ...(fix && { slip: fix.slip }),
             };
-            const result = await (waits ? api.holdTransfer(data) : api.createPayment(data));
-            attempts.delete(enrollment.id);
+            const about = {
+                label: student.name, link: `/dashboard/students/${student.id}`,
+                paper: {
+                    student: { id: student.id, name: student.name, code: student.student_code }, school: schoolName,
+                    year: enrollment.academic_year_name, grade: enrollment.grade_level_name, cashier: user?.first_name || user?.username,
+                },
+            };
+            const result = await (waits ? api.holdTransfer(data, about) : api.createPayment(data, about));
+            attempts.delete(keyName || enrollment.id);
             onSuccess(result);
         } catch (err) {
             // The earlier payment is known now; pressing again records another one.
-            if (err.data?.attempt_used) attempts.delete(enrollment.id);
-            if (err.offline) {
-                setError('انقطع الاتصال قبل وصول الرد. أعد المحاولة من هنا عند عودته: إن كانت قد سُجّلت فلن تُسجَّل مرتين.');
-            } else if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
+            if (err.data?.attempt_used) attempts.delete(keyName || enrollment.id);
+            if (err.data?.reference_used) { setReused(errorText(err, '')); setReviewed(payment); }
             else setError(errorText(err, 'تعذر تسجيل الدفعة'));
         } finally {
             setLoading(false);
@@ -185,6 +204,12 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                 <span className="text-gray-600">المتبقي على {enrollment?.academic_year_name}</span>
                                 <span className="font-bold text-red-500">{formatMoney(remaining)} ج.س</span>
                             </div>
+                            {enrollment?.held > 0 && <p className="text-sm text-gray-600">بعد خصم {formatMoney(enrollment.held)} ج.س محفوظة على هذا الجهاز ولم تُرسل بعد.</p>}
+                            {!online && (
+                                <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                                    لا يوجد اتصال. تُحفظ الدفعة على هذا الجهاز بسند مؤقت، ويصدر إيصالها الرسمي برقمه عند عودة الاتصال. لا تمسح بيانات المتصفح قبل ذلك.
+                                </p>
+                            )}
 
                             <div>
                                 <label htmlFor="pay-charge" className="block text-gray-700 font-medium mb-2">تُسدد عن</label>
@@ -282,6 +307,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                     className="w-full py-3.5 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {loading ? 'جارٍ التسجيل...'
+                                        : !online ? `حفظ ${amountOk ? `${formatMoney(typed)} ج.س ` : ''}بسند مؤقت`
                                         : waits ? 'حفظ التحويل بانتظار التأكيد'
                                         : amountOk ? `تسجيل ${formatMoney(typed)} ج.س وإصدار الإيصال` : 'تسجيل الدفعة وإصدار الإيصال'}
                                 </button>

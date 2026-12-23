@@ -2,13 +2,16 @@
  * API service layer for communicating with Django backend.
  */
 
-import { canQueue, dataKey, enqueue, recall, remember } from '../lib/offline';
+import { canQueue, dataKey, enqueue, recall, remember, savedWhen } from '../lib/offline';
 
 const API_BASE = '/api';
 
 const OFFLINE_READ = 'لا يوجد اتصال بالإنترنت، ولم تُفتح هذه الصفحة على هذا الجهاز من قبل. اتصل بالإنترنت ثم أعد المحاولة.';
 const OFFLINE_FILE = 'تنزيل الملف يحتاج إلى اتصال بالإنترنت. أعد المحاولة عند عودة الاتصال.';
-const OFFLINE_WRITE = 'لا يوجد اتصال بالإنترنت. هذا الإجراء يُسجَّل في الخادم لحظة تنفيذه، فأعد المحاولة عند عودة الاتصال. (رصد الدرجات وحده يُحفظ على الجهاز ويُرسل لاحقاً.)';
+const OFFLINE_WRITE = 'لا يوجد اتصال بالإنترنت. هذا الإجراء يُسجَّل في الخادم لحظة تنفيذه، فأعد المحاولة عند عودة الاتصال. (الدرجات والحضور ودفعة الطالب الواحد تُحفظ على الجهاز وتُرسل لاحقاً.)';
+const NOT_KEPT = 'لا يوجد اتصال، وتعذر الحفظ على هذا الجهاز لأن مساحة المتصفح ممتلئة أو محجوبة. لم يُسجَّل شيء: اكتبه على الورق وأدخله عند عودة الاتصال.';
+// A weak network can leave a request hanging: after this it is kept on the device and sent again.
+const PATIENCE = 20_000;
 
 /**
  * True only when the server said this account is not signed in. A dropped
@@ -64,9 +67,12 @@ class ApiService {
         Object.keys(config.headers).forEach((key) => config.headers[key] === undefined && delete config.headers[key]);
 
         const method = (config.method || 'GET').toUpperCase();
-        const { fromQueue, queueAbout, file } = options;
+        const { fromQueue, queueAbout, file, quiet } = options;
         // A downloaded file is never kept on the device by the app itself.
-        const reading = method === 'GET' && !file && keepsCopy(endpoint);
+        // A `quiet` read refreshes the kept copy only: failing, it shows nothing in its place.
+        const reading = method === 'GET' && !file && keepsCopy(endpoint) && (quiet ? 'quiet' : true);
+        delete config.quiet;
+        if (method === 'POST' && canQueue(endpoint)) config.signal = AbortSignal.timeout?.(PATIENCE);
         delete config.file;
         delete config.fromQueue;
         delete config.queueAbout;
@@ -144,13 +150,17 @@ class ApiService {
 
     async offline(endpoint, method, config, reading, fromQueue, queueAbout) {
         if (reading) {
-            const saved = await recall(dataKey(endpoint, config.headers));
+            const saved = reading !== 'quiet' && await recall(dataKey(endpoint, config.headers));
             if (saved) return saved.data;
             throw offlineError(OFFLINE_READ);
         }
         if (method !== 'GET' && !fromQueue && canQueue(endpoint)) {
-            enqueue(endpoint, method, config.body, config.headers, queueAbout);
-            return { queued: true };
+            try {
+                const item = enqueue(endpoint, method, config.body, config.headers, queueAbout);
+                return { queued: true, slip: JSON.parse(item.body).slip };
+            } catch {
+                throw offlineError(NOT_KEPT);
+            }
         }
         // A read that is not kept on the device: a downloaded file, or an account call.
         if (method === 'GET') throw offlineError(keepsCopy(endpoint) ? OFFLINE_FILE : OFFLINE_READ);
@@ -342,8 +352,9 @@ class ApiService {
     }
 
     // Payments & charges
-    createPayment(data) {
-        return this.request('/payments/', { method: 'POST', body: JSON.stringify(data) });
+    /** `queueAbout`: what the temporary slip says if there is no connection. */
+    createPayment(data, queueAbout) {
+        return this.request('/payments/', { method: 'POST', body: JSON.stringify(data), queueAbout });
     }
 
     /** Transfers not yet seen in the school's account (status: waiting or rejected). */
@@ -402,8 +413,8 @@ class ApiService {
     }
 
     /** Record a transfer as waiting: no receipt, and the balance stays. */
-    holdTransfer(data) {
-        return this.request('/pending-transfers/', { method: 'POST', body: JSON.stringify(data) });
+    holdTransfer(data, queueAbout) {
+        return this.request('/pending-transfers/', { method: 'POST', body: JSON.stringify(data), queueAbout });
     }
 
     confirmTransfer(id) {
@@ -622,6 +633,19 @@ class ApiService {
     /** `audience`: {whole_school} or {grades, sections}. */
     getAnnouncementReach(audience) {
         return this.request('/announcements/reach/', { method: 'POST', body: JSON.stringify(audience) });
+    }
+
+    /** Who owes what, kept on the device to take fees offline: always all the account's stages. */
+    getOwing(quiet = false) {
+        return this.request('/offline/', { headers: { 'X-Stage': undefined }, quiet });
+    }
+
+    owingSavedAt() {
+        return savedWhen(dataKey('/offline/', { 'X-School': localStorage.getItem(OWNER_SCHOOL_KEY) }));
+    }
+
+    dropSlip(data) {
+        return this.request('/offline/drop/', { method: 'POST', body: JSON.stringify(data) });
     }
 
     /** Who changed fees and student details: {student, type, user, q, from, to, page} or a whole {batch}. */

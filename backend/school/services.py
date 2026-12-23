@@ -409,7 +409,7 @@ def _same_payment(earlier, amount, method, reference, paid_on):
 
 @transaction.atomic
 def record_payment(enrollment, amount, method='cash', reference='', notes='',
-                   charge=None, user=None, paid_on=None, allow_reused_reference=False, attempt=None):
+                   charge=None, user=None, paid_on=None, allow_reused_reference=False, attempt=None, slip=''):
     """
     Record a payment and allocate it to the enrollment's charges, the chosen
     charge first and then the oldest due. A payment may cover part of a
@@ -418,6 +418,8 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     (paper receipts written during an outage). `attempt` is the cashier's
     key for this payment: sent again after a lost reply, it returns the
     payment already recorded, marked `already_recorded`, instead of a second.
+    `slip` is the number of the temporary slip the family was given when the
+    money was taken without a connection (offline.py).
     Returns (payment, receipt, unlocked) where `unlocked` tells whether the
     uniform and books were released by this payment.
     """
@@ -434,7 +436,11 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
     if attempt:
         earlier = Payment.objects.filter(enrollment=enrollment, attempt=attempt).select_related('receipt').first()
         if earlier:
-            return _same_payment(earlier, amount, method, reference, paid_on), earlier.receipt, False
+            _same_payment(earlier, amount, method, reference, paid_on)
+            if slip and not earlier.slip:  # recorded, but the reply was lost and a slip was given
+                earlier.slip = slip
+                earlier.save(update_fields=['slip'])
+            return earlier, earlier.receipt, False
     if method != 'cash' and not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية أو المرجع لغير الدفع النقدي.'})
     if method != 'cash' and not allow_reused_reference:
@@ -452,7 +458,9 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         })
     if charge is not None:
         outstanding.sort(key=lambda pair: pair[0].pk != charge.pk)
-        if outstanding[0][0].pk != charge.pk:
+        # Money already taken without a connection goes to the oldest due if
+        # the charge it was meant for has been settled since.
+        if outstanding[0][0].pk != charge.pk and not slip:
             raise ValidationError({'charge_id': 'هذه المطالبة مسددة بالكامل.'})
 
     payment = Payment.objects.create(
@@ -463,6 +471,7 @@ def record_payment(enrollment, amount, method='cash', reference='', notes='',
         notes=notes or '',
         paid_at=_payment_time(paid_on),
         attempt=attempt,
+        slip=slip,
         received_by=user,
     )
     left = amount

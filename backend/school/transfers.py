@@ -41,7 +41,7 @@ def waiting_totals():
 
 @transaction.atomic
 def hold(enrollment, amount, method, reference, notes='', charge=None, user=None, sent_on=None,
-         allow_reused_reference=False, attempt=None):
+         allow_reused_reference=False, attempt=None, slip=''):
     """Record a transfer as waiting. Returns (transfer, whether this attempt had already recorded it)."""
     # The lock payments take, so the balance checked here is the current one.
     enrollment = Enrollment.objects.select_for_update().select_related('student').get(pk=enrollment.pk)
@@ -57,6 +57,9 @@ def hold(enrollment, amount, method, reference, notes='', charge=None, user=None
                               'راجعه في المالية، ثم اضغط التسجيل مرة ثانية إن كان هذا تحويلاً آخر.'),
                     'attempt_used': True,
                 })
+            if slip and not earlier.slip:
+                earlier.slip = slip
+                earlier.save(update_fields=['slip'])
             return earlier, True
     if not reference:
         raise ValidationError({'reference': 'أدخل رقم العملية: به تجد التحويل في كشف الحساب.'})
@@ -73,7 +76,7 @@ def hold(enrollment, amount, method, reference, notes='', charge=None, user=None
             if held else f'المبلغ أكبر من المتبقي على هذا القيد ({max(room, Decimal("0")):,.2f}).')})
     return PendingTransfer.objects.create(
         enrollment=enrollment, charge=charge, amount=amount, method=method, reference=reference, notes=notes,
-        sent_on=sent_on or timezone.localdate(), attempt=attempt, created_by=user,
+        sent_on=sent_on or timezone.localdate(), attempt=attempt, slip=slip, created_by=user,
     ), False
 
 
@@ -117,7 +120,7 @@ def _pay(transfer, user):
         charge = None  # settled since by another payment: the oldest due takes this one
     payment, _, _ = services.record_payment(
         transfer.enrollment, transfer.amount, method=transfer.method, reference=transfer.reference,
-        notes=transfer.notes, charge=charge, user=user, paid_on=transfer.sent_on,
+        notes=transfer.notes, charge=charge, user=user, paid_on=transfer.sent_on, slip=transfer.slip,
         # Asked when it was recorded, and of anything recorded after it.
         allow_reused_reference=True,
     )
@@ -169,7 +172,7 @@ class PendingTransferViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         transfer, already = hold(
             d['enrollment'], d['amount'], d['method'], d['reference'], notes=d['notes'], charge=d.get('charge'),
             user=request.user, sent_on=d.get('paid_on'), attempt=d.get('attempt'),
-            allow_reused_reference=d['allow_reused_reference'],
+            allow_reused_reference=d['allow_reused_reference'], slip=d['slip'],
         )
         return Response({'transfer': PendingTransferSerializer(transfer).data, 'already_recorded': already},
                         status=status.HTTP_200_OK if already else status.HTTP_201_CREATED)

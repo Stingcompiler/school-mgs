@@ -614,6 +614,8 @@ class Payment(models.Model):
     # The cashier's key for one attempt: repeated after a lost reply, it finds
     # this payment instead of recording the money twice.
     attempt = models.UUIDField(null=True, blank=True, editable=False)
+    # The number on the temporary slip given when there was no connection (offline.py).
+    slip = models.CharField(max_length=20, blank=True, editable=False)
     # Shared by the payments one sum was split into for brothers and sisters (families.py).
     family = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     # A voided payment stays on record with its numbered receipt; its
@@ -710,6 +712,7 @@ class PendingTransfer(models.Model):
     notes = models.CharField(max_length=300, blank=True)
     sent_on = models.DateField(default=timezone.localdate)
     attempt = models.UUIDField(null=True, blank=True, editable=False)  # as Payment.attempt
+    slip = models.CharField(max_length=20, blank=True, editable=False)  # as Payment.slip
     family = models.UUIDField(null=True, blank=True, editable=False, db_index=True)  # as Payment.family
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='+'
@@ -1781,6 +1784,7 @@ class ChangeLog(SchoolOwned):
         ('discount', 'خصم بالنسبة على الأقساط'), ('plan', 'خطة الرسوم'), ('plan_apply', 'إصدار رسوم الخطة'),
         ('exam_issue', 'إصدار رسوم الامتحان'), ('exam_withdraw', 'سحب رسوم الامتحان'),
         ('exam_convert', 'تحويل رسوم إلى رسوم امتحان'), ('letter', 'شهادة نقل'), ('letter_void', 'إلغاء شهادة نقل'),
+        ('slip_drop', 'حذف سند مؤقت لم يُسجَّل'),
     ]
 
     # Empty for a fee plan and for a student who was deleted: `subject` still says who or what it was.

@@ -816,7 +816,7 @@ class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             d['enrollment'], d['amount'], method=d['method'], reference=d.get('reference', ''),
             notes=d.get('notes', ''), charge=d.get('charge'), user=request.user,
             allow_reused_reference=d.get('allow_reused_reference', False),
-            paid_on=d.get('paid_on'), attempt=d.get('attempt'),
+            paid_on=d.get('paid_on'), attempt=d.get('attempt'), slip=d['slip'],
         )
         already_recorded = getattr(payment, 'already_recorded', False)
         return Response({
@@ -857,7 +857,7 @@ class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(payment__method=params['method'])
         q = (params.get('q') or '').strip()
         if q:
-            match = Q(payment__reference__icontains=latin_digits(q))
+            match = Q(payment__reference__icontains=latin_digits(q)) | Q(payment__slip__iexact=latin_digits(q))
             digits = digits_only(q)
             if digits and digits == latin_digits(q).strip():
                 # A number: the receipt number itself; phones only once it is long enough to mean one.

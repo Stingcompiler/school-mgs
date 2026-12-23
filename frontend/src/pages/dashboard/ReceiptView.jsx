@@ -153,6 +153,7 @@ function ReceiptView() {
                 <Row label="العام الدراسي / الصف" value={`${receipt.academic_year_name} — ${receipt.grade_level_name}`} />
                 <Row label="تاريخ الدفع" value={formatDate(receipt.paid_at)} />
                 {enteredLater && <Row label="تاريخ الإدخال في النظام" value={formatDate(receipt.created_at)} />}
+                {receipt.slip && <Row label="بدلاً من السند المؤقت رقم" value={<bdi dir="ltr">{receipt.slip}</bdi>} />}
                 <Row label="طريقة الدفع" value={receipt.method_display + (receipt.reference ? ` (${receipt.reference})` : '')} />
 
                 <div className="my-4 p-4 rounded-xl bg-primary-50 text-center print:bg-transparent print:border print:border-gray-400">
