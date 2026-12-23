@@ -265,7 +265,6 @@ class ApiService {
         return this.request(`/students/${id}/`);
     }
 
-    /** Siblings (same parent phone) with what each owes this year. */
     /** What a student and their brothers and sisters owe, year by year. */
     getFamilyOwing(studentId) {
         return this.request(`/family-payments/?student=${studentId}`);
@@ -280,6 +279,7 @@ class ApiService {
         return this.request(`/family-payments/${key}/`);
     }
 
+    /** Siblings (same parent phone) with what each owes this year. */
     getStudentFamily(id) {
         return this.request(`/students/${id}/family/`);
     }
@@ -622,6 +622,15 @@ class ApiService {
     /** `audience`: {whole_school} or {grades, sections}. */
     getAnnouncementReach(audience) {
         return this.request('/announcements/reach/', { method: 'POST', body: JSON.stringify(audience) });
+    }
+
+    /** Who changed fees and student details: {student, type, user, q, from, to, page} or a whole {batch}. */
+    getChanges(params = {}) {
+        return this.request(`/changes/?${new URLSearchParams(params)}`);
+    }
+
+    exportChanges(params) {
+        return this.download('/changes/', params);
     }
 
     getSections() {

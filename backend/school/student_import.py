@@ -17,7 +17,7 @@ from django.db import transaction
 from openpyxl import load_workbook
 from rest_framework.exceptions import ValidationError
 
-from . import services, subscriptions
+from . import changes, services, subscriptions
 from .arabic import digits_only, latin_digits, normalize
 from .models import AcademicYear, FeePlan, GradeLevel, School, Section, Student
 
@@ -316,13 +316,14 @@ class _Import:
             return ''
         return self.sections[key].name if key in self.sections else self.new_sections[key][1]
 
-    def save(self):
+    def save(self, user):
         for key, (grade, name) in self.new_sections.items():
             # One closed in an earlier year opens again under its name.
             self.sections[key], _ = Section.objects.update_or_create(
                 grade_level=grade, name=name, defaults={'is_active': True})
-        for serializer, _, section in self.items:
-            serializer.save(section=self.sections.get(section))
+        with changes.recorded('import', user) as added:
+            for serializer, _, section in self.items:
+                added.append(serializer.save(section=self.sections.get(section)).pk)
 
 
 def _messages(detail):
@@ -348,6 +349,6 @@ def save(upload, school, request):
     batch = _Import(rows, unused, school, request)
     report = batch.report()
     if not batch.errors:
-        batch.save()
+        batch.save(request.user)
         report['saved'] = True
     return report

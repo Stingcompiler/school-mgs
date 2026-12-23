@@ -334,6 +334,31 @@ def expenses(rows, period):
     return _response(book, 'المصروفات', period)
 
 
+def changes(rows, period):
+    """The change log, one line for each thing that changed."""
+    from .changes import labelled  # it opens this module for the download
+
+    def value(item, side):
+        text = item[side]
+        if text and item['type'] == 'money':
+            return Decimal(text)
+        return datetime.date.fromisoformat(text) if text and item['type'] == 'date' else text
+
+    def lines():
+        for r in rows.iterator(chunk_size=500):
+            at = timezone.localtime(r.created_at).replace(tzinfo=None)
+            for i in labelled(r.items):
+                yield [r.created_at, f'{at:%H:%M}', _user_name(r.user), r.get_action_display(), r.subject, r.code,
+                       i['label'], i['of'], value(i, 'old'), value(i, 'new')]
+
+    book = Workbook(write_only=True)
+    _sheet(book, 'سجل التعديلات', [
+        ('التاريخ', 13), ('الوقت', 9), ('المستخدم', 20), ('العملية', 24), ('الطالب أو الخطة', 34), ('كود الطالب', 13),
+        ('ما تغيّر', 20), ('البند والعام', 32), ('قبل', 26), ('بعد', 26),
+    ], lines())
+    return _response(book, 'سجل التعديلات', period)
+
+
 def exam_fees(year, grades, lists, remittances):
     """Exam fees: the figures by grade, every student's fee, and what was handed on to the authority."""
     book = Workbook(write_only=True)

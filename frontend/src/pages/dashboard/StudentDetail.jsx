@@ -11,6 +11,7 @@ import PortalAccessCard from '../../components/dashboard/PortalAccessCard';
 import AttendanceSummary from '../../components/students/AttendanceSummary';
 import PersonalInfoCard from '../../components/students/PersonalInfoCard';
 import FamilyPanel from '../../components/students/FamilyPanel';
+import RecentChanges from '../../components/students/RecentChanges';
 import TuitionDiscount from '../../components/students/TuitionDiscount';
 import JoiningModal from '../../components/students/JoiningModal';
 import {
@@ -431,6 +432,8 @@ function StudentDetail() {
                             <p className="text-sm text-gray-600">يُسلَّم الزي والكتب كل عام بعد سداد القسط الأول من رسوم ذلك العام كاملاً.</p>
                         )}
                     </section>
+
+                    {isAdmin && <RecentChanges studentId={student.id} version={student} />}
 
                     {canSeeFinance && (
                         <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">

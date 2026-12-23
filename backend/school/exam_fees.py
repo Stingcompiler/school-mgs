@@ -20,7 +20,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import cash, exports, joining
+from . import cash, changes, exports, joining
 from .finance_views import user_name
 from .models import EXAM_FEE, AcademicYear, Charge, Enrollment, ExamRemittance, GradeLevel
 from .permissions import ADMIN, FINANCE, RolePermission
@@ -193,6 +193,10 @@ class ExamFeeViewSet(viewsets.GenericViewSet):
     def _grade(self, request):
         return _get(GradeLevel, request.query_params.get('grade') or request.data.get('grade'), 'اختر الصف.')
 
+    def _recorded(self, act, grade, year):
+        return changes.recorded(act, self.request.user, Enrollment.objects.filter(
+            academic_year=year, grade_level=grade).values_list('student', flat=True))
+
     def _remittances(self, year):
         return ExamRemittance.objects.filter(academic_year=year).select_related(
             'grade_level', 'created_by', 'voided_by').order_by('-paid_on', '-pk')
@@ -212,17 +216,22 @@ class ExamFeeViewSet(viewsets.GenericViewSet):
     def issue(self, request):
         data = IssueInput(data=request.data)
         data.is_valid(raise_exception=True)
-        return Response({'issued': issue(self._grade(request), self._year(request), user=request.user,
-                                         **data.validated_data)})
+        grade, year = self._grade(request), self._year(request)
+        with self._recorded('exam_issue', grade, year):
+            return Response({'issued': issue(grade, year, user=request.user, **data.validated_data)})
 
     @action(detail=False, methods=['post'])
     def withdraw(self, request):
-        return Response({'withdrawn': withdraw(self._grade(request), self._year(request))})
+        grade, year = self._grade(request), self._year(request)
+        with self._recorded('exam_withdraw', grade, year):
+            return Response({'withdrawn': withdraw(grade, year)})
 
     @action(detail=False, methods=['post'])
     def convert(self, request):
         description = str(request.data.get('description') or '')
-        return Response({'converted': convert(self._grade(request), self._year(request), description)})
+        grade, year = self._grade(request), self._year(request)
+        with self._recorded('exam_convert', grade, year):
+            return Response({'converted': convert(grade, year, description)})
 
     @action(detail=False, methods=['post'])
     def remit(self, request):

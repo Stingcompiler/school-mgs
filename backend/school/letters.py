@@ -21,7 +21,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import exports
+from . import changes, exports
 from .certificates import candidate_of
 from .exam_views import own_result
 from .finance_views import user_name
@@ -221,12 +221,16 @@ class LetterViewSet(viewsets.GenericViewSet):
     def create(self, request):
         data = LetterInput(data=request.data)
         data.is_valid(raise_exception=True)
-        return Response(LetterSerializer(issue(request.user, **data.validated_data)).data, status=201)
+        with changes.recorded('letter', request.user, [data.validated_data['student'].pk]):
+            letter = issue(request.user, **data.validated_data)
+        return Response(LetterSerializer(letter).data, status=201)
 
     @action(detail=True, methods=['post'])
     def void(self, request, pk=None):
         letter = _get(StudentLetter, pk, 'هذه الورقة غير موجودة.')
-        return Response(LetterSerializer(void(letter, request.user, request.data.get('reason')), context={'full': True}).data)
+        with changes.recorded('letter_void', request.user, [letter.enrollment.student_id]):
+            letter = void(letter, request.user, request.data.get('reason'))
+        return Response(LetterSerializer(letter, context={'full': True}).data)
 
     @action(detail=False)
     def export(self, request):
