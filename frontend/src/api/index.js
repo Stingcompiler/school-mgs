@@ -933,6 +933,10 @@ class ApiService {
             : this.request('/employees/', { method: 'POST', body: JSON.stringify(employee) });
     }
 
+    getTeacherAccounts() {
+        return this.request('/employees/accounts/');
+    }
+
     getAdvances(employeeId) {
         return this.request(`/salary-advances/${employeeId ? `?employee=${employeeId}` : ''}`);
     }
@@ -952,6 +956,15 @@ class ApiService {
 
     getSalaryArrears() {
         return this.request('/payroll-runs/arrears/');
+    }
+
+    /** The month's lessons from the timetable; `off` lists the days without school. */
+    getMonthLessons(runId, off = []) {
+        return this.request(`/payroll-runs/${runId}/lessons/${off.length ? `?off=${off.join(',')}` : ''}`);
+    }
+
+    fillMonthLessons(runId, off) {
+        return this.request(`/payroll-runs/${runId}/lessons/`, { method: 'POST', body: JSON.stringify({ off }) });
     }
 
     getPayrollRun(id) {

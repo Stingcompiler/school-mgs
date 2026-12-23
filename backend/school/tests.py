@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, ChangeLog, Lesson, LessonCover, Rider, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, Lesson, LessonCover, PayrollLine, Rider, TeacherAbsence, PendingTransfer, SalaryPayment, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -5924,8 +5924,8 @@ class SalaryPaymentTests(Fixture):
         self.assertEqual(self.sheet(run.pk)[1]['أحمد']['owed'], '0.00')
 
 
-class TimetableTests(Fixture):
-    """The weekly timetable, absent teachers and who takes their lessons."""
+class TimetableFixture(Fixture):
+    """Two grades with two subjects, and three teachers."""
 
     def setUp(self):
         super().setUp()
@@ -5956,6 +5956,10 @@ class TimetableTests(Fixture):
     def cover(self, absence, period, substitute, grade=None, client=None):
         return (client or self.client).post(f'/api/timetable/absent/{absence["id"]}/cover/', {
             'grade': (grade or self.g6).pk, 'period': period, 'substitute': substitute and substitute.pk}, format='json')
+
+
+class TimetableTests(TimetableFixture):
+    """The weekly timetable, absent teachers and who takes their lessons."""
 
     def test_a_class_week(self):
         self.assertEqual(self.put(self.g6, 0, 1, self.ar, self.t1).status_code, 200)
@@ -6264,3 +6268,99 @@ class StatisticsTests(Fixture):
         nile.force_authenticate(User.objects.get(username='nile_admin'))
         self.assertEqual(nile.get('/api/statistics/', {'year': self.e1.academic_year_id}).status_code, 400)
         self.assertEqual(self.get(nile)['total']['total'], 0)
+
+
+class LessonCountTests(TimetableFixture):
+    """The month's lessons of a teacher paid by the lesson, from the timetable."""
+
+    def setUp(self):
+        super().setUp()
+        AcademicYear.objects.filter(pk=self.y1.pk).update(end_date='2026-06-30')
+        self.finance = self.make_user(StaffProfile.ROLE_FINANCE)[1]
+        self.employee = self.client.post('/api/employees/', {'name': 'معلم الحصة', 'base_salary': 0, 'lesson_rate': 1000,
+                                                             'account': self.t1.pk}, format='json')
+        self.assertEqual(self.employee.status_code, 201, self.employee.data)
+        self.put(self.g6, 0, 1, self.ar, self.t1)  # Mondays: 6, 13, 20 and 27 October 2025
+        self.put(self.g7, 0, 1, self.ar, self.t1, joined=True)  # with the other class: still one lesson
+        self.put(self.g6, 0, 2, self.ma, self.t1)
+        self.put(self.g6, 1, 1, self.ma, self.t2)  # Tuesdays, another teacher's
+        res = self.client.post('/api/payroll-runs/', {'year': 2025, 'month': 10}, format='json')
+        self.run_url = f"/api/payroll-runs/{res.data['id']}/lessons/"
+
+    def test_absences_covers_and_days_off(self):
+        TeacherAbsence.objects.create(school=self.school, user=self.t1, date='2025-10-06', recorded_by=self.t1)
+        TeacherAbsence.objects.create(school=self.school, user=self.t1, date='2025-10-13', recorded_by=self.t1)
+        away = TeacherAbsence.objects.create(school=self.school, user=self.t2, date='2025-10-07', recorded_by=self.t1)
+        LessonCover.objects.create(absence=away, grade_level=self.g6, period=1, subject=self.ma, substitute=self.t1)
+        data = self.finance.get(self.run_url).data
+        row = data['rows'][0]
+        self.assertEqual((len(data['days']), row['scheduled'], row['missed'], row['taken'], row['total'], row['now']), (22, 8, 4, 1, 5, 0))
+        row = self.finance.get(self.run_url, {'off': '2025-10-13,2025-10-20,2025-10-07'}).data['rows'][0]
+        self.assertEqual((row['scheduled'], row['missed'], row['taken'], row['total']), (4, 2, 0, 2))
+        res = self.finance.post(self.run_url, {'off': ['2025-10-20']}, format='json')
+        self.assertEqual((res.status_code, res.data['rows'][0]['now']), (200, 3))
+        line = PayrollLine.objects.get(employee=self.employee.data['id'])
+        self.assertEqual((line.lessons, line.net), (3, 3000))
+        self.assertEqual(self.finance.get(self.run_url, {'off': 'x'}).status_code, 400)
+
+    def test_only_a_draft_and_only_the_linked(self):
+        self.client.post('/api/employees/', {'name': 'بلا حساب', 'base_salary': 0, 'lesson_rate': 500}, format='json')
+        run = PayrollRun.objects.get()
+        self.client.post(f'/api/payroll-runs/{run.pk}/add_employee/', {'employee': Employee.objects.get(name='بلا حساب').pk}, format='json')
+        self.assertEqual(self.client.get(self.run_url).data['unlinked'], ['بلا حساب'])
+        self.assertEqual(self.client.post(self.run_url, {'off': []}, format='json').status_code, 200)
+        self.assertEqual(self.client.post(f'/api/payroll-runs/{run.pk}/approve/').status_code, 200)
+        self.assertEqual(self.client.post(self.run_url, {'off': []}, format='json').status_code, 400)
+        self.assertEqual(self.c1.get(self.run_url).status_code, 403)
+
+    def test_an_account_belongs_to_one_employee_of_this_school(self):
+        self.assertEqual({a['id'] for a in self.finance.get('/api/employees/accounts/').data}, {self.t1.pk, self.t2.pk, self.t3.pk})
+        new = {'name': 'آخر', 'base_salary': 1}
+        self.assertEqual(self.client.post('/api/employees/', {**new, 'account': self.t1.pk}, format='json').status_code, 400)
+        self.platform.post('/api/schools/', {'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+                                             'admin_username': 'nile_admin', 'admin_email': 'nile@example.com'}, format='json')
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(nile.get('/api/employees/accounts/').data, [])
+        self.assertEqual(nile.post('/api/employees/', {**new, 'account': self.t2.pk}, format='json').status_code, 400)
+        self.assertEqual(nile.get(self.run_url).status_code, 404)
+
+
+class PortalTimetableTests(PortalFixture):
+    """The class's week in the portal, when the school shows it."""
+
+    def setUp(self):
+        super().setUp()
+        self.subject = Subject.objects.get(name='الرياضيات')
+        self.teacher, _ = self.make_user(StaffProfile.ROLE_TEACHER, 'secret_login')
+        self.a = Section.objects.create(grade_level=self.g6, name='أ')
+        self.b = Section.objects.create(grade_level=self.g6, name='ب')
+        for section, period in ((self.a, 1), (self.b, 2), (None, 3)):
+            Lesson.objects.create(academic_year=self.y1, grade_level=self.g6, section=section, day=0, period=period,
+                                  subject=self.subject, teacher=self.teacher)
+        self.family, _ = self.activate_portal(self.issue(self.s1))
+
+    def get(self, student):
+        return self.family.get(f'/api/portal/students/{student.pk}/timetable/')
+
+    def shown(self):
+        return {s['id']: s['timetable'] for s in self.family.get('/api/portal/me/').data['students']}
+
+    def test_only_when_the_school_shows_it(self):
+        self.assertEqual(self.get(self.s1).status_code, 403)
+        self.assertEqual(self.shown(), {self.s1.pk: False, self.s2.pk: False})
+        self.client.patch('/api/portal-settings/', {'portal_timetable': True}, format='json')
+        self.assertEqual(self.shown(), {self.s1.pk: True, self.s2.pk: False})  # the sibling's class has none
+        self.assertEqual(self.get(self.s3).status_code, 400)  # another family's child
+
+    def test_the_students_own_class(self):
+        self.client.patch('/api/portal-settings/', {'portal_timetable': True}, format='json')
+        self.assertEqual([l['period'] for l in self.get(self.s1).data['lessons']], [3])  # not in a class yet
+        Enrollment.objects.filter(pk=self.e1.pk).update(section=self.b)
+        res = self.get(self.s1)
+        self.assertEqual([(l['day'], l['period'], l['subject'], l['teacher']) for l in res.data['lessons']], [(0, 2, 'الرياضيات', '')])
+        self.assertNotIn('secret_login', str(res.data))
+        User.objects.filter(pk=self.teacher.pk).update(first_name='سعاد', last_name='علي')
+        self.assertEqual(self.get(self.s1).data['lessons'][0]['teacher'], 'سعاد علي')
+        Enrollment.objects.filter(pk=self.e1.pk).update(status='transferred')
+        self.assertEqual(self.get(self.s1).data['lessons'], [])

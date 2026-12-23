@@ -15,6 +15,7 @@ export function EmployeesTab({ notify }) {
     const { hasRole } = useAuth();
     const stages = useStageOptions();
     const [employees, setEmployees] = useState([]);
+    const [accounts, setAccounts] = useState([]);
     // null until loaded, so a failed or pending load never reads «لا توجد سلف».
     const [advances, setAdvances] = useState(null);
     const [employeesError, setEmployeesError] = useState('');
@@ -37,6 +38,7 @@ export function EmployeesTab({ notify }) {
         loadAdvances();
     };
     useEffect(load, []);
+    useEffect(() => { api.getTeacherAccounts().then(setAccounts).catch(() => {}); }, []);
 
     const run = async (fn, message) => {
         if (saving) return false;
@@ -131,6 +133,14 @@ export function EmployeesTab({ notify }) {
                                     <td className="py-2">
                                         <button data-write onClick={() => editSalary(emp)} className="hover:underline" title="تعديل الراتب">{formatMoney(emp.base_salary)}</button>
                                         <button data-write onClick={() => editSalary(emp, 'lesson_rate', 'أجر الحصة الجديد')} className="block text-xs text-gray-600 hover:underline">{Number(emp.lesson_rate) > 0 ? `+ ${formatMoney(emp.lesson_rate)} للحصة` : 'أجر بالحصة'}</button>
+                                        {Number(emp.lesson_rate) > 0 && accounts.length > 0 && (
+                                            <select data-write value={emp.account || ''} aria-label={`حساب المعلم ${emp.name}`} title="لحساب حصصه من جدول الحصص"
+                                                onChange={(e) => run(() => api.saveEmployee({ id: emp.id, account: e.target.value ? Number(e.target.value) : null }), 'حُفظ حساب المعلم')}
+                                                className="mt-1 block max-w-[160px] bg-transparent text-xs text-gray-600">
+                                                <option value="">اربطه بحساب المعلم</option>
+                                                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                            </select>
+                                        )}
                                     </td>
                                     <td className={`py-2 ${Number(emp.advance_balance) > 0 ? 'text-amber-700 font-medium' : ''}`}>{formatMoney(emp.advance_balance)}</td>
                                     <td className="py-2 text-left">

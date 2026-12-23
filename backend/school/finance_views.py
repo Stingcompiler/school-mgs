@@ -11,8 +11,9 @@ from rest_framework import mixins, serializers, status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.validators import UniqueValidator
 
-from . import exports, payroll as svc, salary_payments
+from . import exports, lesson_counts, payroll as svc, salary_payments, timetable
 from .models import (
     AcademicYear, Employee, Expense, ExpenseCategory, Payment, PayrollLine, PayrollRun, SalaryAdvance, SalaryPayment, Stage,
 )
@@ -96,12 +97,15 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def get_fields(self):
         fields = super().get_fields()
         fields['stage'].queryset = Stage.objects.all()
+        fields['account'].queryset = timetable.teachers()
         return fields
 
     class Meta:
         model = Employee
+        extra_kwargs = {'account': {'validators': [UniqueValidator(
+            queryset=Employee.objects.all(), message='هذا الحساب مرتبط بموظف آخر.')]}}
         fields = ['id', 'name', 'job_title', 'phone', 'base_salary', 'lesson_rate', 'stage', 'stage_name', 'hired_on', 'is_active',
-                  'notes', 'advance_balance']
+                  'notes', 'advance_balance', 'account']
 
     def get_advance_balance(self, obj):
         return money(svc.advance_balance(obj))
@@ -262,6 +266,11 @@ class EmployeeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
             qs = qs.filter(is_active=True)
         return qs
 
+    @action(detail=False)
+    def accounts(self, request):
+        """The teachers' accounts an employee can be linked to."""
+        return Response([{'id': u.pk, 'name': u.get_full_name() or u.username} for u in timetable.teachers()])
+
 
 class SalaryAdvanceViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin,
                            viewsets.GenericViewSet):
@@ -350,6 +359,21 @@ class PayrollRunViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             raise ValidationError({'employee': 'اختر موظفاً نشطاً.'})
         line = svc.add_employee(self.get_object(), employee)
         return Response(PayrollLineSerializer(line).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True)
+    def lessons(self, request, pk=None):
+        """The month's lessons of those paid by the lesson; ?off= the days without school, comma-separated."""
+        off = [d for d in request.query_params.get('off', '').split(',') if d]
+        return Response(lesson_counts.count(self.get_object(), off))
+
+    @lessons.mapping.post
+    def fill_lessons(self, request, pk=None):
+        off = request.data.get('off') or []
+        if not isinstance(off, list):
+            raise ValidationError({'error': 'تاريخ يوم العطلة غير صحيح.'})
+        run = self.get_object()
+        lesson_counts.fill(run, off)
+        return Response(lesson_counts.count(run, off))
 
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):

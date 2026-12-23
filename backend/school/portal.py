@@ -33,7 +33,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import attendance, certificates, subscriptions
+from . import attendance, certificates, subscriptions, timetable
 from .arabic import as_bool, digits_only
 from .models import (
     AcademicYear, Conversation, PortalAccount, PortalEvent, Receipt, School, SchoolPage, Student,
@@ -207,7 +207,8 @@ def _student_summary(student, today, fees=True):
     e = _current_enrollment(student)
     data = {'id': student.pk, 'name': student.name, 'student_code': student.student_code,
             'enrollment': None, 'certificate': certificates.candidate_of(e) if e else None,
-            'attendance': attendance.summary_of(e) if e else None}
+            'attendance': attendance.summary_of(e) if e else None,
+            'timetable': bool(e and student.school.portal_timetable and timetable.lessons_for(e).exists())}
     if e is not None and not fees:
         data['enrollment'] = {'id': e.pk, 'year': e.academic_year.name, 'grade': e.class_name,
                               'status_display': e.get_status_display()}
@@ -545,12 +546,29 @@ class PortalResultsView(PortalView):
         return Response(data)
 
 
+class PortalTimetableView(PortalView):
+    """The week of the student's class, when the school shows it."""
+
+    def get(self, request, student_id):
+        account = request.portal_account
+        student = _student_of(account, student_id)
+        if not account.school.portal_timetable:
+            raise PermissionDenied('لا تعرض المدرسة جدول الحصص في البوابة.')
+        e = _current_enrollment(student)
+        return Response({
+            'name': student.name, 'grade': e.class_name if e else '', 'days': timetable.week()['days'],
+            # Without a full name there is only the sign-in name, which is the teacher's own.
+            'lessons': [{'day': l.day, 'period': l.period, 'subject': l.subject.name,
+                         'teacher': l.teacher.get_full_name() if l.teacher else ''}
+                        for l in (timetable.lessons_for(e) if e else [])]})
+
+
 class PortalSettingsView(views.APIView):
     """The school's portal choices; GET for admin and registrar, PATCH for admin."""
     permission_classes = [RolePermission]
     role_map = {'get': (ADMIN, REGISTRAR), 'patch': (ADMIN,)}
     school_wide = True
-    FIELDS = ('portal_student_fees', 'portal_show_rank', 'portal_messages', 'portal_notify_email')
+    FIELDS = ('portal_student_fees', 'portal_show_rank', 'portal_timetable', 'portal_messages', 'portal_notify_email')
     TEXT_FIELDS = {'portal_messages_notice': 300}
 
     def _payload(self, school):

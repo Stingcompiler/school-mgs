@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Banknote, Printer, Undo2, Trash2, Plus } from
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import LoadError from '../../components/common/LoadError';
+import LessonCounts from './payroll/LessonCounts';
 import PaySalaries from './payroll/PaySalaries';
 import PaymentsList from './payroll/PaymentsList';
 import {
@@ -192,10 +193,12 @@ function PayrollRun() {
 
             {draft && (
                 <div className="p-4 rounded-xl bg-blue-50 text-blue-800 text-sm print:hidden">
-                    عدّل المبالغ في الخانات ثم انتقل منها للحفظ. {byLesson && 'اكتب عدد حصص الشهر لمن يُحسب أجره بالحصة. '}خصم السلفة مقترح من القسط الشهري ولا يتجاوز رصيد السلفة.
+                    عدّل المبالغ في الخانات ثم انتقل منها للحفظ. {byLesson && 'اكتب عدد حصص الشهر لمن يُحسب أجره بالحصة، أو خذه من جدول الحصص. '}خصم السلفة مقترح من القسط الشهري ولا يتجاوز رصيد السلفة.
                     {!isAdmin && ' يعتمد الكشفَ مديرُ النظام.'}
                 </div>
             )}
+
+            {draft && byLesson && <LessonCounts runId={id} onFilled={() => { notify('success', 'كُتبت أعداد الحصص في الكشف'); load(); }} />}
 
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-x-auto print:shadow-none">
                 <table className="w-full text-sm border-collapse">

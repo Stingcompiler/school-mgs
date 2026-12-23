@@ -50,6 +50,8 @@ export function PortalTab({ notify }) {
                     hint="عند إلغائها يرى الطالب نتائجه فقط، وتبقى الرسوم لولي الأمر." />
                 <Option field="portal_show_rank" title="إظهار ترتيب الطالب في الصف مع النتائج"
                     hint="مثال: الأول من 32. يُخفى افتراضياً." />
+                <Option field="portal_timetable" title="إظهار جدول الحصص"
+                    hint="يرى ولي الأمر والطالب جدول الفصل بأسماء المعلمين. فعّله بعد اكتمال الجدول." />
                 <Option field="portal_messages" title="استقبال رسائل أولياء الأمور والطلاب"
                     hint="أوقفها مؤقتاً في العطلة مثلاً؛ تبقى المحادثات السابقة مقروءة." />
                 {!data.portal_messages && (
