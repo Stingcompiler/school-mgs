@@ -44,6 +44,8 @@ COLUMNS = [
     ('id_number', 'رقم الوثيقة', 20, False, ('الرقم الوطني',)),
     ('previous_school', 'المدرسة السابقة', 24, False, ()),
     ('address', 'العنوان', 28, False, ('السكن',)),
+    # Only for one who came after the year began.
+    ('joined_on', 'تاريخ الالتحاق', 14, False, ()),
 ]
 HEADINGS = {field: heading for field, heading, *_ in COLUMNS}
 REQUIRED = [field for field, _, _, required, _ in COLUMNS if required]
@@ -132,7 +134,7 @@ def _phone(value):
     return f'0{digits}' if len(digits) == 9 and digits[0] in '19' else text
 
 
-def _date(value):
+def _date(value, heading):
     """An ISO date from a date cell, or from text with the day first (or the year first)."""
     if isinstance(value, datetime.datetime):
         return value.date().isoformat()
@@ -145,7 +147,7 @@ def _date(value):
         year, month, day = first.groups() if first else reversed(last.groups())
         return datetime.date(int(year), int(month), int(day)).isoformat()
     except (AttributeError, ValueError):
-        raise ValidationError(f'تاريخ الميلاد «{text}» غير مفهوم. اكتبه هكذا: 25/03/2015.')
+        raise ValidationError(f'{heading} «{text}» غير مفهوم. اكتبه هكذا: 25/03/2015.')
 
 
 def _choice(options, value, label, allowed):
@@ -229,7 +231,8 @@ class _Import:
         data['id_document'] = tried(lambda: _choice(
             _DOCUMENTS, row.get('id_document'), 'نوع الوثيقة', '، '.join(n for _, n in Student.ID_DOCUMENTS),
         )) or Student.ID_NATIONAL
-        data['birth_date'] = tried(lambda: _date(row.get('birth_date')))
+        for field in ('birth_date', 'joined_on'):
+            data[field] = tried(lambda: _date(row.get(field), HEADINGS[field]))
 
         grade, section = self._grade(row, problems), None
         if grade:

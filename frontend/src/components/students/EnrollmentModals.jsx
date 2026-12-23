@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../common/LoadError';
+import JoinedOnField from './JoinedOnField';
 import { CLOSE_DECISIONS, FEE_KINDS, SPEC_LABELS, errorText, formatMoney, inputClass, parseNumber } from '../../lib/format';
 
 export function Modal({ title, subtitle, onClose, children }) {
@@ -161,6 +162,7 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
     const [year, setYear] = useState('');
     const [grade, setGrade] = useState('');
     const [spec, setSpec] = useState('Gen');
+    const [joinedOn, setJoinedOn] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const taken = new Set(student.enrollments.map((e) => e.academic_year));
@@ -182,6 +184,7 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
                 academic_year: Number(year),
                 grade_level: Number(grade),
                 specialization: selectedGrade?.has_specialization ? spec : 'Gen',
+                joined_on: joinedOn || null,
             });
             onDone();
         } catch (err) {
@@ -208,7 +211,7 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
                 <form onSubmit={submit} className="space-y-4">
                     <div>
                         <label htmlFor="enr-4" className="block text-gray-700 font-medium mb-2">العام الدراسي</label>
-                        <select id="enr-4" value={year} onChange={(e) => setYear(e.target.value)} className={inputClass}>
+                        <select id="enr-4" value={year} onChange={(e) => { setYear(e.target.value); setJoinedOn(''); }} className={inputClass}>
                             {freeYears.map((y) => <option key={y.id} value={y.id}>{y.name}{y.is_current ? ' (الحالي)' : ''}</option>)}
                         </select>
                     </div>
@@ -226,6 +229,7 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
                             </select>
                         </div>
                     )}
+                    <JoinedOnField year={freeYears.find((y) => y.id === Number(year))} value={joinedOn} onChange={setJoinedOn} />
                     <p className="text-xs text-gray-600">تُنشأ المطالبات المالية تلقائياً من خطة رسوم الصف لهذا العام إن وُجدت.</p>
                     <SubmitButton loading={loading}>قيد الطالب</SubmitButton>
                 </form>

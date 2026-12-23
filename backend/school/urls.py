@@ -30,6 +30,7 @@ from .section_views import SectionViewSet
 
 from .attendance import AttendanceViewSet
 from .cash import CashViewSet
+from .joining import LateJoinersView
 from .letters import LetterViewSet
 from .certificates import CertificateViewSet
 
@@ -109,6 +110,7 @@ urlpatterns = [
     path('portal/students/<int:student_id>/fees/', PortalFeesView.as_view(), name='portal-fees'),
     path('portal/receipts/<int:receipt_id>/', PortalReceiptView.as_view(), name='portal-receipt'),
     path('portal/students/<int:student_id>/results/', PortalResultsView.as_view(), name='portal-results'),
+    path('late-joiners/', LateJoinersView.as_view(), name='late-joiners'),
     path('portal-settings/', PortalSettingsView.as_view(), name='portal-settings'),
     path('portal/conversations/', fm.PortalConversationsView.as_view(), name='portal-conversations'),
     path('portal/conversations/<int:pk>/', fm.PortalConversationView.as_view(), name='portal-conversation'),

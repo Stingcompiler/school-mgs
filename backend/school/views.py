@@ -26,7 +26,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import exports, password_reset, services, student_identity, student_import, subscriptions, transfers
+from . import exports, joining, password_reset, services, student_identity, student_import, subscriptions, transfers
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -636,6 +636,7 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         # Enrollments carry fee totals: only the people who handle a student's money.
         'list': STUDENT_MONEY_ROLES, 'retrieve': STUDENT_MONEY_ROLES,
         'create': (ADMIN, REGISTRAR), 'close': (ADMIN, REGISTRAR), 'discount': (ADMIN,),
+        'joining': (ADMIN,),
     }
 
     def get_serializer_class(self):
@@ -652,6 +653,15 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         result = services.discount_tuition(enrollment, percent, str(request.data.get('reason', '')), request.user)
         return Response({**result, 'enrollment': EnrollmentDetailSerializer(Enrollment.objects.get(pk=enrollment.pk)).data})
 
+    @action(detail=True, methods=['post'])
+    def joining(self, request, pk=None):
+        """When a student joined late, and the months of tuition they pay for: {joined_on, months?, preview?}."""
+        enrollment = self.get_object()
+        data = joining.JoiningInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        d = data.validated_data
+        return Response(joining.change(enrollment, d['joined_on'], d.get('months', joining.AUTO), d['preview']))
+
     def get_queryset(self):
         qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'section', 'student')
         student = self.request.query_params.get('student')
@@ -666,7 +676,8 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         if d['academic_year'].is_current:
             subscriptions.check_limit(current_school(), 'students')
         enrollment = services.enroll(
-            d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user
+            d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user,
+            joined_on=d.get('joined_on'),
         )
         return Response(EnrollmentDetailSerializer(enrollment).data, status=status.HTTP_201_CREATED)
 
@@ -718,6 +729,11 @@ class ChargeViewSet(viewsets.ModelViewSet):
         # Payments lock the enrollment; take the same lock before comparing a
         # charge with what has been paid against it.
         Enrollment.objects.select_for_update().get(pk=self.get_object().enrollment_id)
+
+    def perform_update(self, serializer):
+        # An amount set by hand is no longer a share of the plan's.
+        amount = serializer.validated_data.get('amount', serializer.instance.amount)
+        serializer.save(**({'plan_amount': None} if amount != serializer.instance.amount else {}))
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):

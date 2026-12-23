@@ -18,7 +18,7 @@ const Line = ({ label, children }) => (children ? (
     </div>
 ) : null);
 
-function Identity({ student: s }) {
+function Identity({ data: { student: s, joined_on: joinedOn } }) {
     return (
         <>
             <Line label="الاسم">{s.name}</Line>
@@ -27,6 +27,7 @@ function Identity({ student: s }) {
             <Line label="تاريخ الميلاد">{s.birth_date && <bdi>{formatDate(s.birth_date)}</bdi>}</Line>
             <Line label={s.id_document}>{s.id_number && <bdi>{s.id_number}</bdi>}</Line>
             <Line label="ولي الأمر">{s.parent_name}</Line>
+            <Line label="تاريخ الالتحاق">{joinedOn && <bdi>{formatDate(joinedOn)}</bdi>}</Line>
         </>
     );
 }
@@ -41,7 +42,7 @@ function Transfer({ letter, data }) {
                 في {inGrade(data.class_name)}{data.track && ` (${data.track})`} للعام الدراسي <bdi>{data.year}</bdi>، وأن آخر يوم {female ? 'لها' : 'له'} فيها <bdi>{formatDate(letter.left_on)}</bdi>.
             </p>
             <dl>
-                <Identity student={data.student} />
+                <Identity data={data} />
                 <Line label="المدرسة السابقة">{data.student.previous_school}</Line>
                 <Line label="المنقول إليها">{letter.addressed_to}</Line>
                 <Line label="سبب النقل">{letter.note}</Line>
@@ -84,7 +85,7 @@ function Enrolment({ letter, data }) {
                 نفيدكم بأن {female ? 'الطالبة الموضحة بياناتها أدناه مقيدة' : 'الطالب الموضحة بياناته أدناه مقيد'} لدينا في {inGrade(data.class_name)}{data.track && ` (${data.track})`} للعام
                 الدراسي <bdi>{data.year}</bdi> حتى تاريخ هذا الخطاب.
             </p>
-            <dl><Identity student={data.student} /></dl>
+            <dl><Identity data={data} /></dl>
             <p>صدر هذا الخطاب بناءً على الطلب{letter.note && `، لغرض: ${letter.note}`}.</p>
         </>
     );

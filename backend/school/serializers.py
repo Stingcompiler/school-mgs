@@ -17,7 +17,7 @@ from .models import (
 )
 from .tenancy import current_school
 from .permissions import effective_role, get_role, is_platform_admin, school_for
-from . import services, student_identity
+from . import joining, services, student_identity
 
 User = get_user_model()
 
@@ -398,8 +398,8 @@ class ChargeSerializer(serializers.ModelSerializer):
         model = Charge
         fields = ['id', 'enrollment', 'kind', 'kind_display', 'description', 'installment_number',
                   'amount', 'discount', 'discount_reason', 'net_amount', 'paid', 'remaining',
-                  'due_date', 'created_at']
-        read_only_fields = ['id', 'created_at']
+                  'due_date', 'plan_amount', 'plan_due_date', 'created_at']
+        read_only_fields = ['id', 'plan_amount', 'plan_due_date', 'created_at']
 
     def _paid(self, obj):
         if not hasattr(obj, '_paid_cache'):
@@ -446,6 +446,7 @@ class EnrollmentSerializer(serializers.ModelSerializer):
                   'grade_level', 'grade_level_name', 'section', 'section_name', 'class_name',
                   'has_specialization', 'specialization',
                   'specialization_display', 'status', 'status_display', 'notes', 'totals',
+                  'joined_on', 'fee_months', 'year_months',
                   'uniform_delivered_at', 'books_delivered_at', 'created_at']
         read_only_fields = fields
 
@@ -497,6 +498,7 @@ class NewEnrollmentSerializer(serializers.Serializer):
     academic_year = serializers.PrimaryKeyRelatedField(queryset=AcademicYear.objects)
     grade_level = serializers.PrimaryKeyRelatedField(queryset=GradeLevel.objects)
     specialization = serializers.ChoiceField(choices=Student.SPECIALIZATIONS, required=False, default='Gen')
+    joined_on = serializers.DateField(required=False, allow_null=True)
 
 
 # --------------------------------------------------------------- payments
@@ -837,12 +839,14 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     academic_year = serializers.PrimaryKeyRelatedField(
         queryset=AcademicYear.objects, write_only=True, required=False
     )
+    # Only when adding a student; later it is changed on their page, with their fees.
+    joined_on = serializers.DateField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = Student
         fields = [
             'id', 'student_code', 'name', 'phone', 'address', 'parent_name', 'parent_phone',
-            'grade_level', 'section', 'specialization', 'academic_year', *student_identity.FIELDS,
+            'grade_level', 'section', 'specialization', 'academic_year', 'joined_on', *student_identity.FIELDS,
         ]
 
     def validate_student_code(self, value):
@@ -862,6 +866,8 @@ class StudentWriteSerializer(serializers.ModelSerializer):
             attrs['academic_year'] = year
             if not attrs.get('grade_level'):
                 raise serializers.ValidationError({'grade_level': 'اختر الصف الدراسي.'})
+            if attrs.get('joined_on'):
+                joining.check_date(year, attrs['joined_on'])
         return attrs
 
     @transaction.atomic
@@ -870,9 +876,10 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         spec = validated_data.pop('specialization', 'Gen')
         section = validated_data.pop('section', None)
         year = validated_data.pop('academic_year')
+        joined_on = validated_data.pop('joined_on', None)
         student = super().create(validated_data)
         user = self.context['request'].user if 'request' in self.context else None
-        services.enroll(student, year, grade, spec, user, section)
+        services.enroll(student, year, grade, spec, user, section, joined_on)
         return student
 
     @transaction.atomic
@@ -881,6 +888,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         spec = validated_data.pop('specialization', None)
         section = validated_data.pop('section', services.KEEP)
         validated_data.pop('academic_year', None)
+        validated_data.pop('joined_on', None)
         student = super().update(instance, validated_data)
         if grade is not None or spec is not None or section is not services.KEEP:
             enrollment = student.enrollment_for()

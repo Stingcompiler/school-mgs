@@ -3972,6 +3972,16 @@ class StudentImportTests(Fixture):
         self.assertFalse(res.data['saved'])
         return {e['row']: ' '.join(e['messages']) for e in res.data['errors']}
 
+    def test_a_student_who_joined_late(self):
+        head = [*self.HEAD[:-1], 'تاريخ الالتحاق']
+        self.client.patch('/api/late-joiners/', {'by_month': True}, format='json')
+        res = self.send([[*self.row('أحمد علي')[:-1], '10/11/2025'], self.row('سارة علي', phone='0912000333')], save=True, head=head)
+        self.assertTrue(res.data['saved'], res.data)
+        self.assertEqual({e.student.name: (e.joined_on and e.joined_on.isoformat(), e.fee_months) for e in Enrollment.objects.all()},
+                         {'أحمد علي': ('2025-11-10', 8), 'سارة علي': (None, None)})
+        res = self.send([[*self.row('منى علي', phone='0912000444')[:-1], '10/11/2020']], save=True, head=head)
+        self.assertIn('خارج عام', res.data['errors'][0]['messages'][0])
+
     def test_check_saves_nothing_then_save_enrolls_everyone(self):
         rows = [
             self.row('أحمد علي', section='أ', phone=912345678, birth=datetime.datetime(2015, 3, 25), gender='ذكر',
@@ -4798,3 +4808,143 @@ class StudentLetterTests(ExamFixture):
         self.assertEqual(self.issue('enrolment', self.lit, other).status_code, 400)
         self.assertEqual(other.get('/api/letters/', {'student': self.sci.pk}).status_code, 400)
         self.assertIsNone(StudentLetter.objects.get(pk=pk).voided_at)
+
+
+class JoiningDateTests(Fixture):
+    """A student who joins late: no instalment before they came, and tuition by month when the owner chose so."""
+
+    def setUp(self):
+        super().setUp()
+        FeePlanItem.objects.filter(plan__grade_level=self.g6, plan__academic_year=self.y1).delete()
+        plan = FeePlan.objects.get(grade_level=self.g6, academic_year=self.y1)
+        for kind, name, n, amount, due in (
+                ('tuition', 'القسط 1', 1, 100000, '2025-09-01'), ('tuition', 'القسط 2', 2, 200000, '2026-02-01'),
+                ('books', 'الكتب', None, 30000, '2025-09-01')):
+            FeePlanItem.objects.create(plan=plan, kind=kind, description=name, installment_number=n, amount=amount, due_date=due)
+        _, self.registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+
+    def add(self, code='L1', client=None, **extra):
+        res = (client or self.registrar).post('/api/students/', {
+            'student_code': code, 'name': f'طالب {code}', 'parent_name': 'و', 'parent_phone': '0912345678',
+            'grade_level': self.g6.pk, **extra}, format='json')
+        return Enrollment.objects.get(student__student_code=code) if res.status_code == 201 else res
+
+    def by_month(self):
+        self.assertEqual(self.client.patch('/api/late-joiners/', {'by_month': True}, format='json').data, {'by_month': True})
+
+    def charges(self, e):
+        return [(int(c.amount), str(c.due_date)) for c in e.charges.order_by('description')]
+
+    def join(self, e, client=None, **data):
+        return (client or self.client).post(f'/api/enrollments/{e.pk}/joining/', data, format='json')
+
+    def test_a_usual_student_is_billed_as_before(self):
+        self.by_month()
+        e = self.add()
+        self.assertIsNone(e.joined_on)
+        self.assertEqual(self.charges(e), [(100000, '2025-09-01'), (200000, '2026-02-01'), (30000, '2025-09-01')])
+        self.assertFalse(e.charges.exclude(plan_amount=None, plan_due_date=None).exists())
+
+    def test_without_the_choice_only_the_due_dates_move(self):
+        e = self.add(joined_on='2025-11-10')
+        self.assertEqual(self.charges(e), [(100000, '2025-11-10'), (200000, '2026-02-01'), (30000, '2025-11-10')])
+        self.assertIsNone(e.fee_months)
+
+    def test_by_month_reduces_tuition_only(self):
+        self.by_month()
+        e = self.add(joined_on='2025-11-10')
+        self.assertEqual((e.fee_months, e.year_months), (8, 12))
+        self.assertEqual(self.charges(e), [(66700, '2025-11-10'), (133300, '2026-02-01'), (30000, '2025-11-10')])
+        first = next(c for c in self.client.get(f'/api/enrollments/{e.pk}/').data['charges'] if c['installment_number'] == 1)
+        self.assertEqual((first['plan_amount'], first['plan_due_date']), ('100000.00', '2025-09-01'))
+
+    def test_enrolling_an_old_student_and_a_later_plan(self):
+        self.by_month()
+        student = self.add().student
+        res = self.registrar.post('/api/enrollments/', {
+            'student': student.pk, 'academic_year': self.y2.pk, 'grade_level': self.g7.pk,
+            'joined_on': self.y2.end_date.isoformat()}, format='json')
+        self.assertEqual((res.status_code, res.data['fee_months']), (201, 1))
+        # Charges issued after the student was enrolled follow the same terms.
+        late = self.add('L2', joined_on='2025-11-10')
+        wanted = self.charges(late)
+        late.charges.all().delete()
+        self.client.post(f"/api/fee-plans/{FeePlan.objects.get(grade_level=self.g6, academic_year=self.y1).pk}/apply/")
+        self.assertEqual(self.charges(late), wanted)
+
+    def test_dates_outside_the_year(self):
+        for day in (self.y1.start_date - datetime.timedelta(days=1), self.y1.end_date + datetime.timedelta(days=1)):
+            res = self.add(joined_on=day.isoformat())
+            self.assertEqual((res.status_code, 'joined_on' in res.data), (400, True))
+        self.assertFalse(Student.objects.filter(student_code='L1').exists())
+
+    def test_changed_later_and_back(self):
+        e = self.add()
+        shown = self.join(e, joined_on='2025-11-10', preview=True)
+        self.assertEqual(shown.status_code, 200, shown.data)
+        self.assertEqual((shown.data['before'], sorted(int(c['before']['net']) for c in shown.data['charges'])), (330000, [30000, 100000, 200000]))
+        self.assertEqual(self.charges(e)[0], (100000, '2025-09-01'))  # nothing saved
+        self.join(e, joined_on='2025-11-10', months=6)
+        e.refresh_from_db()
+        self.assertEqual(self.charges(e), [(50000, '2025-11-10'), (100000, '2026-02-01'), (30000, '2025-11-10')])
+        self.join(e, joined_on='2025-11-10', months=3)  # worked out from the plan again, not from the half
+        self.assertEqual(self.charges(e)[0][0], 25000)
+        self.assertEqual(self.join(e, joined_on='2025-11-10', months=0).status_code, 400)
+        self.assertEqual(self.join(e, joined_on='2025-11-10', months=13).status_code, 400)
+        self.join(e, joined_on=None)
+        e.refresh_from_db()
+        self.assertEqual((e.joined_on, e.fee_months), (None, None))
+        self.assertEqual(self.charges(e), [(100000, '2025-09-01'), (200000, '2026-02-01'), (30000, '2025-09-01')])
+
+    def test_discounts_keep_their_share(self):
+        e = self.add()
+        self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': 10, 'reason': 'إخوة'}, format='json')
+        self.join(e, joined_on='2025-11-10', months=6)
+        self.assertEqual(e.totals()['total_charges'], 45000 + 90000 + 30000)
+        # A discount given after the date is a part of what is left, not of the whole year.
+        self.client.post(f'/api/enrollments/{e.pk}/discount/', {'percent': 20, 'reason': 'إخوة'}, format='json')
+        self.assertEqual(e.totals()['total_charges'], 40000 + 80000 + 30000)
+
+    def test_an_instalment_paid_beyond_its_new_amount(self):
+        e = self.add()
+        self.pay(e, 100000)
+        res = self.join(e, joined_on='2025-11-10', months=6)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('دُفع من', res.data['error'])
+        e.refresh_from_db()
+        self.assertIsNone(e.joined_on)
+        self.assertEqual(self.join(e, joined_on='2025-11-10', months=None).status_code, 200)  # the date alone
+
+    def test_who_may_and_other_schools(self):
+        e = self.add()
+        _, finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        for client in (self.registrar, finance):
+            self.assertEqual(self.join(e, client, joined_on='2025-11-10').status_code, 403)
+            self.assertEqual(client.patch('/api/late-joiners/', {'by_month': True}, format='json').status_code, 403)
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual(limited.patch('/api/late-joiners/', {'by_month': True}, format='json').status_code, 403)
+        self.assertEqual(self.join(e, limited, joined_on='2025-11-10').status_code, 200)
+        manager.staff_profile.stages.set([self.g8.school_stage])
+        self.assertEqual(self.join(e, limited, joined_on='2025-11-10').status_code, 404)
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(self.join(e, other, joined_on='2025-11-10').status_code, 404)
+        other.patch('/api/late-joiners/', {'by_month': True}, format='json')
+        self.assertEqual(self.registrar.get('/api/late-joiners/').data, {'by_month': False})
+        self.assertEqual(self.platform.get('/api/late-joiners/').status_code, 403)
+
+    def test_a_left_student_and_a_hand_set_amount(self):
+        e = self.add()
+        self.join(e, joined_on='2025-11-10', months=6)
+        charge = e.charges.get(installment_number=1)
+        self.client.patch(f'/api/charges/{charge.pk}/', {'amount': 60000}, format='json')
+        charge.refresh_from_db()
+        self.assertEqual((charge.amount, charge.plan_amount), (60000, None))
+        self.client.post(f'/api/enrollments/{e.pk}/close/', {'decision': 'withdrawn'}, format='json')
+        self.assertEqual(self.join(e, joined_on=None).status_code, 400)

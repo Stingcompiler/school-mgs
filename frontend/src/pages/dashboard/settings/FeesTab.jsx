@@ -4,6 +4,7 @@ import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import { FEE_KINDS, errorText, formatMoney, smallInputClass } from '../../../lib/format';
+import LateJoiners from './LateJoiners';
 import { Card, Button } from './ui';
 
 // ------------------------------------------------------------------- fees
@@ -152,6 +153,7 @@ export function FeesTab({ notify }) {
             <p className="text-sm text-gray-600 mb-4">
                 لكل صف في كل عام خطة رسوم. عند قيد طالب تُنشأ مطالباته منها تلقائياً.
             </p>
+            <LateJoiners notify={notify} />
             {plans === null ? <p className="text-sm text-gray-600">جارٍ التحميل…</p> : (
             <div className="space-y-3">
                 {grades.map((grade) => {

@@ -30,6 +30,8 @@ class School(models.Model):
     portal_messages = models.BooleanField(default=True)  # families may write to the school
     portal_messages_notice = models.CharField(max_length=300, blank=True)  # shown while messages are off
     portal_notify_email = models.BooleanField(default=False)  # email admins on each new conversation
+    # Tuition of a student who joins late covers only the months left (joining.py).
+    late_joiners_by_month = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['name']
@@ -355,6 +357,11 @@ class Enrollment(models.Model):
     specialization = models.CharField(max_length=3, choices=Student.SPECIALIZATIONS, default='Gen')
     status = models.CharField(max_length=20, choices=STATUSES, default=STATUS_ACTIVE)
     notes = models.TextField(blank=True)
+    # For a student who joined after the year began (joining.py); empty: from its start, or not recorded.
+    joined_on = models.DateField(null=True, blank=True)
+    # Tuition is for `fee_months` of `year_months`; both empty: the whole year.
+    fee_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    year_months = models.PositiveSmallIntegerField(null=True, blank=True)
     # Uniform and books are handed out every year, once that year's first
     # tuition installment is paid in full (services.release_uniform_and_books).
     uniform_delivered_at = models.DateTimeField(null=True, blank=True)
@@ -551,6 +558,9 @@ class Charge(models.Model):
     )
     discount_reason = models.CharField(max_length=300, blank=True)
     due_date = models.DateField(null=True, blank=True)
+    # What the fee plan says, when a late joining changed it (joining.py).
+    plan_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    plan_due_date = models.DateField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
     )
