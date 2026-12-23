@@ -483,7 +483,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         'create': (ADMIN, REGISTRAR), 'update': (ADMIN, REGISTRAR),
         'partial_update': (ADMIN, REGISTRAR), 'destroy': (ADMIN,), 'family': OFFICE_ROLES,
         'missing_data': (ADMIN, REGISTRAR), 'export': OFFICE_ROLES,
-        'import_template': (ADMIN, REGISTRAR), 'import_file': (ADMIN, REGISTRAR),
+        'import_template': (ADMIN, REGISTRAR), 'import_file': (ADMIN, REGISTRAR), 'next_code': (ADMIN, REGISTRAR),
     }
     pagination_class = OptionalPagination
 
@@ -497,6 +497,11 @@ class StudentViewSet(viewsets.ModelViewSet):
         """Check a filled file, or with `save` add its students (all of them, or none if a row is wrong)."""
         run = student_import.save if request.data.get('save') == 'true' else student_import.check
         return Response(run(request.FILES.get('file'), current_school(), request))
+
+    @action(detail=False)
+    def next_code(self, request):
+        """The code to suggest for the next student."""
+        return Response({'code': student_import.next_code(current_school())})
 
     @action(detail=False)
     def export(self, request):

@@ -4185,6 +4185,41 @@ class SectionExamTests(Fixture):
         self.assertEqual([v for row in rows for v in row if v in self.e], ['P2', 'P3'])
 
 
+class NextStudentCodeTests(Fixture):
+    """The code suggested when a student is added by hand."""
+
+    def suggested(self, client=None):
+        res = (client or self.client).get('/api/students/next_code/')
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['code']
+
+    def add(self, *codes, school=None):
+        for code in codes:
+            Student._base_manager.create(school=school or self.school, student_code=code, name=code, parent_name='ولي', parent_phone='0912345678')
+
+    def test_numbers_continue_from_the_highest(self):
+        self.assertEqual(self.suggested(), '1001')
+        self.add('7')
+        self.assertEqual(self.suggested(), '1001')
+        self.add('2050', '2003', 'STD9000')
+        self.assertEqual(self.suggested(), '2051')
+        self.assertEqual(self.create_student(code=self.suggested()).status_code, 201)
+        self.assertEqual(self.suggested(), '2052')
+
+    def test_a_school_that_uses_letters_keeps_them(self):
+        self.add('STD098', 'STD099', 'STD-extra')
+        self.assertEqual(self.suggested(), 'STD100')
+        self.add('B/001')
+        self.assertEqual(self.suggested(), 'B/002')
+
+    def test_other_schools_do_not_count_and_only_who_adds_students_asks(self):
+        self.add('9000', school=School.objects.create(name='أخرى', slug='next-code-other'))
+        registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)[1]
+        self.assertEqual(self.suggested(registrar), '1001')
+        for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER):
+            self.assertEqual(self.make_user(role)[1].get('/api/students/next_code/').status_code, 403, role)
+
+
 class StudentImportTests(Fixture):
     """Many students from one Excel file: checked first, then saved whole or not at all."""
 

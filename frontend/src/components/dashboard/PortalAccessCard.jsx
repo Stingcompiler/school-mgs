@@ -118,7 +118,7 @@ export default function PortalAccessCard({ studentId, studentName }) {
                             <div className="mt-3 flex flex-wrap gap-2 justify-center">
                                 {wa && (
                                     <a href={`${wa}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-600 text-white text-sm font-medium">
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-700 text-white text-sm font-medium">
                                         <MessageCircle className="w-4 h-4" /> إرسال عبر واتساب
                                     </a>
                                 )}

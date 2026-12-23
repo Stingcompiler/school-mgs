@@ -239,7 +239,7 @@ function ExamSheet() {
 
             <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
                 <div>
-                    <Link to="/dashboard/exams" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-600 mb-2">
+                    <Link to="/dashboard/exams" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-700 mb-2">
                         <ArrowRight className="w-4 h-4" /> الامتحانات
                     </Link>
                     <h1 className="text-2xl font-bold text-gray-800">{exam.name}</h1>
@@ -273,7 +273,7 @@ function ExamSheet() {
                         </>
                     )}
                     {isAdmin && exam.status === 'approved' && (
-                        <button data-write onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-700 text-white text-sm font-medium">
                             <Globe className="w-4 h-4" /> نشر
                         </button>
                     )}

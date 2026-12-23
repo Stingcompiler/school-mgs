@@ -312,7 +312,7 @@ function AdminAccess({ schoolId, notify, onSent }) {
     if (admins === null) return null;
     return (
         <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
-            <h2 className="flex items-center gap-2 font-bold text-gray-800"><KeyRound className="w-5 h-5 text-primary-600" /> حسابات مديري المدرسة</h2>
+            <h2 className="flex items-center gap-2 font-bold text-gray-800"><KeyRound className="w-5 h-5 text-primary-700" /> حسابات مديري المدرسة</h2>
             <p className="text-sm text-gray-600 mt-1 mb-4">
                 إن تعذّر على المدير الدخول، أرسل له رابطاً لمرة واحدة يعيّن به كلمة مرور جديدة. لا تظهر هنا بيانات المدرسة.
             </p>
@@ -337,7 +337,7 @@ function AdminAccess({ schoolId, notify, onSent }) {
                         </label>
                     </div>
                     <button type="submit" disabled={busy}
-                        className="px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-medium disabled:opacity-50">
+                        className="px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
                         إنشاء حساب المدير
                     </button>
                 </form>

@@ -45,7 +45,7 @@ export function SubmittedCard({ code, title, children }) {
     };
     return (
         <div className="text-center py-4">
-            <span className="w-16 h-16 rounded-full bg-primary-100 text-primary-600 flex items-center justify-center mx-auto">
+            <span className="w-16 h-16 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-9 h-9" />
             </span>
             <h2 className="mt-5 text-2xl font-extrabold text-gray-900">{title}</h2>
@@ -56,7 +56,7 @@ export function SubmittedCard({ code, title, children }) {
                     <p className="text-2xl font-extrabold tracking-wider text-gray-900" dir="ltr">{code}</p>
                 </div>
                 <button type="button" onClick={copy} className="p-2 rounded-lg hover:bg-white text-gray-600 hover:text-primary-700" aria-label="نسخ رقم الطلب">
-                    {copied ? <Check className="w-5 h-5 text-primary-600" /> : <Copy className="w-5 h-5" />}
+                    {copied ? <Check className="w-5 h-5 text-primary-700" /> : <Copy className="w-5 h-5" />}
                 </button>
             </div>
             <p className="mt-3 text-sm text-gray-600">احتفظ بهذا الرقم؛ تتابع به طلبك مع رقم هاتفك.</p>

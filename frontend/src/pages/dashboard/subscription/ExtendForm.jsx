@@ -37,7 +37,7 @@ export default function ExtendForm({ busy, onExtend }) {
             </label>
             <div className="flex gap-2">
                 <button type="submit" disabled={busy}
-                    className="px-4 py-1.5 rounded-xl bg-primary-600 text-white text-sm font-bold disabled:opacity-50">تمديد</button>
+                    className="px-4 py-1.5 rounded-xl bg-primary-700 text-white text-sm font-bold disabled:opacity-50">تمديد</button>
                 <button type="button" onClick={close} className="px-4 py-1.5 rounded-xl bg-white text-gray-700 text-sm ring-1 ring-gray-200">إلغاء</button>
             </div>
         </form>

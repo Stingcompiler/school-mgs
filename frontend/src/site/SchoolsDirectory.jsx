@@ -32,7 +32,7 @@ export default function SchoolsDirectory() {
                 {failed ? (
                     <LoadError message="تعذر تحميل قائمة المدارس" onRetry={load} />
                 ) : !schools ? (
-                    <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-600" /></div>
+                    <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-primary-700" /></div>
                 ) : shown.length === 0 ? (
                     <p className="text-center text-gray-600 py-10">{schools.length ? 'لا توجد نتائج.' : 'لا توجد صفحات مدارس منشورة بعد.'}</p>
                 ) : (

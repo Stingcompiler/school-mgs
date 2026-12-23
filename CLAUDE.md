@@ -132,6 +132,8 @@ SQLite will fail there.
 - Use colour tokens (`text-gray-600`, `bg-primary-600`…) rather than hex, so
   every colour mode works. Body text and placeholders need at least
   `text-gray-600` for contrast; every search field has an `aria-label`.
+- White text and coloured text use the 700 shade (`bg-primary-700`,
+  `text-primary-700`); 600 is too pale to read (3.3:1).
 - Check new pages at 375 px wide: no horizontal scroll.
 
 ## Code

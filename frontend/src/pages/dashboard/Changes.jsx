@@ -14,7 +14,7 @@ const FILTERS = ['student', 'type', 'user', 'q', 'from', 'to'];
 const more = 'rounded-xl bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50';
 
 const Subject = ({ row }) => (row.student
-    ? <Link to={`/dashboard/students/${row.student}`} className="font-bold text-gray-900 hover:text-primary-600">{row.subject}</Link>
+    ? <Link to={`/dashboard/students/${row.student}`} className="font-bold text-gray-900 hover:text-primary-700">{row.subject}</Link>
     : <b className="text-gray-900">{row.subject}</b>);
 
 /** An operation on many students: who they are, and what changed for each, when asked for. */

@@ -74,7 +74,7 @@ export default function AbsentList({ rows, date, reload }) {
                                 <li key={r.id} className="py-3">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="min-w-0 text-gray-600">
-                                            <Link to={`/dashboard/students/${r.student}`} className="font-bold text-gray-800 hover:text-primary-600">{r.name}</Link>
+                                            <Link to={`/dashboard/students/${r.student}`} className="font-bold text-gray-800 hover:text-primary-700">{r.name}</Link>
                                             <p>{r.class_name} · {STATUS_LABELS[r.status]}</p>
                                             <p className={r.in_a_row > 2 ? 'text-red-700' : ''}>
                                                 {r.in_a_row > 1 && `متواصل منذ ${days(r.in_a_row)} · `}غيابه هذا العام: {days(r.total)}

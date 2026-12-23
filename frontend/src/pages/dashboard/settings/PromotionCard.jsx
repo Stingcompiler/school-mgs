@@ -116,7 +116,7 @@ export default function PromotionCard({ years, notify }) {
                             {review.failed.map((s) => (
                                 <li key={s.enrollment} className="py-3 flex flex-wrap items-center justify-between gap-3">
                                     <div className="min-w-0 text-sm">
-                                        <Link to={`/dashboard/students/${s.student}`} className="font-bold text-gray-800 hover:text-primary-600">{s.student_name}</Link>
+                                        <Link to={`/dashboard/students/${s.student}`} className="font-bold text-gray-800 hover:text-primary-700">{s.student_name}</Link>
                                         <p className="text-gray-600">{s.grade} · {s.exam} · لم ينجح في: {s.failed_subjects.join('، ')}</p>
                                     </div>
                                     <select value={decisions[s.enrollment] || ''} onChange={(e) => decide(s.enrollment, e.target.value)}

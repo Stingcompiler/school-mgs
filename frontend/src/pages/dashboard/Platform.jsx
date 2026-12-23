@@ -122,7 +122,7 @@ function Overview({ data }) {
             {data.requests_open > 0 && (
                 <Link to="/dashboard/requests" className="flex items-center justify-between gap-3 border-b border-gray-200 py-3 hover:underline">
                     <span className="flex items-center gap-3 text-gray-800 font-bold">
-                        <Inbox className="w-5 h-5 text-primary-600" />
+                        <Inbox className="w-5 h-5 text-primary-700" />
                         {data.requests_new > 0 ? `${data.requests_new} طلب جديد من الموقع بانتظار التواصل` : `${data.requests_open} طلب مفتوح قيد المتابعة`}
                     </span>
                     <span className="text-sm text-primary-700 font-bold">عرض الطلبات ←</span>

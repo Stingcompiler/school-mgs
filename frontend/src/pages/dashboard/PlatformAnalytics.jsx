@@ -77,7 +77,7 @@ function PlatformAnalytics() {
                     <div className="flex bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-1">
                         {SECTIONS.map((s) => (
                             <button key={s.value} onClick={() => setSection(s.value)}
-                                className={`px-3 py-1.5 rounded-lg text-sm ${section === s.value ? 'bg-primary-600 text-white' : 'text-gray-600'}`}>
+                                className={`px-3 py-1.5 rounded-lg text-sm ${section === s.value ? 'bg-primary-700 text-white' : 'text-gray-600'}`}>
                                 {s.label}
                             </button>
                         ))}
@@ -85,7 +85,7 @@ function PlatformAnalytics() {
                     <div className="flex bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-1">
                         {PERIODS.map((p) => (
                             <button key={p.days} onClick={() => setDays(p.days)}
-                                className={`px-3 py-1.5 rounded-lg text-sm ${days === p.days ? 'bg-primary-600 text-white' : 'text-gray-600'}`}>
+                                className={`px-3 py-1.5 rounded-lg text-sm ${days === p.days ? 'bg-primary-700 text-white' : 'text-gray-600'}`}>
                                 {p.label}
                             </button>
                         ))}
@@ -106,7 +106,7 @@ function Kpi({ label, value, delta, hint }) {
             <p className="text-xs text-gray-600">{label}</p>
             <p className="text-xl font-bold text-gray-800">{formatMoney(value)}</p>
             {delta !== null && delta !== undefined && (
-                <p className={`text-xs ${delta >= 0 ? 'text-green-600' : 'text-red-600'}`} dir="ltr">
+                <p className={`text-xs ${delta >= 0 ? 'text-green-700' : 'text-red-600'}`} dir="ltr">
                     {delta >= 0 ? '+' : ''}{delta}% <span className="text-gray-600">عن الفترة السابقة</span>
                 </p>
             )}
@@ -158,7 +158,7 @@ function Report({ data }) {
                                 const pct = Math.round(((row?.visitors || 0) / deviceTotal) * 100);
                                 return (
                                     <div key={key} className="rounded-xl bg-gray-50 p-3 text-center">
-                                        <Icon className="w-6 h-6 mx-auto text-primary-600" />
+                                        <Icon className="w-6 h-6 mx-auto text-primary-700" />
                                         <p className="text-sm text-gray-600 mt-1">{label}</p>
                                         <p className="text-lg font-bold text-gray-800">{pct}%</p>
                                         <p className="text-xs text-gray-600">{row?.visitors || 0} زائر</p>

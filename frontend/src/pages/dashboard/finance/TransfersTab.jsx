@@ -117,7 +117,7 @@ export default function TransfersTab({ onCount }) {
                                             <div className="min-w-0 text-sm text-gray-600 space-y-0.5">
                                                 {r.parts.map((p) => (
                                                     <div key={p.id}>
-                                                        <p><Link to={`/dashboard/students/${p.student_id}`} className="font-medium text-base text-gray-800 hover:text-primary-600">{p.student_name}</Link>{r.family && <> · {formatMoney(p.amount)} ج.س</>}</p>
+                                                        <p><Link to={`/dashboard/students/${p.student_id}`} className="font-medium text-base text-gray-800 hover:text-primary-700">{p.student_name}</Link>{r.family && <> · {formatMoney(p.amount)} ج.س</>}</p>
                                                         <p>{p.class_name} · <bdi>{p.academic_year_name}</bdi></p>
                                                     </div>
                                                 ))}

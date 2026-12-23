@@ -65,7 +65,7 @@ function DashboardHome() {
         finance && {
             title: 'الرصيد المتبقي لهذا العام',
             value: `${formatMoney(finance.total_outstanding)} ج.س`,
-            link: '/dashboard/finance',
+            link: '/dashboard/finance?tab=arrears',
         },
         stats?.exams && {
             title: 'امتحانات قيد الرصد',
@@ -192,7 +192,7 @@ function DashboardHome() {
                 <div className="bg-white rounded-2xl p-4 sm:p-6 ring-1 ring-gray-200">
                     <div className="flex items-center justify-between mb-4">
                         <h2 className="font-bold text-gray-800">آخر الرسائل</h2>
-                        <Link to="/dashboard/messages" className="text-primary-600 hover:text-primary-700 text-sm font-medium">
+                        <Link to="/dashboard/messages" className="text-primary-700 hover:text-primary-800 text-sm font-medium">
                             عرض رسائل الزوار
                         </Link>
                     </div>

@@ -53,7 +53,7 @@ function Result({ data }) {
                 {[...data.updates].reverse().map((u, i) => (
                     <li key={i} className="relative pr-6">
                         <span className="absolute -right-[9px] top-0.5 bg-white">
-                            {i === 0 ? <CheckCircle2 className="w-4 h-4 text-primary-600" /> : <Circle className="w-4 h-4 text-gray-300" />}
+                            {i === 0 ? <CheckCircle2 className="w-4 h-4 text-primary-700" /> : <Circle className="w-4 h-4 text-gray-300" />}
                         </span>
                         <p className="text-sm font-bold text-gray-800">{u.status_display}</p>
                         {u.note && <p className="text-sm text-gray-600 leading-7 mt-0.5">{u.note}</p>}

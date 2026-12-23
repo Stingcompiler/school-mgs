@@ -59,7 +59,7 @@ function Owners() {
         <div className="space-y-6">
             {toast && <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div>}
             <div>
-                <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><UserCog className="w-7 h-7 text-primary-600" /> حسابات الملاك</h1>
+                <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><UserCog className="w-7 h-7 text-primary-700" /> حسابات الملاك</h1>
                 <p className="text-gray-600">
                     مالك المدرسة (المدير العام) وما يديره من مدارس. تُضاف المدرسة إلى حساب مالك عند إنشائها فقط: يطلبها المالك
                     من لوحته فتُضاف لحسابه حين تُنشأ، أو تختاره عند إنشاء المدرسة. لا تظهر هنا أي بيانات من داخل المدارس.
@@ -94,7 +94,7 @@ function Owners() {
                                                 <span key={s.id} className={`inline-flex items-center gap-1 ps-3 pe-1 py-1 rounded-lg text-sm border ${s.home ? 'bg-primary-50 border-primary-100 text-primary-800' : 'bg-gray-50 border-gray-100 text-gray-700'}`}>
                                                     <Link to={`/dashboard/schools/${s.id}`} className="hover:underline">{s.name}</Link>
                                                     {!s.is_active && <span className="text-xs text-red-500">(موقوفة)</span>}
-                                                    {s.home && <span className="text-xs text-primary-600 pe-2">الأولى</span>}
+                                                    {s.home && <span className="text-xs text-primary-700 pe-2">الأولى</span>}
                                                 </span>
                                             ))}
                                         </div>

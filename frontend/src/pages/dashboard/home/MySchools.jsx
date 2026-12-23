@@ -121,7 +121,7 @@ export default function MySchools({ currentId, multiSchool }) {
         <div className="bg-white rounded-2xl p-4 sm:p-6 ring-1 ring-gray-200">
             <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
                 <div>
-                    <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-600" /> مدارسي</h2>
+                    <h2 className="font-bold text-gray-800 mb-1 flex items-center gap-2"><Building2 className="w-5 h-5 text-primary-700" /> مدارسي</h2>
                     {rows.length > 1 && <p className="text-sm text-gray-600">اختر المدرسة التي تريد فتحها.</p>}
                 </div>
                 {!asking && (multiSchool ? (
