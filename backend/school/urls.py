@@ -42,6 +42,7 @@ from .request_views import (
     PlatformRequestCreateView, PlatformRequestTrackView, PlatformRequestViewSet, PublicPlansView,
 )
 
+from .changes import ChangeLogViewSet
 from .announcements import AnnouncementViewSet, PortalAnnouncementsView
 from .portal import (
     PortalActivateView, PortalFeesView, PortalLoginView, PortalLogoutAllView, PortalLogoutView, PortalMeView,
@@ -87,6 +88,7 @@ router.register(r'pending-transfers', PendingTransferViewSet, basename='pending-
 router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
 router.register(r'announcements', AnnouncementViewSet, basename='announcement')
+router.register(r'changes', ChangeLogViewSet, basename='change')
 router.register(r'contact-messages', ContactMessageViewSet, basename='contact-message')
 
 from . import family_messages as fm

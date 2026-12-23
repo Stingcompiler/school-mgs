@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, Users, CreditCard, FileText,
-    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, Megaphone } from 'lucide-react';
+    Settings, LogOut, Menu, X, Mail, Wallet, Building2, Gauge, BarChart3, Inbox, Globe, MessagesSquare, ShieldCheck, UserCog, CalendarCheck, Megaphone, History } from 'lucide-react';
 import api from '../../api';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '../BrandMark';
@@ -110,6 +110,7 @@ function DashboardLayout() {
         { path: '/dashboard/family-messages', icon: MessagesSquare, label: 'رسائل أولياء الأمور', roles: familyRoles, badge: familyUnread },
         { path: '/dashboard/messages', icon: Mail, label: 'رسائل الزوار', roles: ['admin', 'registrar'], schoolWide: true },
         { path: '/dashboard/school-page', icon: Globe, label: 'صفحة المدرسة', roles: ['admin'], ownerOnly: true },
+        { path: '/dashboard/changes', icon: History, label: 'سجل التعديلات', roles: ['admin'] },
         { path: '/dashboard/settings', icon: Settings, label: 'الإعدادات', roles: ['admin'] },
     ].filter((item) => (!item.roles || hasRole(...item.roles))
         && !(item.ownerOnly && !isOwner) && !(item.schoolWide && stageLimited));

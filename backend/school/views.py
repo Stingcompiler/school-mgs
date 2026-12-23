@@ -8,7 +8,6 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.utils.crypto import salted_hmac
-from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q, Subquery, Sum, Value,
 )
@@ -26,7 +25,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import exports, families, joining, password_reset, services, student_identity, student_import, subscriptions, transfers
+from . import changes, exports, families, joining, password_reset, services, student_identity, student_import, subscriptions, transfers
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -316,7 +315,10 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
             to_year = AcademicYear.objects.get(pk=request.data.get('to_year'))
         except (AcademicYear.DoesNotExist, ValueError, TypeError):
             raise ValidationError({'to_year': 'اختر العام الدراسي الجديد.'})
-        counts = services.promote_all(from_year, to_year, request.user, self._decisions(request))
+        students = Enrollment.objects.filter(
+            academic_year=from_year, status=Enrollment.STATUS_ACTIVE).values_list('student', flat=True)
+        with changes.recorded('promote', request.user, students):
+            counts = services.promote_all(from_year, to_year, request.user, self._decisions(request))
         return Response(counts)
 
     @staticmethod
@@ -394,6 +396,18 @@ class FeePlanViewSet(viewsets.ModelViewSet):
             qs = qs.filter(academic_year_id=year)
         return qs
 
+    def perform_create(self, serializer):
+        with changes.plan_recorded(self.request.user) as made:
+            made.append(serializer.save().pk)
+
+    def perform_update(self, serializer):
+        with changes.plan_recorded(self.request.user, serializer.instance.pk):
+            serializer.save()
+
+    def perform_destroy(self, instance):
+        with changes.plan_recorded(self.request.user, instance.pk):
+            instance.delete()
+
     @action(detail=True, methods=['post'])
     def apply(self, request, pk=None):
         """
@@ -405,7 +419,7 @@ class FeePlanViewSet(viewsets.ModelViewSet):
             academic_year=plan.academic_year, grade_level=plan.grade_level, charges__isnull=True,
         ).exclude(status__in=[Enrollment.STATUS_WITHDRAWN, Enrollment.STATUS_TRANSFERRED])
         count = 0
-        with transaction.atomic():
+        with changes.recorded('plan_apply', request.user, enrollments.values_list('student', flat=True)):
             for enrollment in enrollments:
                 services.generate_charges(enrollment, request.user)
                 count += 1
@@ -529,7 +543,12 @@ class StudentViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         subscriptions.check_limit(current_school(), 'students')
-        serializer.save()
+        with changes.recorded('create', self.request.user) as added:
+            added.append(serializer.save().pk)
+
+    def perform_update(self, serializer):
+        with changes.recorded('edit', self.request.user, [serializer.instance.pk]):
+            serializer.save()
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -608,7 +627,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT
             )
         try:
-            with transaction.atomic():
+            with changes.recorded('delete', request.user, [student.pk]):
                 Charge.objects.filter(enrollment__student=student).delete()
                 student.enrollments.all().delete()
                 Result.objects.filter(student=student).delete()
@@ -645,7 +664,8 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
             percent = Decimal(latin_digits(str(request.data.get('percent', ''))).strip())
         except Exception:
             raise ValidationError({'percent': 'أدخل نسبة الخصم بالأرقام.'})
-        result = services.discount_tuition(enrollment, percent, str(request.data.get('reason', '')), request.user)
+        with changes.recorded('discount', request.user, [enrollment.student_id]):
+            result = services.discount_tuition(enrollment, percent, str(request.data.get('reason', '')), request.user)
         return Response({**result, 'enrollment': EnrollmentDetailSerializer(Enrollment.objects.get(pk=enrollment.pk)).data})
 
     @action(detail=True, methods=['post'])
@@ -655,7 +675,8 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         data = joining.JoiningInput(data=request.data)
         data.is_valid(raise_exception=True)
         d = data.validated_data
-        return Response(joining.change(enrollment, d['joined_on'], d.get('months', joining.AUTO), d['preview']))
+        with changes.recorded('joining', request.user, [enrollment.student_id]):
+            return Response(joining.change(enrollment, d['joined_on'], d.get('months', joining.AUTO), d['preview']))
 
     def get_queryset(self):
         qs = Enrollment.objects.select_related('academic_year', 'grade_level', 'section', 'student')
@@ -670,10 +691,11 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         d = serializer.validated_data
         if d['academic_year'].is_current:
             subscriptions.check_limit(current_school(), 'students')
-        enrollment = services.enroll(
-            d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user,
-            joined_on=d.get('joined_on'),
-        )
+        with changes.recorded('enroll', request.user, [d['student'].pk]):
+            enrollment = services.enroll(
+                d['student'], d['academic_year'], d['grade_level'], d.get('specialization'), request.user,
+                joined_on=d.get('joined_on'),
+            )
         return Response(EnrollmentDetailSerializer(enrollment).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
@@ -683,11 +705,12 @@ class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = CloseEnrollmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        new = services.close_enrollment(
-            enrollment, d['decision'], next_year=d.get('next_year'),
-            grade_level=d.get('grade_level'), specialization=d.get('specialization'),
-            notes=d.get('notes', ''), user=request.user,
-        )
+        with changes.recorded('close', request.user, [enrollment.student_id]):
+            new = services.close_enrollment(
+                enrollment, d['decision'], next_year=d.get('next_year'),
+                grade_level=d.get('grade_level'), specialization=d.get('specialization'),
+                notes=d.get('notes', ''), user=request.user,
+            )
         return Response({
             'closed': EnrollmentSerializer(Enrollment.objects.get(pk=enrollment.pk)).data,
             'new_enrollment': EnrollmentSerializer(new).data if new else None,
@@ -718,7 +741,11 @@ class ChargeViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         if serializer.validated_data.get('discount') and effective_role(self.request.user) != ADMIN:
             raise ValidationError({'discount': 'منح الخصومات من صلاحية الإدارة فقط.'})
-        serializer.save(created_by=self.request.user)
+        with changes.recorded('charge_add', self.request.user, [serializer.validated_data['enrollment'].student_id]):
+            serializer.save(created_by=self.request.user)
+
+    def _recorded(self, act):
+        return changes.recorded(act, self.request.user, [self.get_object().enrollment.student_id])
 
     def _lock_enrollment(self):
         # Payments lock the enrollment; take the same lock before comparing a
@@ -730,24 +757,24 @@ class ChargeViewSet(viewsets.ModelViewSet):
         amount = serializer.validated_data.get('amount', serializer.instance.amount)
         serializer.save(**({'plan_amount': None} if amount != serializer.instance.amount else {}))
 
-    @transaction.atomic
     def update(self, request, *args, **kwargs):
-        self._lock_enrollment()
-        response = super().update(request, *args, **kwargs)
-        # A full exemption settles the first installment like a payment does.
-        services.release_uniform_and_books(self.get_object().enrollment)
-        return response
+        with self._recorded('charge_edit'):
+            self._lock_enrollment()
+            response = super().update(request, *args, **kwargs)
+            # A full exemption settles the first installment like a payment does.
+            services.release_uniform_and_books(self.get_object().enrollment)
+            return response
 
-    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        self._lock_enrollment()
-        charge = self.get_object()
-        if charge.allocations.exists():
-            return Response(
-                {'error': 'لا يمكن حذف مطالبة سُدد منها مبلغ.'}, status=status.HTTP_409_CONFLICT
-            )
-        charge.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        with self._recorded('charge_delete'):
+            self._lock_enrollment()
+            charge = self.get_object()
+            if charge.allocations.exists():
+                return Response(
+                    {'error': 'لا يمكن حذف مطالبة سُدد منها مبلغ.'}, status=status.HTTP_409_CONFLICT
+                )
+            charge.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,

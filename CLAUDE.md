@@ -13,7 +13,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `cash.py` (counting the cash box), `exam_fees.py` (exam fees collected for the authority and handed on), `portal.py` (parent/student portal),
   `joining.py` (students who join late and their fees), `section_views.py` (classes inside a grade),
   `attendance.py` (daily registers and calling absent students' families),
-  `certificates.py` (certificate exam candidates), `letters.py` (transfer certificates and enrolment letters), `family_messages.py`, `announcements.py` (the school's news to families), `page_views.py` (public school pages),
+  `certificates.py` (certificate exam candidates), `letters.py` (transfer certificates and enrolment letters), `family_messages.py`, `announcements.py` (the school's news to families), `changes.py` (the log of who changed fees, discounts and student details), `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and
   `operator_auth.py` (the platform operator), `exports.py` (Excel files of the
   lists), `student_import.py` (adding students from an Excel file), `tenancy.py`, `permissions.py`.

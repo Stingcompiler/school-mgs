@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import services
+from . import changes, services
 from .arabic import normalize
 from .exams import EXCLUDED_STATUSES
 from .models import AcademicYear, Enrollment, GradeLevel, Section
@@ -112,7 +112,9 @@ class SectionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Upda
             wanted = {int(r['enrollment']): int(r['section']) if r.get('section') else None for r in rows}
         except (KeyError, TypeError, ValueError):
             raise ValidationError({'students': 'قائمة الطلاب غير صالحة.'})
-        return Response({'saved': services.assign_sections(wanted)})
+        students = Enrollment.objects.filter(pk__in=wanted).values_list('student', flat=True)
+        with changes.recorded('sections', request.user, students):
+            return Response({'saved': services.assign_sections(wanted)})
 
 
 def _get(model, pk, message):

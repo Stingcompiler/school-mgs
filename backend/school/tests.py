@@ -23,7 +23,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Announcement, Attendance, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Announcement, Attendance, ChangeLog, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, StudentLetter, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -3980,6 +3980,8 @@ class StudentImportTests(Fixture):
         self.assertTrue(res.data['saved'], res.data)
         self.assertEqual({e.student.name: (e.joined_on and e.joined_on.isoformat(), e.fee_months) for e in Enrollment.objects.all()},
                          {'أحمد علي': ('2025-11-10', 8), 'سارة علي': (None, None)})
+        self.assertEqual([(c.subject, c.action) for c in ChangeLog.objects.order_by('pk')],
+                         [('أحمد علي', 'import'), ('سارة علي', 'import')])
         res = self.send([[*self.row('منى علي', phone='0912000444')[:-1], '10/11/2020']], save=True, head=head)
         self.assertIn('خارج عام', res.data['errors'][0]['messages'][0])
 
@@ -5402,3 +5404,154 @@ class AnnouncementTests(PortalFixture):
         self.assertEqual(self.publish(nile, grades=[self.g6.pk]).status_code, 400)
         self.assertEqual(self.publish(nile, title='من النيل', whole_school=True).status_code, 201)
         self.assertNotIn('من النيل', self.titles(self.parent))
+
+
+class ChangeLogTests(Fixture):
+    """Who changed fees, discounts and student details, and what they were before."""
+
+    URL = '/api/changes/'
+
+    def setUp(self):
+        super().setUp()
+        self.s, self.e = self.student('L1')
+        ChangeLog.objects.all().delete()
+
+    def log(self, client=None, **params):
+        res = (client or self.client).get(self.URL, params)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['changes']
+
+    def items(self, row):
+        return [(i['label'], i['of'], i['old'], i['new']) for i in row['items']]
+
+    def charge(self, n=1):
+        return self.e.charges.get(installment_number=n)
+
+    def test_student_details(self):
+        user, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        res = registrar.patch(f'/api/students/{self.s.pk}/', {
+            'parent_phone': '٠٩٢٢٢٢٢٢٢٢', 'birth_date': '2014-05-01', 'name': self.s.name}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        registrar.patch(f'/api/students/{self.s.pk}/', {'name': self.s.name}, format='json')  # nothing changed
+        row, = self.log()
+        self.assertEqual((row['user'], row['action'], row['student'], row['code']),
+                         (user.username, 'تعديل بيانات الطالب', self.s.pk, 'L1'))
+        self.assertEqual(self.items(row), [('هاتف ولي الأمر', '', '0912345678', '0922222222'),
+                                           ('تاريخ الميلاد', '', '', '2014-05-01')])
+        self.assertEqual((self.log(type='money'), len(self.log(type='data'))), ([], 1))
+
+    def test_charges_and_discounts(self):
+        url = f'/api/charges/{self.charge().pk}/'
+        self.client.patch(url, {'discount': 20000, 'discount_reason': 'منحة'}, format='json')
+        self.client.patch(url, {'amount': 90000}, format='json')
+        self.client.post('/api/charges/', {'enrollment': self.e.pk, 'kind': 'books', 'description': 'كتب', 'amount': 5000}, format='json')
+        self.client.delete(f"/api/charges/{self.e.charges.get(kind='books').pk}/")
+        self.client.post(f'/api/enrollments/{self.e.pk}/discount/', {'percent': 10, 'reason': 'إخوة'}, format='json')
+        percent, deleted, added, amount, discount = self.log()
+        self.assertEqual(self.items(discount), [('الخصم', 'القسط 1، 2025-2026', '0.00', '20000.00'),
+                                                ('سبب الخصم', 'القسط 1، 2025-2026', '', 'منحة')])
+        self.assertEqual(self.items(amount), [('المبلغ', 'القسط 1، 2025-2026', '100000.00', '90000.00')])
+        self.assertEqual(self.items(added), [('مطالبة', 'كتب، 2025-2026', '', '5000.00')])
+        self.assertEqual(self.items(deleted), [('مطالبة', 'كتب، 2025-2026', '5000.00', '')])
+        self.assertEqual(self.items(percent)[0], ('الخصم', 'القسط 1، 2025-2026', '20000.00', '9000.00'))
+        self.assertEqual(len(percent['items']), 10)
+
+    def test_what_is_refused_leaves_no_line(self):
+        self.pay(self.e, 100000)
+        self.assertEqual(self.client.delete(f'/api/charges/{self.charge().pk}/').status_code, 409)
+        self.assertEqual(self.client.patch(f'/api/charges/{self.charge().pk}/', {'amount': 1}, format='json').status_code, 400)
+        self.client.post(f'/api/enrollments/{self.e.pk}/joining/', {'joined_on': '2025-12-01', 'preview': True}, format='json')
+        self.assertEqual(self.log(), [])
+
+    def test_a_corrected_grade_reads_as_changed_fees(self):
+        FeePlanItem.objects.filter(plan__grade_level=self.g7, plan__academic_year=self.y1, installment_number=1).update(amount=130000)
+        self.client.patch(f'/api/students/{self.s.pk}/', {'grade_level': self.g7.pk}, format='json')
+        row, = self.log()
+        self.assertEqual(self.items(row), [('الصف', '2025-2026', self.g6.name, self.g7.name),
+                                           ('المبلغ', 'القسط 1، 2025-2026', '100000.00', '130000.00')])
+        self.assertEqual((len(self.log(type='money')), len(self.log(type='data'))), (1, 1))
+
+    def test_enrollment_from_start_to_transfer(self):
+        self.create_student('L2')
+        self.client.post(f'/api/enrollments/{self.e.pk}/joining/', {'joined_on': '2025-12-01', 'months': 6}, format='json')
+        letter = self.client.post('/api/letters/', {'student': self.s.pk, 'kind': 'transfer'}, format='json')
+        self.assertEqual(letter.status_code, 201, letter.data)
+        self.client.post(f"/api/letters/{letter.data['id']}/void/", {'reason': 'خطأ'}, format='json')
+        self.client.post(f'/api/enrollments/{self.e.pk}/close/', {'decision': 'promoted', 'next_year': self.y2.pk}, format='json')
+        closed, void, issued, joining, created = self.log()
+        self.assertEqual(self.items(created), [('قيد', '2025-2026', '', self.g6.name)])
+        self.assertEqual([i['label'] for i in joining['items']][:3], ['تاريخ الالتحاق', 'أشهر الرسوم المحسوبة', 'المبلغ'])
+        self.assertEqual(self.items(issued), [('حالة القيد', '2025-2026', 'مقيد', 'محوَّل لمدرسة أخرى')])
+        self.assertEqual(self.items(void), [('حالة القيد', '2025-2026', 'محوَّل لمدرسة أخرى', 'مقيد')])
+        self.assertEqual(self.items(closed), [('حالة القيد', '2025-2026', 'مقيد', 'منقول للصف التالي'),
+                                              ('قيد', '2026-2027', '', self.g7.name)])
+
+    def test_a_deleted_student_stays_in_the_log(self):
+        name = self.s.name
+        self.assertEqual(self.client.delete(f'/api/students/{self.s.pk}/').status_code, 204)
+        row, = self.log(q='L1')
+        self.assertEqual((row['student'], row['subject'], self.items(row)),
+                         (None, name, [('ملف الطالب', '', f'{self.g6.name}، 2025-2026', '')]))
+
+    def test_an_operation_on_many_is_one_row(self):
+        self.create_student('L2')
+        self.create_student('L3', self.g7)
+        a = Section.objects.create(grade_level=self.g6, name='أ')
+        rows = [{'enrollment': e.pk, 'section': a.pk} for e in Enrollment.objects.filter(grade_level=self.g6)]
+        self.client.post('/api/sections/assign/', {'students': rows}, format='json')
+        self.client.post('/api/exam-fees/issue/', {'grade': self.g6.pk, 'amount': 7000}, format='json')
+        self.client.post(f'/api/academic-years/{self.y1.pk}/promote_all/', {'to_year': self.y2.pk}, format='json')
+        promoted, issued, sections = self.log()[:3]
+        self.assertEqual([(r['count'], r['items']) for r in (promoted, issued, sections)], [(3, []), (2, []), (2, [])])
+        inside = self.log(batch=promoted['batch'])
+        self.assertEqual({r['code'] for r in inside}, {'L1', 'L2', 'L3'})
+        self.assertEqual(self.items(self.log(batch=sections['batch'])[0]), [('الفصل', '2025-2026', '', 'أ')])
+        mine = self.log(student=self.s.pk)
+        self.assertEqual([r['count'] for r in mine], [1, 1, 1])
+        self.assertTrue(mine[0]['items'])
+
+    def test_fee_plan(self):
+        plan = FeePlan.objects.get(academic_year=self.y2, grade_level=self.g6)
+        items = [{'kind': 'tuition', 'description': f'القسط {n}', 'installment_number': n,
+                  'amount': 120000 if n == 1 else 100000, 'due_date': f'2020-01-0{n}' if n <= 2 else None} for n in range(1, 5)]
+        res = self.client.patch(f'/api/fee-plans/{plan.pk}/', {'items': items}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        row, = self.log(type='money')
+        self.assertEqual((row['student'], row['subject']), (None, f'خطة رسوم {self.g6.name}، 2026-2027'))
+        self.assertEqual(self.items(row), [('المبلغ', 'القسط 1', '100000.00', '120000.00'), ('بند', 'القسط 5', '100000.00', '')])
+
+    def test_filters_and_excel(self):
+        self.client.patch(f'/api/charges/{self.charge().pk}/', {'discount': 20000, 'discount_reason': '=1+1'}, format='json')
+        today = str(timezone.localdate())
+        tomorrow = str(timezone.localdate() + datetime.timedelta(days=1))
+        self.assertEqual([len(self.log(**p)) for p in (
+            {'user': self.admin.pk}, {'user': self.operator_user.pk}, {'from': today, 'to': today}, {'from': tomorrow},
+            {'q': self.s.name}, {'q': 'لا أحد'}, {'page': 2})], [1, 0, 1, 0, 1, 0, 0])
+        for bad in ({'from': 'x'}, {'from': '2026-13-01'}, {'student': 'x'}, {'batch': 'x'}):
+            self.assertEqual(self.client.get(self.URL, bad).status_code, 400, bad)
+        rows = read_workbook(self.client.get(f'{self.URL}export/'))['سجل التعديلات']
+        self.assertEqual((column(rows, 'قبل'), column(rows, 'بعد')), ([0, None], [20000, '=1+1']))
+
+    def test_stages_roles_and_other_schools(self):
+        self.client.patch(f'/api/students/{self.s.pk}/', {'address': 'بحري'}, format='json')
+        self.client.post(f'/api/enrollments/{self.e.pk}/close/', {'decision': 'promoted', 'next_year': self.y2.pk}, format='json')
+        managers = {}
+        for grade in (self.g6, self.g7):
+            user, managers[grade] = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, f'manager{grade.pk}')
+            user.staff_profile.stages.set([grade.school_stage])
+        # Promoted since: what was done in the first stage stays with its manager.
+        self.assertEqual((len(self.log(managers[self.g6])), len(self.log(managers[self.g7]))), (2, 0))
+        for role in (StaffProfile.ROLE_REGISTRAR, StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_ACADEMIC):
+            self.assertEqual(self.make_user(role)[1].get(self.URL).status_code, 403)
+        self.assertEqual(self.platform.get(self.URL).status_code, 403)
+        line = ChangeLog.objects.first()
+        for method in (self.client.delete, self.client.patch, self.client.put):
+            self.assertIn(method(f'{self.URL}{line.pk}/').status_code, (404, 405))
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        nile = APIClient()
+        nile.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual((self.log(nile), self.log(nile, student=self.s.pk), self.log(nile, batch=str(line.batch))), ([], [], []))

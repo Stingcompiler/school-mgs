@@ -1770,6 +1770,38 @@ class Announcement(SchoolOwned):
         return self.title
 
 
+class ChangeLog(SchoolOwned):
+    """One student's (or one fee plan's) changes in one operation: written by changes.py, never edited or deleted."""
+
+    ACTIONS = [
+        ('create', 'إضافة طالب'), ('import', 'إضافة طلاب من ملف Excel'), ('edit', 'تعديل بيانات الطالب'),
+        ('delete', 'حذف طالب'), ('enroll', 'قيد في عام'), ('close', 'قرار نهاية العام'),
+        ('promote', 'نقل الطلاب إلى العام التالي'), ('sections', 'توزيع الفصول'), ('joining', 'تاريخ الالتحاق ورسومه'),
+        ('charge_add', 'إضافة مطالبة'), ('charge_edit', 'تعديل مطالبة'), ('charge_delete', 'حذف مطالبة'),
+        ('discount', 'خصم بالنسبة على الأقساط'), ('plan', 'خطة الرسوم'), ('plan_apply', 'إصدار رسوم الخطة'),
+        ('exam_issue', 'إصدار رسوم الامتحان'), ('exam_withdraw', 'سحب رسوم الامتحان'),
+        ('exam_convert', 'تحويل رسوم إلى رسوم امتحان'), ('letter', 'شهادة نقل'), ('letter_void', 'إلغاء شهادة نقل'),
+    ]
+
+    # Empty for a fee plan and for a student who was deleted: `subject` still says who or what it was.
+    student = models.ForeignKey(Student, null=True, on_delete=models.SET_NULL, related_name='changes')
+    subject = models.CharField(max_length=250)
+    code = models.CharField(max_length=20, blank=True)
+    # Where the student was at the time: a stage's manager sees what happened in their stage.
+    stage = models.ForeignKey(Stage, null=True, on_delete=models.SET_NULL, related_name='+')
+    action = models.CharField(max_length=20, choices=ACTIONS)
+    batch = models.UUIDField(db_index=True)  # shared by the students of one operation
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    items = models.JSONField()  # [{field, of, old, new}]
+    money = models.BooleanField()  # touches fees or discounts
+    data = models.BooleanField()  # touches the student's details or enrollment
+    created_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-id']
+        indexes = [models.Index(fields=['school', '-created_at'], name='changelog_school_time')]
+
+
 # ------------------------------------------------------------------ sign-in security
 
 class LoginFailure(models.Model):
@@ -1856,6 +1888,7 @@ for _model, _scope in {
     Conversation: _by_student('student'),
     PortalAccount: staticmethod(_portal_accounts),
     Announcement: staticmethod(_announcements),
+    ChangeLog: _by_path('stage'),
     # Money out: a stage sees what was spent for it; school-wide items only in the whole school's view.
     Expense: _by_path('stage'),
     Employee: _by_path('stage'),
