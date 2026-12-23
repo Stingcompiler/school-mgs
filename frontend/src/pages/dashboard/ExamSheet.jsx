@@ -258,13 +258,13 @@ function ExamSheet() {
                         </button>
                     )}
                     {isStaff && exam.status === 'draft' && (
-                        <button data-write onClick={() => transition('submit', { confirm: 'إرسال الامتحان للمراجعة؟ لن تُعدَّل الدرجات بعدها إلا بإعادته للرصد.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => transition('submit', { confirm: 'إرسال الامتحان للمراجعة؟ لن تُعدَّل الدرجات بعدها إلا بإعادته للرصد.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl ring-1 ring-primary-700 text-primary-700 text-sm font-medium">
                             <Send className="w-4 h-4" /> إرسال للمراجعة
                         </button>
                     )}
                     {isAdmin && exam.status === 'submitted' && (
                         <>
-                            <button data-write onClick={() => transition('approve', { confirm: 'اعتماد النتيجة؟' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
+                            <button data-write onClick={() => transition('approve', { confirm: 'اعتماد النتيجة؟' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                                 <CheckCircle2 className="w-4 h-4" /> اعتماد
                             </button>
                             <button data-write onClick={() => transition('return', { askReason: 'سبب الإعادة للرصد (يظهر لمن يرصد):' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium">
@@ -273,7 +273,7 @@ function ExamSheet() {
                         </>
                     )}
                     {isAdmin && exam.status === 'approved' && (
-                        <button data-write onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-700 text-white text-sm font-medium">
+                        <button data-write onClick={() => transition('publish', { confirm: 'نشر النتيجة؟ ستظهر في كشوف درجات الطلاب.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                             <Globe className="w-4 h-4" /> نشر
                         </button>
                     )}

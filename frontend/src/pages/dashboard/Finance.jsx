@@ -4,6 +4,7 @@ import api from '../../api';
 import { AlertTriangle } from 'lucide-react';
 import { errorText, formatMoney } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
+import SectionNav from '../../components/dashboard/SectionNav';
 import ExportButton from '../../components/common/ExportButton';
 import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
@@ -58,13 +59,17 @@ function Finance() {
             .finally(() => setLoading(false));
     }, [tab, yearId, gradeId, attempt]);
 
-
-    const tabClass = (name) =>
-        `px-4 py-2 rounded-xl font-medium transition-colors ${tab === name ? 'bg-primary-700 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`;
+    const tabs = [
+        { key: 'receipts', label: 'الإيصالات' },
+        { key: 'transfers', label: `بانتظار التأكيد${waiting > 0 ? ` (${waiting})` : ''}` },
+        { key: 'arrears', label: 'المتأخرات' },
+        { key: 'exam', label: 'رسوم الامتحان' },
+        ...(stageLimited ? [] : [{ key: 'cash', label: 'عدّ النقد' }]),
+    ];
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
                     <Link to="/dashboard/offline-payments" className="text-sm text-primary-700 underline">الدفع دون اتصال</Link>
@@ -74,7 +79,7 @@ function Finance() {
                     value={yearId}
                     onChange={(e) => setYearId(e.target.value)}
                     aria-label="العام الدراسي"
-                    className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500"
+                    className="min-w-0 px-3 sm:px-4 py-2.5 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500"
                 >
                     {years.map((y) => (
                         <option key={y.id} value={y.id}>{y.name}{y.is_current ? ' (الحالي)' : ''}</option>
@@ -82,24 +87,21 @@ function Finance() {
                 </select>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-                <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
-                <button className={tabClass('transfers')} onClick={() => setTab('transfers')}>بانتظار التأكيد{waiting > 0 && ` (${waiting})`}</button>
-                <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
-                <button className={tabClass('exam')} onClick={() => setTab('exam')}>رسوم الامتحان</button>
-                {!stageLimited && <button className={tabClass('cash')} onClick={() => setTab('cash')}>عدّ النقد</button>}
-                {tab === 'arrears' && (
-                    <select
-                        value={gradeId}
-                        onChange={(e) => setGradeId(e.target.value)}
-                        aria-label="الصف"
-                        className="mr-auto px-4 py-2 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500"
-                    >
-                        <option value="">كل الصفوف</option>
-                        {grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                    </select>
-                )}
-            </div>
+            <SectionNav label="أقسام المالية" tabs={tabs} value={tab} onChange={setTab} />
+
+            {waiting > 0 && tab !== 'transfers' && (
+                <button type="button" onClick={() => setTab('transfers')} className="sm:hidden text-sm font-bold text-primary-700 underline">
+                    تحويلات بانتظار التأكيد: {waiting}
+                </button>
+            )}
+
+            {tab === 'arrears' && (
+                <select value={gradeId} onChange={(e) => setGradeId(e.target.value)} aria-label="الصف"
+                    className="px-4 py-2 rounded-xl border border-gray-200 bg-white outline-none focus:border-primary-500">
+                    <option value="">كل الصفوف</option>
+                    {grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+            )}
 
             {tab === 'cash' ? <CashTab /> : tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : tab === 'exam' && yearId ? <ExamFeesTab yearId={yearId} grades={grades} /> : error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">

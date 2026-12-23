@@ -311,7 +311,8 @@ function StudentDetail() {
                                     {enrollment.notes && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{enrollment.notes}</p>}
                                 </div>
                                 <div className="flex flex-wrap gap-2 print:hidden">
-                                    {canPay && Number(enrollment.totals.remaining) > 0 && (
+                                    {/* The button at the top is for the year shown there. */}
+                                    {canPay && enrollment.id !== shown?.id && Number(enrollment.totals.remaining) > 0 && (
                                         <button data-write onClick={() => setModal({ type: 'pay', enrollment })} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 text-sm font-medium">
                                             <CreditCard className="w-4 h-4" /> دفعة
                                         </button>

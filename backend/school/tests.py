@@ -7,6 +7,7 @@ from unittest import mock
 from urllib.parse import unquote
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.core import mail
@@ -2304,6 +2305,18 @@ class AppShellTests(TestCase):
         body = worker.content.decode()
         self.assertIn("path.startsWith('/api/')", body)
         self.assertIn("path.startsWith('/portal')", body)
+
+    def test_a_file_of_an_older_release_is_not_found(self):
+        # Answered with the page, a script would be refused and the page kept in its place.
+        self.assertEqual(self.client.get('/static/assets/StaffArea-gone1234.js').status_code, 404)
+
+    def test_only_built_files_are_kept_for_good(self):
+        import re
+        kept = re.compile(settings.WHITENOISE_IMMUTABLE_FILE_TEST).search
+        for name in ('assets/index-DLF99TEF.js', 'assets/NotFound-CT_L-YBi.js', 'favicon.0123456789ab.svg'):
+            self.assertTrue(kept(f'/static/{name}'), name)
+        for name in ('favicon.svg', 'icons/portal-badge-96.png', 'icons/portal-192.png', 'staticfiles.json'):
+            self.assertFalse(kept(f'/static/{name}'), name)
 
 
 class SchoolPageTests(TestCase):

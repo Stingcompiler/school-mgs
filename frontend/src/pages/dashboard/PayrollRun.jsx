@@ -166,12 +166,12 @@ function PayrollRun() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isAdmin && draft && (
-                        <button data-write onClick={() => window.confirm(`اعتماد كشف ${monthLabel(run.year, run.month)} بصافي ${formatMoney(run.totals.net)} ج.س؟`) && act('approve', {}, 'اعتُمد الكشف')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-medium">
+                        <button data-write onClick={() => window.confirm(`اعتماد كشف ${monthLabel(run.year, run.month)} بصافي ${formatMoney(run.totals.net)} ج.س؟`) && act('approve', {}, 'اعتُمد الكشف')} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                             <CheckCircle2 className="w-4 h-4" /> اعتماد
                         </button>
                     )}
                     {run.status === 'approved' && (
-                        <button data-write onClick={() => setPaying(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-700 text-white text-sm font-medium">
+                        <button data-write onClick={() => setPaying(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium">
                             <Banknote className="w-4 h-4" /> تسجيل الصرف
                         </button>
                     )}
