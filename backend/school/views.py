@@ -26,7 +26,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .arabic import digits_only, latin_digits, student_search
-from . import exports, joining, password_reset, services, student_identity, student_import, subscriptions, transfers
+from . import exports, families, joining, password_reset, services, student_identity, student_import, subscriptions, transfers
 from .models import (
     AcademicYear, Charge, ContactMessage, Enrollment, Exam, Expense, FeePlan, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, Score, Stage, Student, SubjectResult, TeacherAssignment,
@@ -503,14 +503,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         each owes this year.
         """
         student = self.get_object()
-        key = digits_only(student.parent_phone)[-9:]
-        members = []
-        if len(key) == 9:
-            members = [s for s in Student.objects.filter(search_key__contains=key)
-                       if digits_only(s.parent_phone)[-9:] == key]
         year = AcademicYear.get_current()
         rows = []
-        for s in sorted(members, key=lambda m: m.name):
+        for s in families.members(student):
             e = (Enrollment.objects.filter(student=s, academic_year=year).select_related('grade_level', 'section').first()
                  if year else None)
             rows.append({

@@ -5125,3 +5125,143 @@ class ExamFeeTests(Fixture):
         self.assertEqual(list(book), ['حسب الصف', 'الطلاب', 'التوريد'])
         self.assertEqual(column(book['الطلاب'], 'الحالة'), ['مسدد', 'عليه متبقٍ'])
         self.assertEqual(column(book['حسب الصف'], 'الباقي لدى المدرسة'), [10000])
+
+
+class FamilyPaymentTests(Fixture):
+    """One transfer or one sum for several brothers and sisters."""
+
+    URL = '/api/family-payments/'
+
+    def setUp(self):
+        super().setUp()
+        self.cashier_user, self.cashier = self.make_user(StaffProfile.ROLE_FINANCE)
+        (self.s1, self.a), (self.s2, self.b), (self.s3, self.c) = (
+            self.student('F1', self.g6), self.student('F2', self.g8), self.student('F3', self.g7))
+        Student.objects.filter(pk__in=[self.s1.pk, self.s2.pk]).update(parent_phone='0912345678')
+        Student.objects.filter(pk=self.s3.pk).update(parent_phone='0999999999')
+        for s in Student.objects.all():
+            s.save()
+
+    def send(self, *lines, client=None, **extra):
+        lines = lines or ((self.a, 100000), (self.b, 50000))
+        return (client or self.cashier).post(self.URL, {
+            'lines': [{'enrollment_id': e.pk, 'amount': n} for e, n in lines], 'amount': sum(n for _, n in lines),
+            'method': 'bankak', 'reference': 'T-77', 'attempt': str(uuid.uuid4()), **extra}, format='json')
+
+    def paid(self, *enrollments):
+        return [int(e.totals()['total_paid']) for e in enrollments]
+
+    def test_what_the_family_owes(self):
+        self.pay(self.a, 100000, client=self.cashier)
+        data = self.cashier.get(self.URL, {'student': self.s2.pk}).data
+        self.assertEqual([(r['code'], r['remaining'], r['waiting']) for r in data['lines']],
+                         [('F1', '400000.00', '0.00'), ('F2', '500000.00', '0.00')])
+        self.assertEqual(sum(Decimal(c['remaining']) for c in data['lines'][0]['charges']), 400000)
+        self.assertEqual([r['code'] for r in self.cashier.get(self.URL, {'student': self.s3.pk}).data['lines']], ['F3'])
+
+    def test_one_transfer_a_receipt_each(self):
+        res = self.send()
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(self.paid(self.a, self.b), [100000, 50000])
+        self.assertEqual([r['number'] for r in res.data['receipts']], [1, 2])
+        page = self.cashier.get(f"{self.URL}{res.data['family']}/").data
+        self.assertEqual((page['total'], page['hidden'], [r['student_name'] for r in page['receipts']]),
+                         ('150000.00', 0, [self.s1.name, self.s2.name]))
+        receipt = self.cashier.get(f"/api/receipts/{res.data['receipts'][0]['id']}/").data
+        self.assertEqual(str(receipt['family']), str(res.data['family']))
+        # The number is used now: another payment with it is asked about, here too.
+        self.assertTrue(self.send().data['reference_used'])
+        self.assertEqual(self.send(allow_reused_reference=True).status_code, 201)
+
+    def test_voiding_one_leaves_the_others(self):
+        res = self.send().data
+        payment = Payment.objects.get(receipt=res['receipts'][0]['id'])
+        self.client.post(f'/api/payments/{payment.pk}/void/', {'reason': 'خطأ'}, format='json')
+        self.assertEqual(self.paid(self.a, self.b), [0, 50000])
+        page = self.cashier.get(f"{self.URL}{res['family']}/").data
+        self.assertEqual((page['total'], len(page['receipts'])), ('50000.00', 2))
+
+    def test_all_or_nothing(self):
+        res = self.send((self.a, 100000), (self.b, 600000))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn(self.s2.name, str(res.data['amount']))
+        for bad in ({'amount': 1}, {'attempt': None}, {'reference': ''}, {'lines': []}):
+            self.assertEqual(self.send(**bad).status_code, 400, bad)
+        self.assertEqual(self.send((self.a, 1000), (self.a, 1000)).status_code, 400)
+        self.assertFalse(Payment.objects.exists() or Receipt.objects.exists())
+
+    def test_a_retry_records_once(self):
+        key = str(uuid.uuid4())
+        first, again = self.send(attempt=key), self.send(attempt=key)
+        self.assertEqual((again.status_code, again.data['already_recorded']), (200, True))
+        self.assertEqual(again.data['receipts'], first.data['receipts'])
+        changed = self.send((self.a, 100000), (self.b, 60000), attempt=key)
+        self.assertEqual((changed.status_code, bool(changed.data['attempt_used'])), (400, True))
+        self.assertEqual(Payment.objects.count(), 2)
+
+    def test_one_student_is_an_ordinary_payment(self):
+        res = self.send((self.a, 5000), method='cash', reference='left over')
+        self.assertEqual((res.status_code, res.data['family']), (201, None))
+        self.assertEqual(Payment.objects.get().reference, '')
+
+    def hold(self, **extra):
+        res = self.send(arrived=False, **extra)
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['transfers']
+
+    def test_waiting_together_and_confirmed_together(self):
+        held = self.hold()
+        self.assertEqual(self.paid(self.a, self.b), [0, 0])
+        self.assertEqual([(t['amount'], t['family_total'], t['family_count']) for t in held],
+                         [('100000.00', '150000.00', 2), ('50000.00', '150000.00', 2)])
+        waiting = self.client.get('/api/dashboard/stats/').data['finance']['waiting_transfers']
+        self.assertEqual(waiting, {'count': 1, 'amount': 150000})
+        lines = self.cashier.get(self.URL, {'student': self.s1.pk}).data['lines']
+        self.assertEqual(lines[0]['waiting'], '100000.00')
+        for _ in range(2):  # a second click changes nothing
+            res = self.cashier.post(f"/api/pending-transfers/{held[1]['id']}/confirm/")
+            self.assertEqual(res.status_code, 200, res.data)
+            self.assertEqual(self.paid(self.a, self.b), [100000, 50000])
+        self.assertEqual(len(self.cashier.get(f"{self.URL}{res.data['family']}/").data['receipts']), 2)
+        self.assertEqual(self.cashier.get('/api/pending-transfers/').data, [])
+
+    def test_rejected_together(self):
+        held = self.hold()
+        self.cashier.post(f"/api/pending-transfers/{held[0]['id']}/reject/", {'reason': 'لم يصل'}, format='json')
+        self.assertEqual(self.cashier.get('/api/pending-transfers/').data, [])
+        self.assertEqual(len(self.cashier.get('/api/pending-transfers/', {'status': 'rejected'}).data), 2)
+        self.assertEqual(self.cashier.post(f"/api/pending-transfers/{held[1]['id']}/confirm/").status_code, 400)
+        self.assertEqual(self.send().status_code, 201)  # its number is free again
+
+    def test_confirming_when_one_has_paid_meanwhile(self):
+        held = self.hold()
+        self.pay(self.b, 480000, client=self.cashier)
+        res = self.cashier.post(f"/api/pending-transfers/{held[0]['id']}/confirm/")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn(self.s2.name, str(res.data))
+        self.assertEqual(self.paid(self.a), [0])
+
+    def test_stages_roles_and_other_schools(self):
+        self.cashier_user.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual([r['code'] for r in self.cashier.get(self.URL, {'student': self.s1.pk}).data['lines']], ['F1'])
+        self.assertEqual(self.send().status_code, 400)  # F2 is in a stage they do not see
+        held = self.hold(client=self.client)
+        self.assertEqual([t['family_total'] for t in self.cashier.get('/api/pending-transfers/').data], ['150000.00'])
+        res = self.cashier.post(f"/api/pending-transfers/{held[0]['id']}/confirm/")
+        self.assertEqual((res.status_code, self.paid(self.a)), (400, [0]))
+        family = self.client.post(f"/api/pending-transfers/{held[0]['id']}/confirm/").data['family']
+        self.assertEqual(self.cashier.get(f'{self.URL}{family}/').data['hidden'], 1)
+        _, registrar = self.make_user(StaffProfile.ROLE_REGISTRAR)
+        for client in (registrar, self.platform):
+            self.assertEqual(client.get(self.URL, {'student': self.s1.pk}).status_code, 403)
+            self.assertEqual(self.send(client=client).status_code, 403)
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        self.assertEqual(other.get(self.URL, {'student': self.s1.pk}).status_code, 400)
+        self.assertEqual(self.send(client=other, reference='N-1').status_code, 400)
+        self.assertEqual(other.get(f'{self.URL}{family}/').status_code, 404)

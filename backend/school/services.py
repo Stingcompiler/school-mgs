@@ -366,6 +366,16 @@ def refuse_used_reference(enrollment, reference):
     })
 
 
+def refuse_above_owed(enrollment, amount, waiting=Decimal('0')):
+    """For a sum shared between students: name the one whose share is above what they owe."""
+    room = max(enrollment.totals()['remaining'] - waiting, Decimal('0'))
+    if amount > room:
+        after = ' بعد التحويلات المنتظرة' if waiting else ''
+        raise ValidationError({'amount': (
+            f'نصيب {enrollment.student.name} ({amount:,.0f} ج.س) أكبر من المتبقي عليه لعام '
+            f'{enrollment.academic_year.name}{after} ({room:,.0f} ج.س).')})
+
+
 def check_payment_day(paid_on):
     today = timezone.localdate()
     if paid_on and paid_on > today:

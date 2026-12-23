@@ -44,6 +44,7 @@ import AccountSecurity from './pages/dashboard/AccountSecurity'
 import Messages from './pages/dashboard/Messages'
 import { FamilyConversation, FamilyMessages } from './pages/dashboard/FamilyMessages';
 import Settings from './pages/dashboard/Settings'
+import FamilyReceipt from './pages/dashboard/FamilyReceipt'
 import ReceiptView from './pages/dashboard/ReceiptView'
 import RequireAuth from './components/RequireAuth'
 
@@ -107,6 +108,7 @@ function App() {
                         <Route path="students/new" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="students/:id/edit" element={<RequireAuth roles={['admin', 'registrar']}><StudentForm /></RequireAuth>} />
                         <Route path="finance" element={<RequireAuth roles={['admin', 'finance']}><Finance /></RequireAuth>} />
+                        <Route path="receipts/family/:key" element={<RequireAuth roles={['admin', 'finance']}><FamilyReceipt /></RequireAuth>} />
                         <Route path="receipts/:id" element={<RequireAuth roles={['admin', 'finance']}><ReceiptView /></RequireAuth>} />
                         <Route path="expenses" element={<RequireAuth roles={['admin', 'finance']}><Expenses /></RequireAuth>} />
                         <Route path="payroll/:id" element={<RequireAuth roles={['admin', 'finance']} schoolWide><PayrollRun /></RequireAuth>} />

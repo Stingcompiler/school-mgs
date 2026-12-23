@@ -78,6 +78,9 @@ function ReceiptView() {
                     <ArrowRight className="w-5 h-5" /> ملف الطالب
                 </Link>
                 <div className="flex flex-wrap gap-2">
+                    {receipt.family && (
+                        <Link to={`/dashboard/receipts/family/${receipt.family}`} className="inline-flex items-center px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-medium">إيصال الإخوة معاً</Link>
+                    )}
                     {hasRole('admin') && !receipt.voided_at && (
                         <button data-write onClick={() => { setVoidError(''); setAsking(true); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-medium">
                             <Ban className="w-4 h-4" /> إلغاء الإيصال

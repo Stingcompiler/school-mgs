@@ -31,6 +31,7 @@ from .section_views import SectionViewSet
 from .attendance import AttendanceViewSet
 from .cash import CashViewSet
 from .exam_fees import ExamFeeViewSet
+from .families import FamilyPaymentViewSet
 from .joining import LateJoinersView
 from .letters import LetterViewSet
 from .certificates import CertificateViewSet
@@ -80,6 +81,7 @@ router.register(r'students', StudentViewSet, basename='student')
 router.register(r'enrollments', EnrollmentViewSet, basename='enrollment')
 router.register(r'charges', ChargeViewSet, basename='charge')
 router.register(r'payments', PaymentViewSet, basename='payment')
+router.register(r'family-payments', FamilyPaymentViewSet, basename='family-payments')
 router.register(r'pending-transfers', PendingTransferViewSet, basename='pending-transfer')
 router.register(r'receipts', ReceiptViewSet, basename='receipt')
 router.register(r'results', ResultViewSet, basename='result')
