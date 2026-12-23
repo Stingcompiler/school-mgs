@@ -602,6 +602,32 @@ class ApiService {
         return this.request(`/letters/${id}/void/`, { method: 'POST', body: JSON.stringify({ reason }) });
     }
 
+    /** What families see now, or (`ended`) the latest that ended or were withdrawn. */
+    getAnnouncements(ended = false) {
+        return this.request(`/announcements/${ended ? '?ended=1' : ''}`);
+    }
+
+    publishAnnouncement(data) {
+        return this.request('/announcements/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    updateAnnouncement(id, data) {
+        return this.request(`/announcements/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
+    }
+
+    withdrawAnnouncement(id) {
+        return this.request(`/announcements/${id}/withdraw/`, { method: 'POST' });
+    }
+
+    /** `audience`: {whole_school} or {grades, sections}. */
+    getAnnouncementReach(audience) {
+        return this.request('/announcements/reach/', { method: 'POST', body: JSON.stringify(audience) });
+    }
+
+    getSections() {
+        return this.request('/sections/');
+    }
+
     getCertificates(grade, year) {
         return this.request(`/certificates/?${new URLSearchParams({ grade, ...(year && { year }) })}`);
     }

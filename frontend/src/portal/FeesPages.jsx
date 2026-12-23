@@ -9,6 +9,7 @@ import LoadError from '../components/common/LoadError';
 import { formatDate, formatMoney } from '../lib/format';
 import { amountInWords } from '../lib/amountWords';
 import { useTitle, Spinner, Money, ContactSchool } from './shared';
+import { LatestAnnouncements } from './AnnouncementPages';
 
 export function PortalHome() {
     const { school, me, signOut } = useOutletContext();
@@ -21,6 +22,7 @@ export function PortalHome() {
     return (
         <div className="space-y-5">
             <h1 className="text-xl font-extrabold text-gray-900">{studentAccount ? 'ملفي الدراسي' : 'متابعة الأبناء'}</h1>
+            <LatestAnnouncements data={me.announcements} slug={school.slug} />
             {withFees.length > 1 && (
                 <section className="rounded-3xl bg-white p-4 shadow-sm">
                     <p className="text-sm text-gray-700">المتبقي على الأبناء لهذا العام</p>

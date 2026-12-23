@@ -1743,6 +1743,33 @@ class PushSubscription(SchoolOwned):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class Announcement(SchoolOwned):
+    """News from the school to the families of all its students, or of some grades and classes (announcements.py)."""
+
+    title = models.CharField(max_length=120)
+    body = models.TextField(max_length=2000)
+    # Said outright: a grade that is later deleted must not leave an empty choice that reads as «everyone».
+    whole_school = models.BooleanField(default=False)
+    grades = models.ManyToManyField(GradeLevel, blank=True, related_name='announcements')
+    sections = models.ManyToManyField(Section, blank=True, related_name='announcements')
+    shown_until = models.DateField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    seen_by = models.ManyToManyField(PortalAccount, blank=True, related_name='seen_announcements')
+    attempt = models.UUIDField()  # one per publishing, so a retry on a weak connection publishes once
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['school', 'attempt'], name='announcement_attempt_unique'),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
 # ------------------------------------------------------------------ sign-in security
 
 class LoginFailure(models.Model):
@@ -1790,6 +1817,14 @@ def _portal_accounts(queryset, stages):
                            | models.Q(student__isnull=True, phone__in=phones))
 
 
+def _announcements(queryset, stages):
+    # Subqueries, not joins: one that names two grades of the stage is still one row.
+    grades = Announcement.grades.through.objects.filter(gradelevel__school_stage__in=stages)
+    sections = Announcement.sections.through.objects.filter(section__grade_level__school_stage__in=stages)
+    return queryset.filter(models.Q(whole_school=True) | models.Q(pk__in=grades.values('announcement'))
+                           | models.Q(pk__in=sections.values('announcement')))
+
+
 for _model, _scope in {
     Stage: _by_path('pk'),
     GradeLevel: _by_path('school_stage'),
@@ -1820,6 +1855,7 @@ for _model, _scope in {
     SubjectResult: _by_student('result__student'),
     Conversation: _by_student('student'),
     PortalAccount: staticmethod(_portal_accounts),
+    Announcement: staticmethod(_announcements),
     # Money out: a stage sees what was spent for it; school-wide items only in the whole school's view.
     Expense: _by_path('stage'),
     Employee: _by_path('stage'),
