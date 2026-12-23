@@ -320,6 +320,27 @@ class ApiService {
     }
 
     /** Transfers not yet seen in the school's account (status: waiting or rejected). */
+    /** The cash box: the last count, what moved since and the counts before. */
+    getCash() {
+        return this.request('/cash/');
+    }
+
+    countCash(data) {
+        return this.request('/cash/count/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    moveCash(data) {
+        return this.request('/cash/move/', { method: 'POST', body: JSON.stringify(data) });
+    }
+
+    voidCashCount(id, reason) {
+        return this.request(`/cash/${id}/void_count/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
+    voidCashMove(id, reason) {
+        return this.request(`/cash/${id}/void_move/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    }
+
     getPendingTransfers(status = 'waiting') {
         return this.request(`/pending-transfers/?status=${status}`);
     }

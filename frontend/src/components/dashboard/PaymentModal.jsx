@@ -3,14 +3,12 @@ import { X, CreditCard, AlertCircle } from 'lucide-react';
 import api from '../../api';
 import { PAYMENT_METHODS, errorText, formatMoney, khartoumToday, inputClass, parseNumber } from '../../lib/format';
 import useDialog from '../common/useDialog';
+import { newKey } from '../../lib/attempt';
 
 // One key per payment attempt and enrollment. It is kept until the server
 // answers, even if the window is closed: a retry after a lost reply then
 // finds the receipt already issued instead of recording the money twice.
 const attempts = new Map();
-const newKey = () => (crypto.randomUUID ? crypto.randomUUID()
-    : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
-        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
 const attemptKey = (enrollmentId) => {
     if (!attempts.has(enrollmentId)) attempts.set(enrollmentId, newKey());
     return attempts.get(enrollmentId);

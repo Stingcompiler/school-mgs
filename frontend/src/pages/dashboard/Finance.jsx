@@ -7,14 +7,15 @@ import LoadError from '../../components/common/LoadError';
 import ExportButton from '../../components/common/ExportButton';
 import ReceiptsTab from './finance/ReceiptsTab';
 import ArrearsFamilies from './finance/ArrearsFamilies';
+import CashTab from './finance/CashTab';
 import TransfersTab from './finance/TransfersTab';
 import { useAuth } from '../../context/AuthContext';
 
 function Finance() {
-    const { schoolName } = useAuth();
+    const { schoolName, stageLimited } = useAuth();
     const [byFamily, setByFamily] = useState(false);
     const [query] = useSearchParams();
-    const [tab, setTab] = useState(query.get('tab') === 'transfers' ? 'transfers' : 'receipts');
+    const [tab, setTab] = useState(['transfers', ...(stageLimited ? [] : ['cash'])].find((t) => t === query.get('tab')) || 'receipts');
     const [waiting, setWaiting] = useState(0);
     const [years, setYears] = useState([]);
     const [yearId, setYearId] = useState('');
@@ -64,8 +65,8 @@ function Finance() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">المالية</h1>
                 </div>
-                {/* Waiting transfers are listed for every year, so none is left behind. */}
-                {tab !== 'transfers' && <select
+                {/* Waiting transfers are listed for every year, so none is left behind; the box has no year. */}
+                {tab !== 'transfers' && tab !== 'cash' && <select
                     value={yearId}
                     onChange={(e) => setYearId(e.target.value)}
                     aria-label="العام الدراسي"
@@ -81,6 +82,7 @@ function Finance() {
                 <button className={tabClass('receipts')} onClick={() => setTab('receipts')}>الإيصالات</button>
                 <button className={tabClass('transfers')} onClick={() => setTab('transfers')}>بانتظار التأكيد{waiting > 0 && ` (${waiting})`}</button>
                 <button className={tabClass('arrears')} onClick={() => setTab('arrears')}>المتأخرات</button>
+                {!stageLimited && <button className={tabClass('cash')} onClick={() => setTab('cash')}>عدّ النقد</button>}
                 {tab === 'arrears' && (
                     <select
                         value={gradeId}
@@ -94,7 +96,7 @@ function Finance() {
                 )}
             </div>
 
-            {tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
+            {tab === 'cash' ? <CashTab /> : tab === 'transfers' ? <TransfersTab onCount={setWaiting} /> : tab === 'receipts' && yearId ? <ReceiptsTab yearId={yearId} /> : error ? <LoadError message={error} onRetry={retry} /> : (
             <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
                     <div className="flex items-center justify-center h-64">

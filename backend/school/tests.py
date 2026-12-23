@@ -22,7 +22,7 @@ from school.tenancy import activate, deactivate, viewing_stages
 from school import analytics, subscriptions
 from school.models import (
     Section,
-    AcademicYear, Attendance, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
+    AcademicYear, Attendance, CashCount, CashMove, CertificateCandidate, Charge, Enrollment, FeePlan, FeePlanItem, GradeLevel, Payment,
     PaymentAllocation, Receipt, Result, StaffProfile, Student, SubjectResult,
     Exam, ExamSubject, GradeSubject, Score, ScoreChange, Subject, TeacherAssignment,
     Employee, Expense, ExpenseCategory, PayrollRun, SalaryAdvance, School, ContactMessage, Plan, Subscription, SubscriptionPayment, Visit,
@@ -4494,3 +4494,149 @@ class AttendanceTests(PortalFixture):
         self.assertNotIn('ملاحظة', str(shown))
         page = self.client.get(f'/api/students/{self.s1.pk}/').data['enrollments'][0]
         self.assertEqual(page['attendance']['absent'], 1)
+
+
+class CashCountTests(Fixture):
+    """What the box should hold follows from the last count and every cash entry made since."""
+
+    def setUp(self):
+        super().setUp()
+        self.finance_user, self.finance = self.make_user(StaffProfile.ROLE_FINANCE)
+        _, self.e = self.student('K1')
+        self.rent = ExpenseCategory.objects.get(name='إيجار')
+
+    def state(self, client=None):
+        return (client or self.finance).get('/api/cash/').data
+
+    def count(self, counted, client=None, **extra):
+        data = {'counted': counted, 'expected': self.state()['expected'], **extra}
+        return (client or self.finance).post('/api/cash/count/', data, format='json')
+
+    def move(self, kind, amount, client=None, **extra):
+        return (client or self.finance).post('/api/cash/move/', {'kind': kind, 'amount': amount, **extra}, format='json')
+
+    def spend(self, amount, **extra):
+        res = self.client.post('/api/expenses/', {
+            'category': self.rent.pk, 'amount': amount, 'description': 'إيجار', 'spent_on': '2025-11-01', **extra}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def test_first_count_is_the_starting_point(self):
+        self.pay(self.e, 50000)
+        self.assertEqual((self.state()['last'], self.state()['expected']), (None, None))
+        res = self.count(70000)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['expected'], res.data['difference']), (None, None))
+        self.assertEqual(self.state()['expected'], '70000.00')
+
+    def test_expected_counts_every_cash_entry_once(self):
+        old = self.pay(self.e, 20000).data['payment']['id']
+        self.count(20000)
+        self.pay(self.e, 100000)
+        self.pay(self.e, 30000, paid_on=(timezone.localdate() - datetime.timedelta(days=40)).isoformat())  # typed in today for an earlier day
+        self.pay(self.e, 40000, method='bankak', reference='B-1')
+        self.spend(15000)
+        self.spend(9000, method='bankak', reference='B-2')
+        ahmed = Employee.objects.create(name='أحمد', base_salary=30000)
+        self.finance.post('/api/salary-advances/', {
+            'employee': ahmed.pk, 'amount': 5000, 'monthly_deduction': 5000, 'given_on': '2025-09-15'}, format='json')
+        self.move('bank_in', 25000)
+        self.move('owner_out', 60000)
+        run = self.finance.post('/api/payroll-runs/', {'year': 2025, 'month': 10}, format='json').data['id']
+        self.client.post(f'/api/payroll-runs/{run}/approve/')
+        self.assertEqual(self.client.post(f'/api/payroll-runs/{run}/pay/', {'paid_on': '2025-11-01'}, format='json').status_code, 200)
+        state = self.state()
+        self.assertEqual(state['moved'], {
+            'fees': '130000.00', 'transfers': '40000.00', 'expenses': '15000.00', 'advances': '5000.00',
+            'salaries': '25000.00', 'moved_in': '25000.00', 'moved_out': '60000.00'})
+        self.assertEqual(state['expected'], '70000.00')  # 20,000 + 130,000 + 25,000 - 15,000 - 5,000 - 25,000 - 60,000
+        self.assertEqual(self.count(70000).data['difference'], '0.00')
+        # A receipt from before the count, voided after it: the money went back to the family.
+        self.client.post(f'/api/payments/{old}/void/', {'reason': 'خطأ'}, format='json')
+        self.assertEqual((self.state()['expected'], self.state()['moved']['fees']), ('50000.00', '-20000.00'))
+
+    def test_difference_needs_a_reason_and_carries_on_from_what_was_counted(self):
+        self.count(0)
+        self.pay(self.e, 100000)
+        self.assertEqual(self.count(95000).status_code, 400)
+        res = self.count(95000, note='غير معروف')
+        self.assertEqual((res.data['difference'], res.data['opening'], res.data['counted_by']),
+                         ('-5000.00', '0.00', self.finance_user.username))
+        self.assertEqual(self.state()['expected'], '95000.00')
+        for counted in (-1, 'x', ''):
+            self.assertEqual(self.count(counted, note='x').status_code, 400)
+
+    def test_books_moved_after_the_comparison(self):
+        self.count(0)
+        seen = self.state()['expected']
+        self.pay(self.e, 100000)
+        res = self.count(0, expected=seen)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('changed', res.data)
+        self.assertEqual(CashCount.objects.count(), 1)
+
+    def test_moves(self):
+        self.count(100000)
+        key = '7f0c2a52-9d0e-4b36-8f0a-2f2f0a5d7a11'
+        first = self.move('bank_out', 40000, attempt=key)
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(self.move('bank_out', 40000, attempt=key).data['id'], first.data['id'])  # a retry
+        self.assertEqual(self.state()['expected'], '60000.00')
+        for kind, amount in (('bank_out', 0), ('bank_out', -5), ('gone', 5), ('other_in', 5)):
+            self.assertEqual(self.move(kind, amount).status_code, 400, kind)
+        url = f"/api/cash/{first.data['id']}/void_move/"
+        self.assertEqual(self.finance.post(url, {'reason': 'x'}).status_code, 403)
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {'reason': 'لم يُودع'}).status_code, 200)
+        self.assertEqual(self.client.post(url, {'reason': 'x'}).status_code, 400)
+        self.assertEqual(self.state()['expected'], '100000.00')
+        self.count(100000)
+        self.assertEqual(self.state()['moves'], [])
+
+    def test_only_the_last_count_is_voided(self):
+        first = self.count(10000).data['id']
+        second = self.count(9000, note='x').data['id']
+        void = lambda pk, client=None: (client or self.client).post(f'/api/cash/{pk}/void_count/', {'reason': 'خطأ في العدّ'})
+        self.assertEqual(void(second, self.finance).status_code, 403)
+        self.assertEqual(void(first).status_code, 400)
+        self.assertEqual(void(second).status_code, 200)
+        state = self.state()
+        self.assertEqual((state['expected'], state['last']['id'], len(state['counts'])), ('10000.00', first, 2))
+
+    def test_excel_file(self):
+        self.count(0)
+        self.pay(self.e, 50000)
+        self.move('bank_out', 20000, note='إيصال 9')
+        self.count(29000, note='غير معروف')
+        book = read_workbook(self.finance.get('/api/cash/export/'))
+        rows = book['عدّ النقد']
+        self.assertEqual((column(rows, 'المتوقع')[0], column(rows, 'المعدود')[0], column(rows, 'الفرق')[0]), (30000, 29000, -1000))
+        self.assertEqual((column(rows, 'رسوم نقدية')[0], column(rows, 'أُخرج من الصندوق')[0]), (50000, 20000))
+        self.assertEqual(column(book['حركات الصندوق'], 'إخراج'), [20000])
+
+    def test_roles_stages_and_schools(self):
+        for role in (StaffProfile.ROLE_REGISTRAR, StaffProfile.ROLE_ACADEMIC, StaffProfile.ROLE_TEACHER):
+            self.assertEqual(self.make_user(role)[1].get('/api/cash/').status_code, 403)
+        manager, limited = self.make_user(StaffProfile.ROLE_STAGE_MANAGER, 'primary-head')
+        manager.staff_profile.stages.set([self.g6.school_stage])
+        self.assertEqual(limited.get('/api/cash/').status_code, 403)
+        self.assertEqual(self.platform.get('/api/cash/').status_code, 403)
+        self.count(0)
+        self.pay(self.e, 100000)
+        move = self.move('bank_out', 1000).data['id']
+        # One box: looking at another stage does not change what it should hold.
+        res = self.client.get('/api/cash/', HTTP_X_STAGE=str(self.g8.school_stage_id))
+        self.assertEqual(res.data['expected'], '99000.00')
+        res = self.platform.post('/api/schools/', {
+            'name': 'مدرسة النيل', 'slug': 'nile', 'stages': ['primary'],
+            'admin_username': 'nile_admin', 'admin_email': 'nile@example.com',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        other = APIClient()
+        other.force_authenticate(User.objects.get(username='nile_admin'))
+        state = other.get('/api/cash/').data
+        self.assertEqual((state['last'], state['counts'], state['moves']), (None, [], []))
+        self.assertEqual(other.post(f'/api/cash/{move}/void_move/', {'reason': 'x'}).status_code, 400)
+        self.assertEqual(other.post(f'/api/cash/{CashCount.objects.get().pk}/void_count/', {'reason': 'x'}).status_code, 400)
+        self.assertEqual(column(read_workbook(other.get('/api/cash/export/'))['حركات الصندوق'], 'إخراج'), [])
+        self.assertIsNone(CashMove.objects.get(pk=move).voided_at)
