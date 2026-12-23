@@ -58,4 +58,5 @@ if settings.DEBUG:
 
 # The app page is never cached by the browser: a new release shows at once, and
 # offline the service worker's copy (app_sw.js) is used instead of a stale one.
-urlpatterns.append(re_path(r'^(?!media/).*$', never_cache(TemplateView.as_view(template_name='index.html'))))
+# A file of an older release is "not found", not this page: the app then reloads.
+urlpatterns.append(re_path(r'^(?!media/|static/).*$', never_cache(TemplateView.as_view(template_name='index.html'))))

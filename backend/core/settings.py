@@ -135,6 +135,10 @@ STATICFILES_DIRS = [
     BASE_DIR / 'frontend_build',
 ]
 
+# Built files carry a hash of their content in the name (Vite's name-hash.js,
+# Django's name.hash.js), so a browser keeps them without asking again.
+WHITENOISE_IMMUTABLE_FILE_TEST = r'/assets/[^/]+-[\w-]{8}\.\w+$|\.[0-9a-f]{12}\.\w+$'
+
 # Use WhiteNoise for serving static files in production
 STORAGES = {
     "default": {
