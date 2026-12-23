@@ -34,6 +34,7 @@ class School(models.Model):
     # Tuition of a student who joins late covers only the months left (joining.py).
     late_joiners_by_month = models.BooleanField(default=False)
     school_week = models.JSONField(default=dict, blank=True)  # {days, periods}; empty: timetable.DEFAULT_WEEK
+    setup = models.JSONField(default=dict, blank=True)  # the new owner's guide: {marked, hidden} (school_setup.py)
 
     class Meta:
         ordering = ['name']

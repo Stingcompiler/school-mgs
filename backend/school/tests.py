@@ -2741,6 +2741,117 @@ class PortalTests(PortalFixture):
         self.assertFalse(APIClient().get(f'/api/portal/schools/{self.school.slug}/').data['enabled'])
 
 
+class SchoolSetupTests(TestCase):
+    """The new owner's guide, in a school as the operator creates it."""
+
+    def setUp(self):
+        self.school = self.new_school('setup-a')
+        self.owner = self.sign_in('setup-owner', self.school)
+
+    def new_school(self, slug):
+        from school.seed import seed_school
+        school = School.objects.create(name=f'مدرسة {slug}', slug=slug)
+        seed_school(school, ['primary'])
+        subscriptions.start_trial(school)
+        return school
+
+    def sign_in(self, username, school, role=StaffProfile.ROLE_ADMIN):
+        user = User.objects.create_user(username, password='x')
+        StaffProfile.objects.create(user=user, role=role, school=school)
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def guide(self, client=None):
+        res = (client or self.owner).get('/api/setup/')
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data
+
+    def done(self, client=None):
+        return [s['key'] for s in self.guide(client)['steps'] if s['done']]
+
+    def mark(self, **data):
+        return self.owner.post('/api/setup/', data, format='json')
+
+    def plan(self, grade, year):
+        res = self.owner.post('/api/fee-plans/', {'academic_year': year, 'grade_level': grade, 'items': [
+            {'kind': 'tuition', 'description': 'القسط الأول', 'installment_number': 1, 'amount': 100000}]}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def add_student(self, code, grade):
+        res = self.owner.post('/api/students/', {'student_code': code, 'name': f'طالب {code}', 'parent_name': 'ولي أمر',
+                                                 'parent_phone': '0912345678', 'grade_level': grade}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def test_a_new_school_starts_with_nothing_done_and_ticks_what_its_data_shows(self):
+        guide = self.guide()
+        self.assertEqual([s['key'] for s in guide['steps']], ['year', 'grades', 'fees', 'students', 'staff', 'payment'])
+        self.assertEqual((self.done(), guide['hidden'], guide['grades'], len(guide['without_plan'])), ([], False, 6, 6))
+
+        year = self.owner.get('/api/academic-years/').data[0]
+        res = self.owner.patch(f"/api/academic-years/{year['id']}/", {
+            'start_date': f"{year['start_date'][:4]}-10-18"}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(self.done(), ['year'])
+
+        grades = [g['id'] for g in self.owner.get('/api/grade-levels/?active=1').data if g['is_active']]
+        for grade in grades[:-1]:
+            self.plan(grade, year['id'])
+        self.assertEqual((self.done(), len(self.guide()['without_plan'])), (['year'], 1))
+        self.plan(grades[-1], year['id'])
+        self.assertEqual(self.done(), ['year', 'fees'])
+
+        self.add_student('N1', grades[0])
+        self.sign_in('setup-cashier', self.school, StaffProfile.ROLE_FINANCE)
+        self.assertEqual(self.done(), ['year', 'fees', 'students', 'staff'])
+        enrollment = Enrollment._base_manager.get(student__school=self.school)
+        res = self.owner.post('/api/payments/', {'enrollment_id': enrollment.pk, 'amount': 50000}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(self.done(), ['year', 'fees', 'students', 'staff', 'payment'])
+
+    def test_marks_are_kept_and_can_be_taken_back(self):
+        self.assertEqual(self.mark(step='grades').status_code, 200)
+        self.mark(step='staff')
+        self.assertEqual(self.done(), ['grades', 'staff'])
+        self.assertTrue(all(s['marked'] for s in self.guide()['steps'] if s['done']))
+        self.mark(step='staff', done=False)
+        self.assertEqual(self.done(), ['grades'])
+        self.assertTrue(self.mark(hidden=True).data['hidden'])
+        self.assertEqual(self.done(), ['grades'])  # hiding keeps the marks
+        self.assertFalse(self.mark(hidden=False).data['hidden'])
+        for wrong in ({}, {'step': 'other'}, {'step': 'staff', 'done': 'maybe'}):
+            self.assertEqual(self.mark(**wrong).status_code, 400, wrong)
+
+    def test_students_enrolled_before_their_plan_are_counted(self):
+        year = self.owner.get('/api/academic-years/').data[0]['id']
+        grade = next(g['id'] for g in self.owner.get('/api/grade-levels/').data if g['is_active'])
+        self.add_student('N1', grade)
+        self.assertEqual(self.guide()['unbilled'], 0)  # its grade has no plan yet: the step itself says so
+        for g in self.owner.get('/api/grade-levels/').data:
+            if g['is_active'] and g['id'] != grade:
+                self.plan(g['id'], year)
+        plan = self.plan(grade, year)
+        self.assertEqual(self.guide()['unbilled'], 1)
+        self.assertNotIn('fees', self.done())  # every grade has a plan, but this student owes nothing yet
+        self.owner.post(f'/api/fee-plans/{plan}/apply/')
+        self.assertEqual(self.guide()['unbilled'], 0)
+        self.assertIn('fees', self.done())
+
+    def test_each_school_has_its_own_and_only_its_owner_sees_it(self):
+        other = self.sign_in('setup-other', self.new_school('setup-b'))
+        self.mark(step='grades')
+        grade = next(g['id'] for g in self.owner.get('/api/grade-levels/').data if g['is_active'])
+        self.add_student('N1', grade)
+        self.assertEqual((self.done(other), self.guide(other)['students']), ([], 0))
+        for role in (StaffProfile.ROLE_REGISTRAR, StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER,
+                     StaffProfile.ROLE_STAGE_MANAGER):
+            client = self.sign_in(f'setup-{role}', self.school, role)
+            self.assertEqual(client.get('/api/setup/').status_code, 403, role)
+            self.assertEqual(client.post('/api/setup/', {'hidden': True}, format='json').status_code, 403, role)
+
+
 class SecondGuardianTests(PortalFixture):
     """A second person to call for a student, who may have a portal account of their own."""
 

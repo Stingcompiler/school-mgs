@@ -6,6 +6,7 @@ import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
 import { errorText, formatDate, smallInputClass } from '../../../lib/format';
 import { Card, Button } from './ui';
+import YearDates from './YearDates';
 import PromotionCard from './PromotionCard';
 import { useAuth } from '../../../context/AuthContext';
 
@@ -15,6 +16,7 @@ export function YearsTab({ notify }) {
     const [years, setYears] = useState([]);
     const [form, setForm] = useState({ name: '', start_date: '', end_date: '' });
     const [busy, setBusy] = useState(false);
+    const [editing, setEditing] = useState(null);
 
     // A failed load shows an error with a retry, never «لا توجد أعوام بعد».
     const [loaded, setLoaded] = useState(false);
@@ -70,7 +72,11 @@ export function YearsTab({ notify }) {
             <Card title="الأعوام الدراسية">
                 <div className="divide-y divide-gray-100">
                     {loaded && years.length === 0 && <p className="text-gray-600 py-4">لا توجد أعوام بعد.</p>}
-                    {years.map((y) => (
+                    {years.map((y) => editing === y.id ? (
+                        <div key={y.id} className="py-3">
+                            <YearDates year={y} notify={notify} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+                        </div>
+                    ) : (
                         <div key={y.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <p className="font-bold text-gray-800">
@@ -79,7 +85,10 @@ export function YearsTab({ notify }) {
                                 </p>
                                 <p className="text-sm text-gray-600">{formatDate(y.start_date)} — {formatDate(y.end_date)}</p>
                             </div>
-                            {!y.is_current && <Button variant="light" onClick={() => makeCurrent(y)}>اجعله العام الحالي</Button>}
+                            <div className="flex flex-wrap gap-2">
+                                <Button variant="light" onClick={() => setEditing(y.id)} aria-label={`تعديل تواريخ العام ${y.name}`}>تعديل التواريخ</Button>
+                                {!y.is_current && <Button variant="light" onClick={() => makeCurrent(y)}>اجعله العام الحالي</Button>}
+                            </div>
                         </div>
                     ))}
                 </div>
