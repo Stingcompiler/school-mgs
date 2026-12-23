@@ -21,6 +21,9 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   - `src/site/` public website (a school's own page: one file per layout in
     `site/schoolPage/`, listed in `lib/schoolLayouts.js`), `src/pages/dashboard/` school dashboard,
     `src/portal/` parent portal, `src/components/` shared pieces.
+  - `src/areas/` the three separate downloads (website, portal, staff) and their
+    routes. The staff area stays one file, so every screen opens offline; a new
+    dashboard page's browser title goes in `lib/pageTitles.js`.
   - `src/lib/brand.js` platform name, contact details, `TRIAL_DAYS`.
   - `src/lib/format.js` labels, money/date formatting, input classes.
   - Colours come from CSS variables per colour mode (`tailwind.config.js`,

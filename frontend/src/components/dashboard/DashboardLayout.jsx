@@ -13,6 +13,7 @@ import ColorModeSwitch from '../ColorModeSwitch';
 import { PLATFORM_NAME } from '../../lib/brand';
 import { countOf, formatDate } from '../../lib/format';
 import { newScreen, waitingSlips } from '../../lib/offline';
+import { pageTitle } from '../../lib/pageTitles';
 import ConfirmDialog from '../common/ConfirmDialog';
 import useKeepOwing from './useKeepOwing';
 
@@ -121,12 +122,12 @@ function DashboardLayout() {
     ].filter((item) => (!item.roles || hasRole(...item.roles))
         && !(item.ownerOnly && !isOwner) && !(item.schoolWide && stageLimited));
 
-    // The tab shows the platform page's name there, the school's name elsewhere.
     const platformPage = platformItems.find((item) => location.pathname.startsWith(item.path));
+    // The page, then the school: tabs open side by side can be told apart.
+    const title = platformPage?.label || pageTitle(location.pathname, navItems);
     useEffect(() => {
-        const head = platformPage?.label || schoolName;
-        document.title = head ? `${head} · ${PLATFORM_NAME}` : PLATFORM_NAME;
-    }, [platformPage?.label, schoolName]);
+        document.title = [title, schoolName, PLATFORM_NAME].filter(Boolean).join(' · ');
+    }, [title, schoolName]);
     const navSections = [{ items: isPlatformAdmin ? platformItems : navItems }];
     // Where the operator may be: the platform's pages only.
     const operatorTarget = !isPlatformAdmin ? null
@@ -163,7 +164,7 @@ function DashboardLayout() {
                         <div className="flex items-center gap-3">
                             <BrandMark className="w-12 h-12 shrink-0 drop-shadow" />
                             <div className="min-w-0 flex-1">
-                                <h1 className="font-bold text-gray-800">{isPlatformAdmin ? 'إدارة المنصة' : (schoolName || 'لا توجد مدرسة')}</h1>
+                                <p className="font-bold text-gray-800">{isPlatformAdmin ? 'إدارة المنصة' : (schoolName || 'لا توجد مدرسة')}</p>
                                 {!isPlatformAdmin && user?.subscription?.plan ? (
                                     <p className="mt-1 inline-flex flex-wrap items-center gap-1 rounded-lg bg-primary-50 px-2 py-0.5 text-xs font-bold text-primary-700">
                                         الباقة: {user.subscription.plan.name}

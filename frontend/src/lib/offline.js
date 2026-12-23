@@ -233,9 +233,11 @@ export function watchConnection(api) {
     window.addEventListener('offline', announce);
     window.addEventListener('storage', (e) => e.key === QUEUE_KEY && announce());  // another tab sent or saved something
     setInterval(() => flush(api), 60_000);
-    if ('serviceWorker' in navigator && !window.location.pathname.startsWith('/portal')) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('/app-sw.js', { scope: '/' }).catch(() => null));
-    }
+}
+
+/** Let the dashboard open without a connection. Only staff need it: a visitor of the website downloads nothing extra. */
+export function keepAppOffline() {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app-sw.js', { scope: '/' }).catch(() => null);
 }
 
 export const offlineState = () => ({

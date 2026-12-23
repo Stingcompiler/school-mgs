@@ -72,19 +72,19 @@ export default function ReceiptsTab({ yearId }) {
                 ))}
                 {period === 'custom' && (
                     <span className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
-                        من <input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} aria-label="من تاريخ" className={`${smallInputClass} w-auto`} />
-                        إلى <input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} aria-label="إلى تاريخ" className={`${smallInputClass} w-auto`} />
+                        من <input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} aria-label="من تاريخ" className={`${smallInputClass} !w-auto`} />
+                        إلى <input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} aria-label="إلى تاريخ" className={`${smallInputClass} !w-auto`} />
                     </span>
                 )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 print:hidden">
-                <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="طريقة الدفع" className={`${smallInputClass} w-auto`}>
+            <div className="flex items-stretch gap-2 print:hidden">
+                <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="طريقة الدفع" className={`${smallInputClass} !w-auto shrink-0`}>
                     <option value="">كل الطرق</option>
                     {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
-                <form role="search" className="flex min-w-0 flex-1 basis-56 gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}>
+                <form role="search" className="flex min-w-0 flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}>
                     <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="بحث في الإيصالات"
-                        placeholder="رقم الإيصال أو العملية أو السند المؤقت، أو اسم الطالب" className={`${smallInputClass} min-w-0 flex-1`} />
+                        placeholder="رقم الإيصال أو العملية أو اسم الطالب" className={`${smallInputClass} min-w-0 flex-1`} />
                     <button type="submit" aria-label="بحث" className="rounded-xl bg-white px-3 ring-1 ring-gray-200"><Search className="w-4 h-4" /></button>
                 </form>
             </div>

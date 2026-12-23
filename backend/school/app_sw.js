@@ -1,5 +1,5 @@
-// Service worker for the website and the school dashboard: lets the app open
-// without a connection. It keeps the app itself (the page, scripts, styles,
+// Service worker for the school dashboard: lets the app open without a
+// connection. Registered when a member of staff opens it (lib/offline.js). It keeps the app itself (the page, scripts, styles,
 // fonts), never school data: the dashboard keeps its own copy of the data it
 // has shown, per signed-in user, and clears it on sign-out (lib/offline.js).
 // The parent portal has its own worker and is left alone.
@@ -9,19 +9,25 @@ const ASSET_RE = /\/static\/assets\/[^"'\s)]+/g;
 
 const assetsIn = (html) => [...new Set(html.match(ASSET_RE) || [])];
 
-async function cacheShell() {
-    const response = await fetch('/', { cache: 'no-store' });
-    if (!response.ok) return;
+// The page lists every file of the dashboard (vite.config.js, offline-files).
+// They are kept before the page that needs them, so a connection lost halfway
+// leaves the previous page and its files working together.
+async function keepShell(response) {
     const html = await response.clone().text();
     const cache = await caches.open(SHELL);
+    const urls = assetsIn(html);
+    await Promise.all(urls.map(async (url) => (await cache.match(url)) || cache.add(url)));
     await cache.put('/', response);
-    await Promise.all(assetsIn(html).map((url) => cache.add(url).catch(() => null)));
+    await pruneAssets(cache, new Set(urls));
 }
 
-// Old builds' files go once a new page has been seen.
-async function pruneAssets(html) {
-    const keep = new Set(assetsIn(html));
-    const cache = await caches.open(SHELL);
+async function cacheShell() {
+    const response = await fetch('/', { cache: 'no-store' });
+    if (response.ok) await keepShell(response);
+}
+
+// Old builds' files go once the new ones are kept.
+async function pruneAssets(cache, keep) {
     for (const request of await cache.keys()) {
         const path = new URL(request.url).pathname;
         if (path.startsWith('/static/assets/') && !keep.has(path) && !path.match(/\.(png|jpe?g|svg|webp|woff2?)$/)) {
@@ -40,14 +46,12 @@ self.addEventListener('activate', (event) => {
         .then(() => self.clients.claim()));
 });
 
-async function page(request) {
+async function page(event) {
+    const { request } = event;
     try {
         const response = await fetch(request);
         if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
-            const copy = response.clone();
-            const cache = await caches.open(SHELL);
-            await cache.put('/', copy.clone());
-            copy.text().then(pruneAssets).catch(() => null);
+            event.waitUntil(keepShell(response.clone()).catch(() => null));
         }
         return response;
     } catch {
@@ -79,7 +83,7 @@ self.addEventListener('fetch', (event) => {
     // Data, uploads and the parent portal always go to the network.
     if (path.startsWith('/api/') || path.startsWith('/media/') || path.startsWith('/portal')) return;
     if (request.mode === 'navigate') {
-        event.respondWith(page(request));
+        event.respondWith(page(event));
     } else if (path.startsWith('/static/')) {
         event.respondWith(cacheFirst(request, SHELL));
     }

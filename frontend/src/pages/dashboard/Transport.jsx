@@ -45,7 +45,7 @@ function Route({ route, canEditRoute, onEdit, onRider, onPrint, printing, school
                             </span>
                             <span className="flex items-center gap-3 print:hidden">
                                 {r.own_fee !== null && <span className="text-gray-700">{Number(r.own_fee) ? `رسومه ${formatMoney(r.own_fee)}` : 'بلا رسوم'}</span>}
-                                <button data-write type="button" onClick={() => onRider(r)} aria-label={`تعديل ${r.name}`} className="font-medium text-primary-700 underline">تعديل</button>
+                                <button data-write type="button" onClick={() => onRider(r)} aria-label={`تعديل ${r.name}`} className="inline-flex min-h-9 items-center px-2 -mx-2 font-medium text-primary-700 underline">تعديل</button>
                             </span>
                         </li>
                     ))}
