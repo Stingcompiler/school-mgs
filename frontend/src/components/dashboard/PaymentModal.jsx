@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { X, CreditCard, AlertCircle } from 'lucide-react';
+import { X, CreditCard } from 'lucide-react';
 import api from '../../api';
 import { PAYMENT_METHODS, errorText, formatMoney, khartoumToday, inputClass, parseNumber } from '../../lib/format';
 import useDialog from '../common/useDialog';
+import { ErrorBox } from '../students/EnrollmentModals';
 import ArrivedChoice from './ArrivedChoice';
 import { newKey } from '../../lib/attempt';
 import { waitingSlips } from '../../lib/offline';
@@ -173,13 +174,6 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                 </div>
 
                 <form onSubmit={handleSubmit} className="p-6 space-y-5">
-                    {error && (
-                        <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
-                            <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                            <span>{error}</span>
-                        </div>
-                    )}
-
                     {payable.length === 0 ? (
                         <div className="text-center py-8">
                             <p className="font-bold text-green-700">لا توجد مبالغ مستحقة</p>
@@ -286,6 +280,7 @@ function PaymentModal({ student, enrollments, initialEnrollmentId, onClose, onSu
                                 <input id="pay-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="اختياري" />
                             </div>
 
+                            <ErrorBox error={error} />
                             {reused ? (
                                 <div role="alert" className="space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                                     <p>{reused}</p>

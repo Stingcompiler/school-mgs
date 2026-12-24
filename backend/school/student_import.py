@@ -17,7 +17,7 @@ from django.db import transaction
 from openpyxl import load_workbook
 from rest_framework.exceptions import ValidationError
 
-from . import changes, services, subscriptions
+from . import changes, guardians, services, subscriptions
 from .arabic import digits_only, latin_digits, normalize
 from .models import AcademicYear, FeePlan, GradeLevel, School, Section, Student
 
@@ -193,7 +193,7 @@ class _Import:
 
     def __init__(self, rows, unused, school, request):
         from .serializers import StudentWriteSerializer
-        self.serializer_class, self.context = StudentWriteSerializer, {'request': request}
+        self.serializer_class, self.context = StudentWriteSerializer, {'request': request, 'repeats_checked': True}
         self.unused, self.school = unused, school
         self.year = AcademicYear.get_current()
         if self.year is None:
@@ -209,13 +209,9 @@ class _Import:
         self.sections = {(g.pk, normalize(s.name)): s for g in self.grades for s in g.sections.all() if s.is_active}
         self.new_sections = {}  # (grade id, name key) -> (grade, name)
 
-        # Across the whole school, even for an account limited to some stages;
-        # another student is named only to an account that may open them.
-        visible = set(Student.objects.values_list('pk', flat=True))
-        self.known, self.codes, self.next_code = {}, {}, 1000
-        for pk, code, name, phone in Student._base_manager.filter(school=school).values_list(
-                'pk', 'student_code', 'name', 'parent_phone'):
-            self.known[self._person(name, phone)] = f'مسجل في المدرسة بالكود {code}' if pk in visible else 'مسجل في المدرسة'
+        self.known = {key: text for key, (_, text) in guardians.known_students(school).items()}
+        self.codes, self.next_code = {}, 1000
+        for code in Student._base_manager.filter(school=school).values_list('student_code', flat=True):
             self._count_code(code)
         for _, row in rows:
             self._count_code(latin_digits(_text(row.get('student_code'))))
@@ -224,10 +220,6 @@ class _Import:
         self.items, self.errors = [], []
         for number, row in rows:
             self._check(number, row)
-
-    @staticmethod
-    def _person(name, phone):
-        return normalize(name), digits_only(phone)[-9:]
 
     def _count_code(self, code):
         self.next_code = max(self.next_code, _code_number(code))
@@ -270,7 +262,7 @@ class _Import:
         # The same student twice, in the file or already in the school: most
         # often the same file uploaded again.
         if data['name'] and data['parent_phone']:
-            person = self._person(data['name'], data['parent_phone'])
+            person = guardians.person_key(data['name'], data['parent_phone'])
             if person in self.known:
                 problems.append(f'الطالب {self.known[person]}، بالاسم وهاتف ولي الأمر نفسيهما.')
             self.known.setdefault(person, f'مكرر من السطر {number}')

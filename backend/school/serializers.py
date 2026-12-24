@@ -877,8 +877,11 @@ class StudentWriteSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         student_identity.validate_identity(attrs, self.instance, current_school())
+        guardians.validate_phones(attrs, self.instance)
         guardians.validate_second(attrs, self.instance)
         if self.instance is None:
+            if not self.context.get('repeats_checked'):  # the Excel import checks its whole file at once
+                guardians.refuse_repeat(attrs, current_school())
             year = attrs.get('academic_year') or AcademicYear.get_current()
             if year is None:
                 raise serializers.ValidationError(

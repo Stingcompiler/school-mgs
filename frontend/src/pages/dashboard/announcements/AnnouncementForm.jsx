@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../../../api';
 import LoadError from '../../../components/common/LoadError';
+import RestoredNote from '../../../components/common/RestoredNote';
+import useFormDraft from '../../../components/common/useFormDraft';
 import { ErrorBox, Modal } from '../../../components/students/EnrollmentModals';
 import { useAuth } from '../../../context/AuthContext';
 import { FAMILIES, TO_FAMILIES } from '../../../lib/announcements';
@@ -14,7 +16,9 @@ const NOBODY = { whole: false, grades: new Set(), sections: new Set() };
 /** Write a new announcement, or correct the text and last day of one already published. */
 export default function AnnouncementForm({ announcement: old, portalEnabled, onClose, onSaved }) {
     const { stageLimited } = useAuth();
-    const [form, setForm] = useState({ title: old?.title || '', body: old?.body || '', shown_until: old && old.state === 'shown' ? old.shown_until : inDays(14) });
+    const [opened] = useState({ title: old?.title || '', body: old?.body || '', shown_until: old && old.state === 'shown' ? old.shown_until : inDays(14) });
+    const [form, setForm] = useState(opened);
+    const draft = useFormDraft(`announcement-${old?.id || 'new'}`, form, setForm, opened);
     const [audience, setAudience] = useState(NOBODY);
     const [grades, setGrades] = useState(null);
     const [failed, setFailed] = useState('');
@@ -51,8 +55,10 @@ export default function AnnouncementForm({ announcement: old, portalEnabled, onC
         setBusy(true);
         setError('');
         try {
-            onSaved(old ? await api.updateAnnouncement(old.id, form)
-                : await api.publishAnnouncement({ ...form, ...who, attempt: attempt.current }));
+            const result = await (old ? api.updateAnnouncement(old.id, form)
+                : api.publishAnnouncement({ ...form, ...who, attempt: attempt.current }));
+            draft.clear();
+            onSaved(result);
         } catch (err) {
             setError(err.offline ? 'انقطع الاتصال قبل وصول الرد. أعد المحاولة من هنا عند عودته: إن كان الإعلان قد نُشر فلن يُنشر مرتين.' : errorText(err, 'تعذر حفظ الإعلان'));
             setBusy(false);
@@ -63,7 +69,7 @@ export default function AnnouncementForm({ announcement: old, portalEnabled, onC
         <Modal title={old ? 'تعديل الإعلان' : 'إعلان جديد'} subtitle={old && 'يتغير النص في البوابة دون إشعار جديد.'} onClose={onClose}>
             {failed ? <LoadError message={failed} onRetry={load} /> : !old && !grades ? <p role="status" className="text-gray-600">جارٍ التحميل…</p> : (
                 <form onSubmit={submit} className="space-y-5">
-                    <ErrorBox error={error} />
+                    <RestoredNote draft={draft} />
                     {!old && <AudiencePicker grades={grades} value={audience} onChange={setAudience} stageLimited={stageLimited} />}
                     {reach && (
                         <p aria-live="polite" className="text-sm text-gray-700">
@@ -84,6 +90,7 @@ export default function AnnouncementForm({ announcement: old, portalEnabled, onC
                     <label className="block font-medium text-gray-700">آخر يوم يظهر فيه
                         <input type="date" required min={khartoumToday()} max={inDays(366)} value={form.shown_until} onChange={set('shown_until')} className={`${inputClass} mt-2`} />
                     </label>
+                    <ErrorBox error={error} />
                     <button type="submit" disabled={busy} className="w-full rounded-xl bg-primary-700 py-3.5 font-bold text-white disabled:opacity-50">
                         {busy ? 'جارٍ الحفظ…' : old ? 'حفظ التعديل' : portalEnabled ? 'نشر في البوابة' : 'حفظ وتجهيز نص واتساب'}
                     </button>

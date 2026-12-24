@@ -102,7 +102,6 @@ export default function FamilyPaymentModal({ studentId, onClose, onHeld }) {
         <Modal title="دفعة واحدة عن عدة أبناء" subtitle={family?.parent_name} onClose={onClose}>
             {failed ? <LoadError message={failed} onRetry={load} /> : !family ? <p role="status" className="text-gray-600">جارٍ التحميل…</p> : (
                 <form onSubmit={submit} className="space-y-5">
-                    <ErrorBox error={error} />
                     <label className="block text-gray-700 font-medium">المبلغ المدفوع كله (ج.س)
                         <input inputMode="decimal" dir="ltr" required value={total} onChange={(e) => { setReused(null); setTotal(e.target.value); byHand.current = false; spread(e.target.value, lines); }} className={`${inputClass} mt-2`} />
                         <span aria-live="polite" className="mt-1 block text-sm font-normal text-gray-600">
@@ -156,6 +155,7 @@ export default function FamilyPaymentModal({ studentId, onClose, onHeld }) {
                         <input maxLength={300} value={form.notes} onChange={set('notes')} className={`${inputClass} mt-2`} />
                     </label>
 
+                    <ErrorBox error={error} />
                     {reused ? (
                         <div role="alert" className="space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                             <p>{reused.text}</p>

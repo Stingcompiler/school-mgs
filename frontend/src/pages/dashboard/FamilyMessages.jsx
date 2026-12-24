@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, MessageCircle, MessagesSquare, Paperclip, Search, Send } from 'lucide-react';
+import RestoredNote from '../../components/common/RestoredNote';
+import useFormDraft from '../../components/common/useFormDraft';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { errorText, formatDate, formatMoney, smallInputClass } from '../../lib/format';
@@ -98,6 +100,8 @@ export function FamilyMessages() {
     );
 }
 
+const EMPTY_REPLY = { body: '' };
+
 export function FamilyConversation() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -105,7 +109,10 @@ export function FamilyConversation() {
     const [c, setC] = useState(null);
     const [error, setError] = useState('');
     const [canned, setCanned] = useState([]);
-    const [body, setBody] = useState('');
+    const [reply, setReply] = useState(EMPTY_REPLY);
+    const { body } = reply;
+    const setBody = (next) => setReply((r) => ({ body: typeof next === 'function' ? next(r.body) : next }));
+    const draft = useFormDraft(`reply-${id}`, reply, setReply, EMPTY_REPLY);
     const [file, setFile] = useState(null);
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -132,12 +139,12 @@ export function FamilyConversation() {
         }
     };
 
-    const reply = async (e) => {
+    const send = async (e) => {
         e.preventDefault();
         const form = new FormData();
         form.append('body', body);
         if (file) form.append('attachment', file);
-        if (await act('reply', form)) { setBody(''); setFile(null); }
+        if (await act('reply', form)) { setBody(''); setFile(null); draft.settle(); }
     };
 
     if (error) return <p className="bg-white rounded-2xl p-8 text-center text-red-600">{error}</p>;
@@ -186,7 +193,7 @@ export function FamilyConversation() {
                     </div>
 
                     {c.status !== 'closed' && (
-                        <form onSubmit={reply} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5 space-y-3">
+                        <form onSubmit={send} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-5 space-y-3">
                             {canned.length > 0 && (
                                 <select value="" onChange={(e) => { const r = canned.find((x) => String(x.id) === e.target.value); if (r) setBody((b) => (b ? `${b}\n${r.body}` : r.body)); }}
                                     aria-label="رد جاهز" className={`${smallInputClass} w-auto`}>
@@ -194,6 +201,7 @@ export function FamilyConversation() {
                                     {canned.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
                                 </select>
                             )}
+                            <RestoredNote draft={draft} />
                             <textarea value={body} onChange={(e) => setBody(e.target.value)} required maxLength={4000} rows={4}
                                 placeholder="اكتب الرد. يظهر لولي الأمر باسم القسم، لا باسمك." aria-label="الرد"
                                 className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 outline-none" />

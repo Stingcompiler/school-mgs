@@ -20,7 +20,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname;
+  const { from } = location.state || {};
 
   useEffect(() => { document.title = `تسجيل الدخول · ${PLATFORM_NAME}`; }, []);
 
@@ -35,9 +35,9 @@ function LoginPage() {
         setTicket(response.ticket);
         return;
       }
-      const { user } = response;
+      const { user, back } = response;
       // Operators start on the platform's own dashboard.
-      navigate(from || (user?.is_platform_admin ? '/dashboard/platform' : '/dashboard'), { replace: true });
+      navigate(back && from ? `${from.pathname}${from.search || ''}` : (user?.is_platform_admin ? '/dashboard/platform' : '/dashboard'), { replace: true });
     } catch (err) {
       setError(err.message || 'تعذر الدخول. تحقق من اسم المستخدم وكلمة المرور.');
       if (ticket && err.status === 401 && /انتهت/.test(err.message || '')) {
