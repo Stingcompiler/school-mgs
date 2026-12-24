@@ -31,6 +31,7 @@ function StudentForm() {
     const { id } = useParams();
     const navigate = useNavigate();
     const isEdit = !!id;
+    const leaveTo = isEdit ? `/dashboard/students/${id}` : '/dashboard/students';
 
     const [formData, setFormData] = useState(BLANK);
     const [loaded, setLoaded] = useState(null); // on edit: the student as saved
@@ -140,13 +141,10 @@ function StudentForm() {
         if (isEdit || !submitData.joined_on) delete submitData.joined_on;
 
         try {
-            if (isEdit) {
-                await api.updateStudent(id, submitData);
-            } else {
-                await api.createStudent(submitData);
-            }
+            const student = isEdit ? await api.updateStudent(id, submitData) : await api.createStudent(submitData);
             draft.clear();
-            navigate('/dashboard/students');
+            // To the file, where the first payment, the papers and the portal code are.
+            navigate(`/dashboard/students/${student.id}`, { replace: true, state: { saved: isEdit ? 'edited' : 'added' } });
         } catch (err) {
             setExisting(err.data?.existing_student?.[0] || null);
             const message = errorText(err, 'تعذر حفظ بيانات الطالب');
@@ -170,8 +168,8 @@ function StudentForm() {
             {/* Header */}
             <div className="flex items-center gap-4">
                 <Link
-                    to="/dashboard/students"
-                    aria-label="العودة إلى قائمة الطلاب"
+                    to={leaveTo}
+                    aria-label={isEdit ? 'العودة إلى ملف الطالب' : 'العودة إلى قائمة الطلاب'}
                     className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
                 >
                     <ArrowRight className="w-5 h-5" />
@@ -387,7 +385,7 @@ function StudentForm() {
                         )}
                     </button>
                     <Link
-                        to="/dashboard/students"
+                        to={leaveTo}
                         className="px-8 py-3.5 rounded-xl border border-gray-200 hover:bg-gray-50 transition-colors font-medium"
                     >
                         إلغاء

@@ -104,6 +104,11 @@ button:not(:disabled):active, a[class*="rounded-xl"]:active, a[class*="rounded-l
   animation: slideUp 0.3s ease-out;
 }
 
+/* Above the save button, not over it. */
+body:has(.save-bar) .toast {
+  bottom: 88px;
+}
+
 .toast-success {
   background: rgb(var(--b-primary-600));
 }

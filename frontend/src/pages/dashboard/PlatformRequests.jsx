@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Building2, Inbox, Loader2, MessageCircle, Phone, Search } from 'lucide-react';
+import LoadError from '../../components/common/LoadError';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { LOCALE, errorText, smallInputClass } from '../../lib/format';
@@ -255,6 +256,7 @@ export default function PlatformRequests() {
     const [plans, setPlans] = useState([]);
     const [selectedId, setSelectedId] = useState(null);
     const [toast, setToast] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     const notify = (type, message) => {
         setToast({ type, message });
@@ -263,10 +265,11 @@ export default function PlatformRequests() {
 
     const load = useCallback(() => api.getPlatformRequests(filter)
         .then((res) => {
+            setFailed(false);
             setData(res);
             setSelectedId((id) => (id && res.results.some((r) => r.id === id) ? id : res.results[0]?.id ?? null));
         })
-        .catch(() => notify('error', 'تعذر تحميل الطلبات. أعد تحميل الصفحة.')), [filter]);
+        .catch(() => { setData(null); setFailed(true); }), [filter]);
 
     useEffect(() => {
         if (!isPlatformAdmin) return undefined;
@@ -317,12 +320,12 @@ export default function PlatformRequests() {
                             <input className={`${smallInputClass} pr-9 placeholder:text-gray-600`} aria-label="بحث في الطلبات" placeholder="بحث بالاسم أو الهاتف أو الرقم" value={filter.q}
                                 onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} />
                         </div>
-                        <select className={`${smallInputClass} w-auto`} value={filter.kind} onChange={(e) => setFilter((f) => ({ ...f, kind: e.target.value }))}>
+                        <select aria-label="نوع الطلب" className={`${smallInputClass} !w-auto shrink-0`} value={filter.kind} onChange={(e) => setFilter((f) => ({ ...f, kind: e.target.value }))}>
                             <option value="">كل الأنواع</option>
                             {Object.entries(KIND_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
                     </div>
-                    {!data ? (
+                    {failed ? <div className="px-4"><LoadError message="تعذر تحميل الطلبات" onRetry={() => { setFailed(false); load(); }} /></div> : !data ? (
                         <div className="flex justify-center p-10"><Loader2 className="w-6 h-6 animate-spin text-primary-700" /></div>
                     ) : data.results.length === 0 ? (
                         <div className="text-center text-gray-600 p-10">

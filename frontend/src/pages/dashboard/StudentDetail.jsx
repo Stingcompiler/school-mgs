@@ -232,6 +232,13 @@ function StudentDetail() {
                 </div>
             </div>
 
+            {state?.saved && (
+                <p role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-green-50 p-4 text-sm text-green-800 print:hidden">
+                    {state.saved === 'added' ? 'أُضيف الطالب إلى سجل المدرسة.' : 'حُفظت التعديلات.'}
+                    {state.saved === 'added' && canEditStudent && <Link to="/dashboard/students/new" className="py-1 font-bold underline">إضافة طالب آخر</Link>}
+                </p>
+            )}
+
             {canSeeFinance && <WaitingSlips studentId={student.id} onSent={loadStudent} />}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:block">
