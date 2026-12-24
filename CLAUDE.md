@@ -11,7 +11,7 @@ Sudanese pounds. Live at https://sabouramogran.stingdev.pro.
   `models.py`, `views.py` (staff dashboard API), `finance_views.py`,
   `exam_views.py`, `payroll.py`, `salary_payments.py` (salaries paid whole or in parts, and arrears), `lesson_counts.py` (a teacher's lessons in a month, from the timetable), `transfers.py` (transfers waiting for confirmation), `bank_match.py` (comparing them with the bank's statement file), `families.py` (one payment for several siblings),
   `cash.py` (counting the cash box), `exam_fees.py` (exam fees collected for the authority and handed on), `portal.py` (parent/student portal),
-  `guardians.py` (a student's second guardian), `joining.py` (students who join late and their fees), `section_views.py` (classes inside a grade),
+  `guardians.py` (a student's guardians and phones, and refusing the same student twice), `joining.py` (students who join late and their fees), `section_views.py` (classes inside a grade),
   `attendance.py` (daily registers and calling absent students' families),
   `timetable.py` (weekly timetable, absent teachers and who covers their lessons), `transport.py` (bus routes, riders and the month's charge), `certificates.py` (certificate exam candidates), `school_statistics.py` (the year's figures by grade, gender and age), `letters.py` (transfer certificates and enrolment letters), `verify.py` (the public check of a letter by its code), `family_messages.py`, `announcements.py` (the school's news to families), `changes.py` (the log of who changed fees, discounts and student details), `offline.py` (fees taken without a connection: the list a device keeps), `page_views.py` (public school pages),
   `request_views.py` (trial/quote requests), `subscriptions.py` and
@@ -97,7 +97,11 @@ SQLite will fail there.
   plan features from the plan data, not hard-coded text.
 - No emoji in the interface. Use the school's words: طالب، ولي أمر، قيد،
   إيصال، مرحلة، صف.
-- Errors tell the user what to do next, in Arabic, without stack traces.
+- Errors tell the user what to do next, in Arabic, without stack traces, and
+  show just above the button that was pressed (`ErrorBox`), not at the top of
+  a long form.
+- A form with much to type keeps it until saved (`useFormDraft` and
+  `RestoredNote`), for this tab and account only.
 - A failed load shows `components/common/LoadError` with a retry, never an
   empty list or zeros that look like real data.
 

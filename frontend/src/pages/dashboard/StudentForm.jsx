@@ -1,35 +1,43 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../api';
-import { ArrowRight, Save, AlertCircle } from 'lucide-react';
+import { ArrowRight, Save } from 'lucide-react';
+import RestoredNote from '../../components/common/RestoredNote';
+import useFormDraft from '../../components/common/useFormDraft';
+import { ErrorBox } from '../../components/students/EnrollmentModals';
 import { errorText, inputClass } from '../../lib/format';
 import { SecondGuardianFields } from '../../components/students/SecondGuardian';
 import JoinedOnField from '../../components/students/JoinedOnField';
 import IdentityFields, { emptyIdentity, identityOf, identityPayload } from '../../components/students/IdentityFields';
+
+const BLANK = {
+    student_code: '',
+    name: '',
+    phone: '',
+    address: '',
+    parent_name: '',
+    parent_phone: '',
+    parent2_name: '',
+    parent2_phone: '',
+    grade_level: '',
+    section: '',
+    specialization: 'Gen',
+    previous_school: '',
+    joined_on: '',
+    ...emptyIdentity,
+};
 
 function StudentForm() {
     const { id } = useParams();
     const navigate = useNavigate();
     const isEdit = !!id;
 
-    const [formData, setFormData] = useState({
-        student_code: '',
-        name: '',
-        phone: '',
-        address: '',
-        parent_name: '',
-        parent_phone: '',
-        parent2_name: '',
-        parent2_phone: '',
-        grade_level: '',
-        section: '',
-        specialization: 'Gen',
-        previous_school: '',
-        joined_on: '',
-        ...emptyIdentity,
-    });
+    const [formData, setFormData] = useState(BLANK);
+    const [loaded, setLoaded] = useState(null); // on edit: the student as saved
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [existing, setExisting] = useState(null); // the same student, already in the school
+    const [gradesFailed, setGradesFailed] = useState(false);
     const [grades, setGrades] = useState([]);
     const [currentYear, setCurrentYear] = useState(null);
     const [suggested, setSuggested] = useState('');
@@ -43,11 +51,12 @@ function StudentForm() {
             .then(([g, years]) => {
                 setGrades(g);
                 setCurrentYear(years.find((y) => y.is_current) || null);
-                if (!isEdit && g.length) {
-                    setFormData((prev) => ({ ...prev, grade_level: prev.grade_level || g[0].id }));
+                // Chosen by the registrar, never assumed: the grade decides the fees.
+                if (!isEdit && g.length === 1) {
+                    setFormData((prev) => ({ ...prev, grade_level: g[0].id }));
                 }
             })
-            .catch(() => setError('تعذر تحميل الصفوف، فلا يمكن حفظ الطالب الآن. أعد تحميل الصفحة.'));
+            .catch(() => setGradesFailed(true));
         if (isEdit) {
             loadStudent();
         } else {
@@ -59,13 +68,16 @@ function StudentForm() {
         }
     }, [id]);
 
+    const start = useMemo(() => (isEdit ? loaded : { ...BLANK, student_code: suggested }), [isEdit, loaded, suggested]);
+    const draft = useFormDraft(isEdit ? `student-${id}` : 'student-new', formData, setFormData, start);
+
     const selectedGrade = grades.find((g) => g.id === Number(formData.grade_level));
 
     const loadStudent = async () => {
         try {
             const data = await api.getStudent(id);
             const current = (data.enrollments || []).find((e) => e.id === data.current_enrollment);
-            setFormData({
+            const saved = {
                 student_code: data.student_code,
                 name: data.name,
                 phone: data.phone || '',
@@ -79,7 +91,9 @@ function StudentForm() {
                 specialization: current?.specialization || 'Gen',
                 previous_school: data.previous_school || '',
                 ...identityOf(data),
-            });
+            };
+            setFormData(saved);
+            setLoaded(saved);
             setHasCurrentEnrollment(!!current);
             setGradeLocked(!!current && Number(current.totals.total_paid) > 0);
         } catch (error) {
@@ -94,7 +108,7 @@ function StudentForm() {
         setFormData(prev => {
             const newData = {
                 ...prev,
-                [name]: name === 'grade_level' ? Number(value) : value
+                [name]: name === 'grade_level' ? Number(value) || '' : value
             };
 
             if (name === 'grade_level') newData.section = '';
@@ -110,6 +124,7 @@ function StudentForm() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setExisting(null);
         setLoading(true);
 
         const submitData = identityPayload(formData);
@@ -130,8 +145,10 @@ function StudentForm() {
             } else {
                 await api.createStudent(submitData);
             }
+            draft.clear();
             navigate('/dashboard/students');
         } catch (err) {
+            setExisting(err.data?.existing_student?.[0] || null);
             const message = errorText(err, 'تعذر حفظ بيانات الطالب');
             setError(message);
             // Someone else may have used the suggested code meanwhile.
@@ -171,12 +188,8 @@ function StudentForm() {
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-4 sm:p-6 space-y-6">
-                {error && (
-                    <div className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
-                        <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                        <span>{error}</span>
-                    </div>
-                )}
+                <RestoredNote draft={draft} />
+                <ErrorBox error={gradesFailed && 'تعذر تحميل الصفوف، فلا يمكن حفظ الطالب الآن. أعد تحميل الصفحة.'} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Student Code */}
@@ -271,6 +284,7 @@ function StudentForm() {
                                     required
                                     className={`w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all ${gradeLocked ? 'bg-gray-50 text-gray-600 cursor-not-allowed' : ''}`}
                                 >
+                                    <option value="">اختر الصف</option>
                                     {grades.map((g) => (
                                         <option key={g.id} value={g.id}>{g.name}</option>
                                     ))}
@@ -353,6 +367,7 @@ function StudentForm() {
                 </div>
 
                 {/* Submit */}
+                <ErrorBox error={error && existing ? <>{error}{' '}<Link to={`/dashboard/students/${existing}`} onClick={draft.clear} className="font-bold underline">فتح ملفه</Link></> : error} />
                 <div className="flex gap-4">
                     <button
                         type="submit"

@@ -3,6 +3,8 @@ import { ExternalLink, Globe, ImagePlus, Loader2, Lock, Plus, X } from 'lucide-r
 import api from '../../api';
 import { errorText, inputClass } from '../../lib/format';
 import LoadError from '../../components/common/LoadError';
+import RestoredNote from '../../components/common/RestoredNote';
+import useFormDraft from '../../components/common/useFormDraft';
 import { PLATFORM_CONTACT } from '../../lib/brand';
 import { SCHOOL_THEMES, whatsappLink } from '../../lib/schoolThemes';
 import { SCHOOL_LAYOUTS } from '../../lib/schoolLayouts';
@@ -66,6 +68,8 @@ function ImageSlot({ kind, label, url, wide, onUpload, onRemove, busy }) {
 export default function SchoolPageEditor() {
     const [page, setPage] = useState(null);
     const [form, setForm] = useState(null);
+    const [saved, setSaved] = useState(null);
+    const draft = useFormDraft('school-page', form, setForm, saved);
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState('');
     const [toast, setToast] = useState(null);
@@ -78,7 +82,7 @@ export default function SchoolPageEditor() {
 
     const take = (data) => {
         setPage(data);
-        setForm({
+        const opened = {
             ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, data[k] || ''])),
             founded_year: data.founded_year || '',
             theme: data.theme,
@@ -91,7 +95,9 @@ export default function SchoolPageEditor() {
             show_fees: data.show_fees,
             admissions_open: data.admissions_open,
             accept_messages: data.accept_messages,
-        });
+        };
+        setForm(opened);
+        setSaved(opened);
     };
 
     const load = () => {
@@ -121,6 +127,7 @@ export default function SchoolPageEditor() {
                 highlights: form.highlights.filter((h) => h.title.trim()),
             });
             take(data);
+            draft.settle();
             notify('success', 'حُفظت الصفحة');
         } catch (err) {
             notify('error', errorText(err, 'تعذر الحفظ'));
@@ -169,6 +176,8 @@ export default function SchoolPageEditor() {
                     </a>
                 )}
             </div>
+
+            <RestoredNote draft={draft} />
 
             {/* Availability */}
             {!access.enabled ? (

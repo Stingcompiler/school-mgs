@@ -41,7 +41,6 @@ export default function LessonModal({ data, box, of, className, onClose, onSaved
     };
     return (
         <Modal title={`${DAY_NAMES[box.day]}، الحصة ${box.period}`} subtitle={className} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={(e) => { e.preventDefault(); save(false); }} className="space-y-4">
                 {data.subjects.length === 0 ? (
                     <p className="text-sm text-gray-700">لا توجد مواد لهذا الصف. <Link to="/dashboard/exams?tab=curriculum" className="font-bold text-primary-700 underline">أضف مواده</Link> أولاً.</p>
@@ -60,6 +59,7 @@ export default function LessonModal({ data, box, of, className, onClose, onSaved
                                 {others.length > 0 && <optgroup label="بقية المعلمين">{others.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
                             </select>
                         </label>
+                        <ErrorBox error={error} />
                         {busyElsewhere && (
                             <label className="flex items-start gap-2 text-sm text-gray-700">
                                 <input type="checkbox" className="mt-1" checked={joined} onChange={(e) => setJoined(e.target.checked)} />

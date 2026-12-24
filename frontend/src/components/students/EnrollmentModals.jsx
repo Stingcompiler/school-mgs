@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import api from '../../api';
 import LoadError from '../common/LoadError';
@@ -30,25 +30,31 @@ export function Modal({ title, subtitle, onClose, children }) {
     );
 }
 
+/** What went wrong, placed just above the button that was pressed: at the top of a long form on a phone nobody sees it. */
 export function ErrorBox({ error }) {
+    const box = useRef(null);
+    useEffect(() => { if (error) box.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
     if (!error) return null;
     return (
-        <div className="p-4 mb-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600">
+        <div ref={box} role="alert" className="p-4 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-700">
             <AlertCircle className="w-5 h-5 flex-shrink-0" />
             <span>{error}</span>
         </div>
     );
 }
 
-function SubmitButton({ loading, children }) {
+function SubmitButton({ loading, error, children }) {
     return (
-        <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 disabled:opacity-50"
-        >
-            {loading ? 'جارٍ الحفظ…' : children}
-        </button>
+        <>
+            <ErrorBox error={error} />
+            <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-primary-700 text-white font-bold hover:opacity-90 disabled:opacity-50"
+            >
+                {loading ? 'جارٍ الحفظ…' : children}
+            </button>
+        </>
     );
 }
 
@@ -112,7 +118,6 @@ export function CloseEnrollmentModal({ enrollment, onClose, onDone }) {
 
     return (
         <Modal title="قرار نهاية العام" subtitle={`${enrollment.academic_year_name} — ${enrollment.grade_level_name}`} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={submit} className="space-y-4">
                 <div>
                     <label htmlFor="enr-1" className="block text-gray-700 font-medium mb-2">القرار</label>
@@ -150,7 +155,7 @@ export function CloseEnrollmentModal({ enrollment, onClose, onDone }) {
                 <p className="text-xs text-gray-600">
                     تبقى رسوم هذا العام ومدفوعاته وإيصالاته كما هي، ويمكن تحصيل المتبقي منها لاحقاً.
                 </p>
-                <SubmitButton loading={loading}>حفظ القرار</SubmitButton>
+                <SubmitButton loading={loading} error={error}>حفظ القرار</SubmitButton>
             </form>
         </Modal>
     );
@@ -204,7 +209,6 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
 
     return (
         <Modal title="قيد في عام دراسي" subtitle={student.name} onClose={onClose}>
-            <ErrorBox error={error} />
             {freeYears.length === 0 ? (
                 <p className="text-gray-600">الطالب مقيد في كل الأعوام المسجلة.</p>
             ) : (
@@ -231,7 +235,7 @@ export function NewEnrollmentModal({ student, onClose, onDone }) {
                     )}
                     <JoinedOnField year={freeYears.find((y) => y.id === Number(year))} value={joinedOn} onChange={setJoinedOn} />
                     <p className="text-xs text-gray-600">تُنشأ المطالبات المالية تلقائياً من خطة رسوم الصف لهذا العام إن وُجدت.</p>
-                    <SubmitButton loading={loading}>قيد الطالب</SubmitButton>
+                    <SubmitButton loading={loading} error={error}>قيد الطالب</SubmitButton>
                 </form>
             )}
         </Modal>
@@ -267,7 +271,6 @@ export function AddChargeModal({ enrollment, onClose, onDone }) {
 
     return (
         <Modal title="إضافة مطالبة" subtitle={`${enrollment.academic_year_name} — ${enrollment.grade_level_name}`} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={submit} className="space-y-4">
                 <div>
                     <label htmlFor="enr-7" className="block text-gray-700 font-medium mb-2">النوع</label>
@@ -289,7 +292,7 @@ export function AddChargeModal({ enrollment, onClose, onDone }) {
                         <input id="enr-10" type="date" value={form.due_date} onChange={set('due_date')} className={inputClass} />
                     </div>
                 </div>
-                <SubmitButton loading={loading}>إضافة</SubmitButton>
+                <SubmitButton loading={loading} error={error}>إضافة</SubmitButton>
             </form>
         </Modal>
     );
@@ -324,7 +327,6 @@ export function DiscountModal({ charge, onClose, onDone }) {
 
     return (
         <Modal title="خصم أو إعفاء" subtitle={`${charge.description} — ${formatMoney(charge.amount)} ج.س`} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={submit} className="space-y-4">
                 <div>
                     <label htmlFor="enr-11" className="block text-gray-700 font-medium mb-2">قيمة الخصم (ج.س)</label>
@@ -337,7 +339,7 @@ export function DiscountModal({ charge, onClose, onDone }) {
                     <input id="enr-12" value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}
                         placeholder="مثال: منحة أخوة، إعفاء أبناء العاملين" required={Number(discount) > 0} />
                 </div>
-                <SubmitButton loading={loading}>حفظ</SubmitButton>
+                <SubmitButton loading={loading} error={error}>حفظ</SubmitButton>
             </form>
         </Modal>
     );

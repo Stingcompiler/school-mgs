@@ -1695,7 +1695,7 @@ class MultiSchoolTests(ExamFixture):
         b_grade = self.b.get('/api/grade-levels/?active=true').data[0]['id']
         b_year = self.b.get('/api/academic-years/').data[0]['id']
         checks = [
-            ('/api/students/', {'student_code': 'X', 'name': 'x', 'parent_name': 'p', 'parent_phone': '1',
+            ('/api/students/', {'student_code': 'X', 'name': 'x', 'parent_name': 'p', 'parent_phone': '0912345678',
                                 'grade_level': self.g8.pk}),
             ('/api/payments/', {'enrollment_id': self.e_sci.pk, 'amount': 10}),
             ('/api/exams/', {'academic_year': self.y1.pk, 'grade_level': b_grade, 'name': 'x'}),
@@ -1794,7 +1794,7 @@ class SubscriptionTests(Fixture):
 
     def add_student(self, code):
         return self.b.post('/api/students/', {
-            'student_code': code, 'name': code, 'parent_name': 'p', 'parent_phone': '1',
+            'student_code': code, 'name': code, 'parent_name': 'p', 'parent_phone': '0912345678',
             'grade_level': self.grade_b()}, format='json')
 
     def test_new_school_starts_a_trial(self):
@@ -1815,7 +1815,7 @@ class SubscriptionTests(Fixture):
         self.assertIn('القراءة فقط', str(res.data))
         # The platform operator does not work inside schools; payment unlocks it.
         res = self.platform.post('/api/students/', {'student_code': 'R0', 'name': 'x', 'parent_name': 'p',
-                                                    'parent_phone': '1', 'grade_level': self.grade_b()},
+                                                    'parent_phone': '0912345678', 'grade_level': self.grade_b()},
                                  format='json', HTTP_X_SCHOOL=str(self.school_b.pk))
         self.assertEqual(res.status_code, 403)
 
@@ -4231,6 +4231,52 @@ class NextStudentCodeTests(Fixture):
         self.assertEqual(self.suggested(registrar), '1001')
         for role in (StaffProfile.ROLE_FINANCE, StaffProfile.ROLE_TEACHER):
             self.assertEqual(self.make_user(role)[1].get('/api/students/next_code/').status_code, 403, role)
+
+
+class StudentEntryTests(Fixture):
+    """A student typed by hand is checked as strictly as one from an Excel file."""
+
+    def test_a_short_phone_is_refused(self):
+        for field in ('parent_phone', 'phone'):
+            res = self.create_student('SHORT', **{field: '12'})
+            self.assertEqual(res.status_code, 400, field)
+            self.assertIn('غير مكتمل', str(res.data[field]))
+        self.assertFalse(Student.objects.filter(student_code='SHORT').exists())
+        for i, phone in enumerate(('٠٩١٢٣٤٥٦٧٨', '+249 912 345 678', '912345678')):
+            self.assertEqual(self.create_student(f'OK{i}', parent_phone=phone).status_code, 201, phone)
+
+    def test_an_old_short_phone_does_not_block_other_corrections(self):
+        student, _ = self.student()
+        Student.objects.filter(pk=student.pk).update(parent_phone='12')
+        url = f'/api/students/{student.pk}/'
+        self.assertEqual(self.client.patch(url, {'name': 'اسم مصحح', 'parent_phone': '12'}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(url, {'parent_phone': '123'}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'parent_phone': '0912345678'}, format='json').status_code, 200)
+
+    def test_the_same_student_is_not_added_twice(self):
+        first = self.create_student('A1', name='سمية أحمد', parent_phone='0912777888')
+        self.assertEqual(first.status_code, 201, first.data)
+        again = self.create_student('A2', name='سميه  احمد', parent_phone='+249912777888')
+        self.assertEqual(again.status_code, 400)
+        self.assertIn('A1', str(again.data['error']))
+        self.assertEqual([str(v) for v in again.data['existing_student']], [str(first.data['id'])])
+        # A sister, and a namesake in another family.
+        self.assertEqual(self.create_student('A3', name='هبة أحمد', parent_phone='0912777888').status_code, 201)
+        self.assertEqual(self.create_student('A4', name='سمية أحمد', parent_phone='0912777889').status_code, 201)
+
+    def test_another_schools_student_is_not_a_repeat(self):
+        other = School.objects.create(name='أخرى', slug='entry-other')
+        Student._base_manager.create(school=other, student_code='X', name='سمية أحمد', parent_name='ولي', parent_phone='0912777888')
+        self.assertEqual(self.create_student('A1', name='سمية أحمد', parent_phone='0912777888').status_code, 201)
+
+    def test_a_student_of_another_stage_is_refused_without_naming_the_file(self):
+        self.assertEqual(self.create_student('HID', name='سمية أحمد', parent_phone='0912777888').status_code, 201)
+        with mock.patch('school.guardians.Student.objects') as hidden:
+            hidden.values_list.return_value = []
+            res = self.create_student('A2', name='سمية أحمد', parent_phone='0912777888')
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn('existing_student', res.data)
+        self.assertNotIn('HID', str(res.data['error']))
 
 
 class StudentImportTests(Fixture):

@@ -49,7 +49,6 @@ export default function JoiningModal({ enrollment, onClose, onDone }) {
     const changed = (shown?.charges || []).filter((c) => Number(c.before.net) !== Number(c.after.net) || c.before.due_date !== c.after.due_date);
     return (
         <Modal title="تاريخ الالتحاق" subtitle={`${enrollment.academic_year_name} — ${enrollment.grade_level_name}`} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={save} className="space-y-4">
                 <label className="flex items-center gap-2 text-gray-700 font-medium">
                     <input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> التحق بعد بداية العام
@@ -88,6 +87,7 @@ export default function JoiningModal({ enrollment, onClose, onDone }) {
                         <p className="pt-2 border-t border-gray-200 font-bold text-gray-800">مجموع رسوم العام: {formatMoney(shown.after)} ج.س{Number(shown.before) !== Number(shown.after) && <span className="font-normal text-gray-600"> بدل {formatMoney(shown.before)}</span>}</p>
                     </div>
                 )}
+                <ErrorBox error={error} />
                 <button type="submit" disabled={busy || !shown} className="w-full py-3 rounded-xl bg-primary-700 text-white font-bold disabled:opacity-50">{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
             </form>
         </Modal>

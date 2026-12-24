@@ -35,7 +35,6 @@ export default function RouteForm({ route, onClose, onSaved }) {
     );
     return (
         <Modal title={route ? `خط ${route.name}` : 'خط جديد'} onClose={onClose}>
-            <ErrorBox error={error} />
             <form onSubmit={submit} className="space-y-3">
                 {field('name', 'اسم الخط', { required: true, maxLength: 100, placeholder: 'مثلاً: بحري، شمبات' })}
                 <div className="grid grid-cols-2 gap-3">
@@ -46,6 +45,7 @@ export default function RouteForm({ route, onClose, onSaved }) {
                 </div>
                 {field('vehicle', 'الحافلة ورقم اللوحة', { maxLength: 60 })}
                 {route && <p className="text-sm text-gray-600">تغيير الرسوم يسري على الأشهر التي لم تُصدر بعد.</p>}
+                <ErrorBox error={error} />
                 <div className="flex gap-2 pt-1">
                     <button type="submit" disabled={saving} className="flex-1 rounded-xl bg-primary-700 py-3 font-bold text-white disabled:opacity-50">{saving ? 'جارٍ الحفظ…' : 'حفظ'}</button>
                     {route && route.taken === 0 && <button type="button" disabled={saving} onClick={() => window.confirm(`حذف خط ${route.name}؟`) && send({ remove: true })} className="rounded-xl bg-red-50 px-4 font-medium text-red-700">حذف</button>}

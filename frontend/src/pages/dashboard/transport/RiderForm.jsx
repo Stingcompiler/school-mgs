@@ -46,9 +46,9 @@ export default function RiderForm({ rider, route, routes, onClose, onSaved }) {
     };
     return (
         <Modal title={rider ? rider.name : 'إضافة راكب'} subtitle={rider?.class_name} onClose={onClose}>
-            <ErrorBox error={error} />
             {!student ? (
-                <>
+                <div className="space-y-3">
+                    <ErrorBox error={error} />
                     <div className="flex gap-2">
                         <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} aria-label="بحث عن طالب" placeholder="اسم الطالب أو كوده"
                             onKeyDown={(e) => e.key === 'Enter' && search()} className={`${inputClass} min-w-0 flex-1 placeholder:text-gray-600`} />
@@ -59,7 +59,7 @@ export default function RiderForm({ rider, route, routes, onClose, onSaved }) {
                             {found.map((s) => <li key={s.id}><button type="button" onClick={() => setStudent(s)} className="w-full py-2.5 text-right text-primary-700 underline">{s.name} · <bdi>{s.student_code}</bdi></button></li>)}
                         </ul>
                     ))}
-                </>
+                </div>
             ) : (
                 <form onSubmit={submit} className="space-y-3">
                     {!rider && <p className="font-bold text-gray-800">{student.name}</p>}
@@ -75,6 +75,7 @@ export default function RiderForm({ rider, route, routes, onClose, onSaved }) {
                     <label className="block text-sm font-medium text-gray-700">رسوم شهرية خاصة به (اختياري)
                         <input value={form.fee} inputMode="decimal" onChange={(e) => setForm({ ...form, fee: e.target.value })} placeholder={`رسوم الخط: ${formatMoney(chosen?.monthly_fee)}`} className={`${inputClass} mt-1 placeholder:text-gray-600`} />
                     </label>
+                    <ErrorBox error={error} />
                     <div className="flex gap-2 pt-1">
                         <button type="submit" disabled={saving} className="flex-1 rounded-xl bg-primary-700 py-3 font-bold text-white disabled:opacity-50">{saving ? 'جارٍ الحفظ…' : 'حفظ'}</button>
                         {rider && <button type="button" disabled={saving} onClick={() => window.confirm(`إخراج ${rider.name} من الخط؟ تبقى مطالبات الأشهر الصادرة.`) && send({ remove: true })} className="rounded-xl bg-red-50 px-4 font-medium text-red-700">إخراج</button>}

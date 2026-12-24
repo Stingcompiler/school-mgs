@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import api, { OWNER_SCHOOL_KEY, SCHOOL_KEY, STAGE_KEY, isSignedOut } from '../api';
 import { errorText } from '../lib/format';
+import { dropDrafts } from '../lib/formDrafts';
 import { forgetData, startOffline } from '../lib/offline';
 
 const AuthContext = createContext(null);
@@ -9,12 +10,18 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [sessionExpired, setSessionExpired] = useState(false);
+    // Whose session ran out, and the school they were in: signing in again
+    // brings them back to the same page. Anyone else starts at the beginning.
+    const expired = useRef(null);
+    const present = useRef(null);
+    present.current = user;
     // "Who am I" failed for a reason other than being signed out (no
     // connection, server down): the guard offers a retry, not the sign-in page.
     const [authError, setAuthError] = useState('');
 
     useEffect(() => {
         api.onSessionExpired = () => {
+            if (!present.current) return;  // already on the sign-in page: a late answer changes nothing
             // The server refused the session (not just unreachable): drop the
             // saved copy so the next person at a shared computer cannot read
             // it offline.
@@ -31,14 +38,29 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         if (sessionExpired) {
-            const timer = setTimeout(() => {
-                setSessionExpired(false);
-                setUser(null);
-                window.location.href = '/login';
-            }, 5000);
+            const timer = setTimeout(leaveExpired, 5000);
             return () => clearTimeout(timer);
         }
     }, [sessionExpired]);
+
+    // Without a user the guard (RequireAuth) opens the sign-in page and hands it this page's address.
+    const leaveExpired = () => {
+        expired.current = user && { id: user.id, school: localStorage.getItem(OWNER_SCHOOL_KEY), stage: localStorage.getItem(STAGE_KEY) };
+        setSessionExpired(false);
+        setUser(null);
+    };
+
+    // Returns whether this is the person whose session ran out here.
+    const signedIn = (next) => {
+        const before = expired.current;
+        expired.current = null;
+        const same = Boolean(before) && before.id === next.id;
+        if (same && before.school) localStorage.setItem(OWNER_SCHOOL_KEY, before.school);
+        if (same && before.stage) localStorage.setItem(STAGE_KEY, before.stage);
+        dropDrafts(next.id);
+        setUser(next);
+        return same || !before;
+    };
 
     const checkAuth = async () => {
         setLoading(true);
@@ -62,16 +84,14 @@ export function AuthProvider({ children }) {
         localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages, in its first school
         localStorage.removeItem(OWNER_SCHOOL_KEY);
         const response = await api.login(username, password);
-        if (response.user) setUser(response.user);
-        return response;
+        return response.user ? { ...response, back: signedIn(response.user) } : response;
     };
 
     const loginOtp = async (ticket, code) => {
         localStorage.removeItem(STAGE_KEY);  // a new sign-in starts on all its stages, in its first school
         localStorage.removeItem(OWNER_SCHOOL_KEY);
         const response = await api.loginOtp(ticket, code);
-        setUser(response.user);
-        return response;
+        return { ...response, back: signedIn(response.user) };
     };
 
     // After setting up two-step sign-in the server issues fresh cookies.
@@ -80,6 +100,7 @@ export function AuthProvider({ children }) {
     const logout = async () => {
         await api.logout().catch(() => null);
         await forgetData();
+        dropDrafts();
         localStorage.removeItem(SCHOOL_KEY);
         localStorage.removeItem(STAGE_KEY);
         localStorage.removeItem(OWNER_SCHOOL_KEY);
@@ -128,9 +149,9 @@ export function AuthProvider({ children }) {
                         <p className="text-gray-600 mb-6">
                             انتهت صلاحية الجلسة. ستنتقل إلى صفحة تسجيل الدخول خلال 5 ثوانٍ…
                         </p>
-                        <a href="/login" className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold hover:bg-primary-800">
+                        <button type="button" onClick={leaveExpired} className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary-700 text-white font-bold hover:bg-primary-800">
                             تسجيل الدخول الآن
-                        </a>
+                        </button>
                     </div>
                 </div>
             )}
