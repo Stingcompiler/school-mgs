@@ -312,7 +312,7 @@ export default function SchoolPageEditor() {
                 </div>
             </Section>
 
-            <div className="fixed bottom-0 left-0 right-0 lg:right-72 bg-white/95 backdrop-blur border-t border-gray-100 p-4 flex justify-end gap-3 print:hidden z-30">
+            <div className="save-bar fixed bottom-0 left-0 right-0 lg:right-72 bg-white/95 backdrop-blur border-t border-gray-100 p-4 flex justify-end gap-3 print:hidden z-30">
                 <button type="submit" disabled={saving} className="px-6 py-2.5 rounded-xl bg-primary-700 text-white font-bold disabled:opacity-60 flex items-center gap-2">
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />} حفظ الصفحة
                 </button>

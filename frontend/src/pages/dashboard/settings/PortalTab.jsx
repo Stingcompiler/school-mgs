@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../../../api';
 import { errorText, smallInputClass } from '../../../lib/format';
+import LoadError from '../../../components/common/LoadError';
 import { Card, Button } from './ui';
 
 // ------------------------------------------------------------------- page
@@ -11,7 +12,8 @@ import { Card, Button } from './ui';
 
 export function PortalTab({ notify }) {
     const [data, setData] = useState(null);
-    useEffect(() => { api.getPortalSettings().then(setData).catch(() => setData(false)); }, []);
+    const load = () => { setData(null); api.getPortalSettings().then(setData).catch(() => setData(false)); };
+    useEffect(load, []);
 
     const toggle = async (field) => {
         try {
@@ -23,7 +25,7 @@ export function PortalTab({ notify }) {
     };
 
     if (data === null) return null;
-    if (data === false) return <Card title="بوابة أولياء الأمور"><p className="text-gray-600">تعذر تحميل إعدادات البوابة. أعد تحميل الصفحة.</p></Card>;
+    if (data === false) return <LoadError message="تعذر تحميل إعدادات البوابة" onRetry={load} />;
     const link = `${window.location.origin}/portal/${data.slug}`;
     const Option = ({ field, title, hint }) => (
         <label className="flex items-start gap-3 p-4 rounded-xl bg-gray-50 cursor-pointer">

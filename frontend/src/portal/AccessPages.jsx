@@ -64,10 +64,18 @@ export function PortalFrame() {
     const { slug } = useParams();
     const [school, setSchool] = useState(null);
     const [error, setError] = useState('');
-    useEffect(() => {
+    const [failed, setFailed] = useState(false);
+    const load = () => {
         setSchool(null);
-        portalApi.school(slug).then(setSchool).catch((e) => setError(e.status === 404 ? 'المدرسة غير موجودة.' : 'تعذر التحميل. حاول مرة أخرى.'));
-    }, [slug]);
+        setError('');
+        setFailed(false);
+        portalApi.school(slug).then(setSchool).catch((e) => (e.status === 404 ? setError('المدرسة غير موجودة.') : setFailed(true)));
+    };
+    useEffect(load, [slug]);
+
+    if (failed) {
+        return <div className="min-h-screen bg-gray-50 p-4" dir="rtl"><LoadError message="تعذر فتح بوابة المدرسة" onRetry={load} /></div>;
+    }
 
     if (error || (school && !school.enabled)) {
         return (

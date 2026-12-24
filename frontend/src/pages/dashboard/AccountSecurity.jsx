@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { CheckCircle2, ShieldCheck, Smartphone } from 'lucide-react';
 import api from '../../api';
@@ -7,11 +7,11 @@ import { useAuth } from '../../context/AuthContext';
 import { toLatinDigits } from '../../lib/format';
 
 /**
- * The operator's two-step sign-in. Required before any platform or school
- * data opens (the server enforces it; see backend/school/support.py).
+ * The operator's two-step sign-in. Required before any platform page
+ * opens (the server enforces it; see backend/school/operator_auth.py).
  */
 export default function AccountSecurity() {
-    const { user, refreshUser } = useAuth();
+    const { user, refreshUser, isPlatformAdmin } = useAuth();
     const navigate = useNavigate();
     const security = user?.security || {};
     const [setup, setSetup] = useState(null);
@@ -54,6 +54,8 @@ export default function AccountSecurity() {
         }
     };
 
+    if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
+
     if (security.two_factor && !security.mfa) {
         return (
             <Panel>
@@ -77,7 +79,7 @@ export default function AccountSecurity() {
     return (
         <Panel>
             <p className="text-gray-700">
-                حساب المشغّل يفتح بيانات كل المدارس، لذلك لا تُعرض أي بيانات قبل تفعيل التحقق بخطوتين:
+                حساب المشغّل يتحكم في اشتراكات كل المدارس، لذلك لا تُفتح صفحات المنصة قبل تفعيل التحقق بخطوتين:
                 بعدها يحتاج الدخول كلمة المرور <strong>و</strong>رمزاً يتغير كل 30 ثانية في هاتفك، فلا تكفي كلمة مرور مسروقة وحدها.
             </p>
             {error && <p className="mt-4 p-3 rounded-xl bg-red-50 text-red-700 text-sm">{error}</p>}

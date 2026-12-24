@@ -147,7 +147,7 @@ export function FamilyConversation() {
         if (await act('reply', form)) { setBody(''); setFile(null); draft.settle(); }
     };
 
-    if (error) return <p className="bg-white rounded-2xl p-8 text-center text-red-600">{error}</p>;
+    if (error) return <LoadError message={error} onRetry={() => { setError(''); load(); }} />;
     if (!c) return <p className="p-8 text-center text-gray-600">جارٍ التحميل…</p>;
     const s = c.student_card;
     const portalUrl = `${window.location.origin}${c.portal_link}`;

@@ -252,11 +252,6 @@ function ExamSheet() {
                     </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {editing && (
-                        <button data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
-                            <Save className="w-4 h-4" /> {saving ? 'جارٍ الحفظ…' : `حفظ${dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}`}
-                        </button>
-                    )}
                     {isStaff && exam.status === 'draft' && (
                         <button data-write onClick={() => transition('submit', { confirm: 'إرسال الامتحان للمراجعة؟ لن تُعدَّل الدرجات بعدها إلا بإعادته للرصد.' })} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl ring-1 ring-primary-700 text-primary-700 text-sm font-medium">
                             <Send className="w-4 h-4" /> إرسال للمراجعة
@@ -321,7 +316,7 @@ function ExamSheet() {
 
             {editing && restored > 0 && dirtyKeys.length > 0 && (
                 <div role="status" className="flex flex-wrap items-center justify-between gap-2 p-4 rounded-xl bg-amber-50 text-amber-900 text-sm print:hidden">
-                    <span>استُعيدت {restored === 1 ? 'درجة واحدة' : `${restored} درجات`} كتبتها على هذا الجهاز ولم تُحفظ بعد. اضغط «حفظ» لإرسالها.</span>
+                    <span>استُعيدت {restored === 1 ? 'درجة واحدة' : `${restored} درجات`} كتبتها على هذا الجهاز ولم تُحفظ بعد. اضغط «حفظ الدرجات» لإرسالها.</span>
                     <button type="button" onClick={dropDraft} className="rounded-xl bg-white px-3 py-1.5 font-bold ring-1 ring-amber-300">تجاهلها</button>
                 </div>
             )}
@@ -354,6 +349,19 @@ function ExamSheet() {
                         onEditSubject={isStaff && exam.status === 'draft' ? editMarks : null} />
                 )}
             </div>
+
+            {/* Always in reach: a sheet is several screens long on a phone. */}
+            {editing && rows.length > 0 && (
+                <div className="save-bar sticky bottom-0 z-20 flex flex-wrap items-center gap-3 rounded-t-2xl bg-white p-3 ring-1 ring-gray-200 shadow-md print:hidden">
+                    <button type="button" data-write onClick={save} disabled={saving || !dirtyKeys.length} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-700 text-white text-sm font-medium disabled:opacity-50">
+                        <Save className="w-4 h-4" /> {saving ? 'جارٍ الحفظ…' : 'حفظ الدرجات'}
+                    </button>
+                    <span className="text-sm text-gray-700">
+                        {!dirtyKeys.length ? 'لا توجد درجات غير محفوظة' : dirtyKeys.length === 1 ? 'درجة واحدة لم تُحفظ' : `لم تُحفظ: ${dirtyKeys.length}`}
+                        {invalidKeys.size > 0 && <span className="text-red-700"> · صحّح الخانات الحمراء</span>}
+                    </span>
+                </div>
+            )}
 
             {changes && <ScoreChanges changes={changes} />}
             {isStaff && <ExamEvents events={events} />}
